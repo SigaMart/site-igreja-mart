@@ -26,22 +26,31 @@ const MIGRACOES: string[] = [
    CREATE INDEX visitas_caminho ON visitas(caminho, dia);`,
 ];
 
-let pronto: Promise<void> | null = null;
+// Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição
+// não pode ser aguardada por outra (dava erro 500 quando a primeira já tinha terminado).
+let pronto = false;
 
 async function migrar() {
   const db = env.DB;
   await db.prepare('CREATE TABLE IF NOT EXISTS _migracoes (n INTEGER PRIMARY KEY, em TEXT)').run();
-  const feitas = await db.prepare('SELECT COALESCE(MAX(n), 0) AS n FROM _migracoes').first<{ n: number }>();
-  for (let i = feitas?.n ?? 0; i < MIGRACOES.length; i++) {
+  const feitas = async () => (await db.prepare('SELECT COALESCE(MAX(n), 0) AS n FROM _migracoes').first<{ n: number }>())?.n ?? 0;
+  for (let i = await feitas(); i < MIGRACOES.length; i++) {
     const comandos = MIGRACOES[i].split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
-    await db.batch([...comandos.map((c) => db.prepare(c)), db.prepare("INSERT INTO _migracoes VALUES (?, datetime('now'))").bind(i + 1)]);
+    try {
+      await db.batch([...comandos.map((c) => db.prepare(c)), db.prepare("INSERT INTO _migracoes VALUES (?, datetime('now'))").bind(i + 1)]);
+    } catch (e) {
+      // Outra requisição pode ter feito esta mesma etapa ao mesmo tempo (o batch é atômico).
+      if ((await feitas()) < i + 1) throw e;
+    }
   }
 }
 
 /** Banco pronto para uso (cria/atualiza as tabelas na primeira chamada). */
 export async function banco() {
-  pronto ??= migrar().catch((e) => { pronto = null; throw e; });
-  await pronto;
+  if (!pronto) {
+    await migrar();
+    pronto = true;
+  }
   return env.DB;
 }
 
