@@ -110,7 +110,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
             <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-creme p-2 pl-3 text-sm">
               <Icone nome="musica" class="size-4 text-laranja-700" />
               <span>Trecho usado: <b data-resumo>{mmss(m.inicio)} até {m.fim ? mmss(m.fim) : 'o final'}</b></span>
-              <button type="button" data-ajustar={`/midia/${m.chave}/`} class="ml-auto rounded-full bg-white px-3 py-1.5 text-xs font-bold shadow-sm hover:bg-laranja-50">✂ Ajustar trecho</button>
+              <button type="button" data-ajustar={`/midia/${m.chave}/`} class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold shadow-sm hover:bg-laranja-50"><Icone nome="tesoura" class="size-3.5" /> Ajustar trecho</button>
             </div>
             <div data-trecho hidden></div>
             <div class="flex flex-wrap justify-end gap-2">
@@ -137,6 +137,8 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 </style>
 
 <script>
+  import { svgIcone } from '../../lib/icones';
+  const OUVIR = `${svgIcone('play', 'size-3.5')} Ouvir trecho`;
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const lerTempo = (t: string) => { const p = t.trim().split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, b) => a * 60 + b, 0); };
   let tocando: HTMLAudioElement | null = null;
@@ -182,7 +184,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
           <label class="adm-rotulo text-xs">De<input data-ta class="adm-campo w-24 text-center" inputmode="numeric" /></label>
           <label class="adm-rotulo text-xs">Até<input data-tb class="adm-campo w-24 text-center" inputmode="numeric" /></label>
           <span class="pb-2.5 text-sm text-tinta-suave">Duração do trecho: <b data-td class="text-tinta"></b></span>
-          <button type="button" data-tocar class="btn btn-escuro adm-btn-p ml-auto">▶ Ouvir trecho</button>
+          <button type="button" data-tocar class="btn btn-escuro adm-btn-p ml-auto">${OUVIR}</button>
         </div>
       </div>`;
     const canvas = caixa.querySelector('canvas')!;
@@ -237,14 +239,14 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
       tocando = audio;
       audio.currentTime = ini;
       audio.play();
-      botao.textContent = '■ Parar';
+      botao.innerHTML = `${svgIcone('parar', 'size-3.5')} Parar`;
       const passo = () => {
         if (audio.paused) return;
         if (audio.currentTime >= fim) { audio.pause(); return; }
         cabeca = audio.currentTime; desenhar(); requestAnimationFrame(passo);
       };
       requestAnimationFrame(passo);
-      audio.addEventListener('pause', () => { cabeca = -1; desenhar(); botao.textContent = '▶ Ouvir trecho'; });
+      audio.addEventListener('pause', () => { cabeca = -1; desenhar(); botao.innerHTML = OUVIR; });
     });
     atualizar();
   }

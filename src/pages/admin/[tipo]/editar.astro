@@ -133,7 +133,7 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
     <input type="hidden" name="wa_ativo" value="" />
     <div class="adm-card space-y-4">
       <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-violet-50 to-laranja-50 p-3">
-        <span class="text-sm font-bold">✨ Assistente</span>
+        <span class="inline-flex items-center gap-1.5 text-sm font-bold"><Icone nome="brilho" class="size-4 text-violet-600" /> Assistente</span>
         <button type="button" data-ia="texto" class="btn btn-contorno adm-btn-p">Formatar o texto</button>
         <button type="button" data-ia="tudo" class="btn btn-escuro adm-btn-p">Formatar e preencher tudo</button>
         <button type="button" data-desfazer hidden class="ml-auto text-xs font-bold text-laranja-700 underline">Desfazer</button>
@@ -153,7 +153,7 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
           ) : (
             <label class="adm-rotulo">
               <span class="flex items-center justify-between gap-2">{c.rotulo}
-                {c.ia && <button type="button" data-ia={c.k} class="rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-violet-50" title="Sugerir com IA">✨ Sugerir</button>}
+                {c.ia && <button type="button" data-ia={c.k} class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-violet-50" title="Sugerir com IA"><Icone nome="brilho" class="size-3.5" /> Sugerir</button>}
               </span>
               {c.k === 'versiculo' ? (
                 <span class="relative block">
@@ -197,7 +197,7 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
             </div>
             <div>
               <span class="flex items-center justify-between"><span class="adm-rotulo">Mensagem</span>
-                <button type="button" data-ia="mensagem" class="rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-violet-50">✨ Sugerir com IA</button></span>
+                <button type="button" data-ia="mensagem" class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-violet-50"><Icone nome="brilho" class="size-3.5" /> Sugerir com IA</button></span>
               <textarea name="wa_corpo" rows="6" class="adm-campo" data-campo="mensagem" placeholder="Bom dia! ☀️ ..."></textarea>
               <div class="mt-2 rounded-xl bg-[#d9fdd3] p-3 text-sm">
                 <p class="text-xs text-tinta-suave">Vai sempre no final da mensagem:</p>
@@ -218,6 +218,7 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
 </Admin>
 
 <script>
+  import { svgIcone } from '../../../lib/icones';
   import { interpretarReferencia, formatarReferencia } from '../../../lib/referencia';
   const form = document.getElementById('editor-conteudo') as HTMLFormElement;
   const tipo = form.dataset.tipo!;
@@ -236,7 +237,7 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
     const v = valores();
     if (alvo !== 'texto' && alvo !== 'tudo' && !v.texto.trim() && alvo !== 'mensagem') { alert('Escreva o texto primeiro: o assistente usa ele como base.'); return; }
     if ((alvo === 'texto' || alvo === 'tudo') && !v.texto.trim()) { alert('Cole ou escreva o texto primeiro.'); return; }
-    const rotulo = b.textContent;
+    const rotulo = b.innerHTML;
     b.disabled = true; b.textContent = 'Pensando…';
     status.hidden = false; status.textContent = 'O assistente está trabalhando. Pode levar alguns segundos…';
     try {
@@ -256,7 +257,7 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
     } catch (e) {
       status.textContent = (e as Error).message;
     } finally {
-      b.disabled = false; b.textContent = rotulo;
+      b.disabled = false; b.innerHTML = rotulo;
     }
   }));
   desfazer.addEventListener('click', () => {
@@ -282,7 +283,7 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
       const txt = vers!.value.trim();
       if (!txt) { versOk = true; caixa.hidden = true; return; }
       const r = interpretarReferencia(txt);
-      if (!r) { versOk = false; mostrar('bg-red-50 text-red-800', '<b>✕ Não reconheci essa referência.</b> Use o formato Livro capítulo:versículo, ex.: Salmos 23:1-3.'); return; }
+      if (!r) { versOk = false; mostrar('bg-red-50 text-red-800', `<b class="inline-flex items-center gap-1">${svgIcone('alerta', 'size-3.5')} Não reconheci essa referência.</b> Use o formato Livro capítulo:versículo, ex.: Salmos 23:1-3.`); return; }
       mostrar('bg-creme text-tinta-suave', 'Procurando na Bíblia…');
       try {
         if (!livrosCache.has(r.livro.slug)) livrosCache.set(r.livro.slug, fetch(`/dados/biblia/${r.livro.slug}.json`).then((x) => { if (!x.ok) throw 0; return x.json(); }));
@@ -294,12 +295,12 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
         if (!cap.length || !sel.length || fim > cap.length || (r.vFim && r.vFim < ini)) {
           versOk = false;
           const max = cap.length ? `${r.livro.nome} ${r.cap} tem ${cap.length} versículos.` : `${r.livro.nome} não tem o capítulo ${r.cap}.`;
-          mostrar('bg-red-50 text-red-800', `<b>✕ Versículo não encontrado.</b> ${esc(max)}`);
+          mostrar('bg-red-50 text-red-800', `<b class="inline-flex items-center gap-1">${svgIcone('alerta', 'size-3.5')} Versículo não encontrado.</b> ${esc(max)}`);
           return;
         }
         versOk = true;
         const texto = sel.join(' ');
-        mostrar('bg-green-50 text-green-900', `<b class="text-green-700">✓ Encontrado na Bíblia: ${esc(formatarReferencia(r))}</b><span class="mt-1 block font-serif italic">“${esc(texto.length > 320 ? texto.slice(0, 320) + '…' : texto)}”</span>`);
+        mostrar('bg-green-50 text-green-900', `<b class="inline-flex items-center gap-1 text-green-700">${svgIcone('check', 'size-3.5')} Encontrado na Bíblia: ${esc(formatarReferencia(r))}</b><span class="mt-1 block font-serif italic">“${esc(texto.length > 320 ? texto.slice(0, 320) + '…' : texto)}”</span>`);
       } catch {
         if (meu !== seq) return;
         versOk = true; // sem conexão: não trava o salvar
@@ -350,7 +351,7 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
   const enviar = (comWa: boolean) => {
     if (comWa) {
       if (!form.querySelector('[name="wa_grupos"]:checked')) { alert('Escolha pelo menos um grupo.'); return; }
-      if (!campo('mensagem')!.value.trim()) { alert('Escreva a mensagem (ou use o ✨).'); return; }
+      if (!campo('mensagem')!.value.trim()) { alert('Escreva a mensagem (ou use o Sugerir com IA).'); return; }
     }
     ativo.value = comWa ? '1' : '';
     confirmado = true;

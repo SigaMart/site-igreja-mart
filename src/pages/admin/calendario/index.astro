@@ -77,7 +77,7 @@ const alternar = (id: number) => { const s = new Set(ocultos); if (s.has(id)) s.
                 <div class="mt-0.5 space-y-0.5">
                   {(porDia.get(d) ?? []).map((e) => (
                     <a href={`/admin/calendario/evento/?id=${e.id}`} class:list={['block truncate rounded-md px-1.5 py-0.5 font-semibold text-white', e.status === 'publicado' && 'opacity-60']} style={`background:${cor.get(e.calendario_id) ?? '#888'}`} title={e.titulo}>
-                      {e.status === 'publicado' && '✓ '}{utcParaBr(e.inicio).slice(11)} {e.titulo}{e.lembretes > 0 && ' 🔔'}
+                      {e.status === 'publicado' && <Icone nome="check" class="mr-0.5 inline size-3 -translate-y-px" />}{utcParaBr(e.inicio).slice(11)} {e.titulo}{e.lembretes > 0 && <Icone nome="sino" class="ml-1 inline size-3 -translate-y-px" />}
                     </a>
                   ))}
                 </div>
@@ -119,7 +119,7 @@ const alternar = (id: number) => { const s = new Set(ocultos); if (s.has(id)) s.
         </form>
       </section>
       <a href="/admin/calendario/pdf/" class="btn btn-escuro w-full"><Icone nome="compartilhar" class="size-4" /> Exportar PDF</a>
-      <p class="text-xs text-tinta-suave">A cor do calendário novo é sorteada: troque no lápis. Clique no número do dia para criar um item nele. 🔔 = tem lembrete por WhatsApp. ✓ = publicado.</p>
+      <p class="text-xs text-tinta-suave">A cor do calendário novo é sorteada: troque no lápis. Clique no número do dia para criar um item nele. <Icone nome="sino" class="inline size-3.5 -translate-y-px" /> = tem lembrete por WhatsApp. <Icone nome="check" class="inline size-3.5 -translate-y-px" /> = publicado.</p>
     </aside>
   </div>
 </Admin>
