@@ -26,6 +26,8 @@ const MIGRACOES: string[] = [
    CREATE INDEX visitas_caminho ON visitas(caminho, dia);`,
   // 3: músicas liberadas para os vídeos de Stories do site
   `CREATE TABLE musicas (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, artista TEXT, chave TEXT NOT NULL, mime TEXT, inicio REAL DEFAULT 0, ativo INTEGER DEFAULT 1, ordem INTEGER DEFAULT 0, criado_em TEXT DEFAULT (datetime('now')));`,
+  // 4: fim do trecho da música (0 = até o final)
+  `ALTER TABLE musicas ADD COLUMN fim REAL DEFAULT 0;`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição

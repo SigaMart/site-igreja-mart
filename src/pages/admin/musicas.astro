@@ -2,32 +2,36 @@
 // Músicas liberadas para os vídeos de Stories do site (modo avançado do "Postar nos Stories").
 export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
+import Icone from '../../components/Icone.astro';
 import { todos, um, executar } from '../../lib/admin/db';
-import { guardarMidia, apagarMidia } from '../../lib/admin/midia';
+import { guardarMidia, apagarMidia, baixarAudio, LIMITE_MB } from '../../lib/admin/midia';
 
-type Musica = { id: number; titulo: string; artista: string | null; chave: string; inicio: number; ativo: number; ordem: number };
+type Musica = { id: number; titulo: string; artista: string | null; chave: string; inicio: number; fim: number; ativo: number; ordem: number };
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const acao = String(f.get('acao') ?? '');
   const id = Number(f.get('id'));
   const txt = (k: string) => String(f.get(k) ?? '').trim();
-  const inicio = Math.max(0, Number(txt('inicio').replace(',', '.')) || 0);
+  const seg = (k: string) => Math.max(0, Number(txt(k).replace(',', '.')) || 0);
+  let inicio = seg('inicio'), fim = seg('fim');
+  if (fim && fim <= inicio) fim = 0;
   // A lista do site fica 1 minuto em cache: limpa para a mudança aparecer na hora
   await (globalThis as unknown as { caches?: { default: Cache } }).caches?.default.delete(new URL('/api/musicas/', Astro.url).href).catch(() => {});
   try {
     if (acao === 'nova') {
-      const arq = f.get('arquivo') as File | null;
-      if (!arq?.size) throw new Error('Escolha o arquivo da música.');
+      let arq = f.get('arquivo') as File | null;
+      if (!arq?.size && txt('link')) arq = await baixarAudio(txt('link'));
+      if (!arq?.size) throw new Error('Arraste o arquivo da música ou cole um link.');
       if (!arq.type.startsWith('audio/')) throw new Error('O arquivo precisa ser de áudio (MP3 ou M4A).');
       const m = await guardarMidia(arq);
-      const titulo = txt('titulo') || arq.name.replace(/\.[^.]+$/, '');
-      await executar('INSERT INTO musicas (titulo, artista, chave, mime, inicio, ordem) VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM musicas))',
-        titulo, txt('artista'), m.chave, m.mime, inicio);
+      const titulo = txt('titulo') || arq.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+      await executar('INSERT INTO musicas (titulo, artista, chave, mime, inicio, fim, ordem) VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM musicas))',
+        titulo, txt('artista'), m.chave, m.mime, inicio, fim);
       return Astro.redirect('/admin/musicas/?ok=' + encodeURIComponent('Música adicionada.'));
     }
     if (acao === 'salvar') {
-      await executar('UPDATE musicas SET titulo = ?, artista = ?, inicio = ?, ativo = ? WHERE id = ?', txt('titulo') || 'Sem título', txt('artista'), inicio, f.get('ativo') ? 1 : 0, id);
+      await executar('UPDATE musicas SET titulo = ?, artista = ?, inicio = ?, fim = ?, ativo = ? WHERE id = ?', txt('titulo') || 'Sem título', txt('artista'), inicio, fim, f.get('ativo') ? 1 : 0, id);
       return Astro.redirect('/admin/musicas/?ok=' + encodeURIComponent('Música salva.'));
     }
     if (acao === 'excluir') {
@@ -48,6 +52,7 @@ if (Astro.request.method === 'POST') {
 }
 
 const musicas = await todos<Musica>('SELECT * FROM musicas ORDER BY ordem, id');
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 ---
 <Admin titulo="Músicas">
   <p class="-mt-2 mb-5 max-w-2xl text-sm text-tinta-suave">
@@ -55,34 +60,64 @@ const musicas = await todos<Musica>('SELECT * FROM musicas ORDER BY ordem, id');
     Use só músicas que a igreja tem permissão para usar: do próprio ministério de louvor, sem direitos autorais ou com licença.
   </p>
 
-  <form method="post" enctype="multipart/form-data" class="adm-card mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_8rem_auto] lg:items-end">
+  <!-- Nova música -->
+  <form method="post" enctype="multipart/form-data" class="adm-card mb-6 space-y-4" data-nova>
     <input type="hidden" name="acao" value="nova" />
-    <label class="adm-rotulo sm:col-span-2 lg:col-span-4">Arquivo da música (MP3 ou M4A, até 20 MB)
-      <input type="file" name="arquivo" accept="audio/*" required class="adm-campo file:mr-3 file:rounded-full file:border-0 file:bg-laranja-100 file:px-3 file:py-1 file:font-bold" data-arquivo />
+    <input type="file" name="arquivo" accept="audio/*" class="sr-only" data-arquivo tabindex="-1" />
+
+    <div data-solta class="group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-tinta/15 bg-creme px-4 py-8 text-center transition hover:border-laranja-400 hover:bg-laranja-50" role="button" tabindex="0">
+      <span class="flex size-12 items-center justify-center rounded-2xl bg-laranja-100 text-laranja-700 transition group-hover:scale-105"><Icone nome="musica" class="size-6" /></span>
+      <p class="font-extrabold">Arraste a música aqui</p>
+      <p class="text-sm text-tinta-suave">ou <span class="font-bold text-laranja-700 underline">clique para escolher</span> · MP3 ou M4A, até {LIMITE_MB} MB</p>
+    </div>
+
+    <div data-escolhido hidden class="flex items-center gap-3 rounded-2xl border border-laranja-200 bg-laranja-50 p-3">
+      <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-laranja-500 text-tinta"><Icone nome="musica" class="size-5" /></span>
+      <span class="min-w-0 flex-1 leading-tight"><b data-escolhido-nome class="block truncate text-sm"></b><span data-escolhido-info class="text-xs text-tinta-suave"></span></span>
+      <button type="button" data-trocar class="btn btn-contorno adm-btn-p">Trocar</button>
+    </div>
+
+    <div data-com-link class="flex items-center gap-3 text-xs font-bold text-tinta-suave"><span class="h-px flex-1 bg-tinta/10"></span>OU COLE UM LINK<span class="h-px flex-1 bg-tinta/10"></span></div>
+    <label class="adm-rotulo" data-com-link>Link do arquivo
+      <input name="link" type="url" class="adm-campo" placeholder="https://… (link de um MP3, Google Drive ou Dropbox)" data-link />
+      <span class="adm-dica">No Google Drive, deixe o arquivo como “Qualquer pessoa com o link”. Links do YouTube e do Spotify não funcionam: esses serviços não permitem baixar as músicas.</span>
     </label>
-    <label class="adm-rotulo">Nome da música<input name="titulo" class="adm-campo" placeholder="vem do arquivo, se ficar vazio" data-titulo /></label>
-    <label class="adm-rotulo">Artista / ministério<input name="artista" class="adm-campo" placeholder="Ex.: Louvor MART" /></label>
-    <label class="adm-rotulo">Começar em (s)<input name="inicio" type="number" min="0" step="0.5" value="0" class="adm-campo" /></label>
-    <button class="btn btn-primario" data-enviar>Adicionar música</button>
+
+    <div data-trecho-novo hidden></div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="adm-rotulo">Nome da música<input name="titulo" class="adm-campo" placeholder="vem do arquivo, se ficar vazio" data-titulo /></label>
+      <label class="adm-rotulo">Artista / ministério<input name="artista" class="adm-campo" placeholder="Ex.: Louvor MART" /></label>
+    </div>
+    <input type="hidden" name="inicio" value="0" data-inicio />
+    <input type="hidden" name="fim" value="0" data-fim />
+    <div class="flex justify-end"><button class="btn btn-primario" data-enviar>Adicionar música</button></div>
   </form>
 
   {musicas.length ? (
     <ul class="space-y-3">
       {musicas.map((m, i) => (
         <li class="adm-card">
-          <form method="post" class="grid gap-3 lg:grid-cols-[1fr_1fr_7rem_auto] lg:items-end">
+          <form method="post" class="space-y-3" data-item>
             <input type="hidden" name="id" value={m.id} />
-            <label class="adm-rotulo">Nome<input name="titulo" value={m.titulo} class="adm-campo" /></label>
-            <label class="adm-rotulo">Artista<input name="artista" value={m.artista ?? ''} class="adm-campo" /></label>
-            <label class="adm-rotulo">Começar em (s)<input name="inicio" type="number" min="0" step="0.5" value={m.inicio} class="adm-campo" data-inicio /></label>
-            <label class="flex items-center gap-2 pb-2.5 text-sm font-semibold"><input type="checkbox" name="ativo" checked={!!m.ativo} class="size-4 accent-laranja-500" /> Liberada no site</label>
-            <audio controls preload="none" src={`/midia/${m.chave}/`} class="h-10 w-full lg:col-span-2" data-audio></audio>
-            <div class="flex flex-wrap items-center gap-2 lg:col-span-2 lg:justify-end">
-              <button type="button" class="btn btn-contorno adm-btn-p" data-ouvir title="Ouve a partir do ponto de início">▶ Ouvir do início escolhido</button>
+            <input type="hidden" name="inicio" value={m.inicio} data-inicio />
+            <input type="hidden" name="fim" value={m.fim} data-fim />
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
+              <label class="adm-rotulo">Nome<input name="titulo" value={m.titulo} class="adm-campo" /></label>
+              <label class="adm-rotulo">Artista<input name="artista" value={m.artista ?? ''} class="adm-campo" /></label>
+              <label class="flex items-center gap-2 pb-2.5 text-sm font-semibold"><input type="checkbox" name="ativo" checked={!!m.ativo} class="size-4 accent-laranja-500" /> Liberada no site</label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-creme p-2 pl-3 text-sm">
+              <Icone nome="musica" class="size-4 text-laranja-700" />
+              <span>Trecho usado: <b data-resumo>{mmss(m.inicio)} até {m.fim ? mmss(m.fim) : 'o final'}</b></span>
+              <button type="button" data-ajustar={`/midia/${m.chave}/`} class="ml-auto rounded-full bg-white px-3 py-1.5 text-xs font-bold shadow-sm hover:bg-laranja-50">✂ Ajustar trecho</button>
+            </div>
+            <div data-trecho hidden></div>
+            <div class="flex flex-wrap justify-end gap-2">
               <button name="acao" value="subir" class="btn btn-contorno adm-btn-p" disabled={i === 0} aria-label="Subir">↑</button>
               <button name="acao" value="descer" class="btn btn-contorno adm-btn-p" disabled={i === musicas.length - 1} aria-label="Descer">↓</button>
-              <button name="acao" value="salvar" class="btn btn-escuro adm-btn-p">Salvar</button>
               <button name="acao" value="excluir" class="btn btn-contorno adm-btn-p text-red-700" data-confirmar="Excluir esta música?">Excluir</button>
+              <button name="acao" value="salvar" class="btn btn-escuro adm-btn-p">Salvar</button>
             </div>
           </form>
         </li>
@@ -91,21 +126,178 @@ const musicas = await todos<Musica>('SELECT * FROM musicas ORDER BY ordem, id');
   ) : <p class="adm-vazio">Nenhuma música ainda. Enquanto a lista estiver vazia, o vídeo para Stories sai sem música.</p>}
 </Admin>
 
+<style is:global>
+  .trecho-faixa { position: relative; height: 5.5rem; }
+  .trecho-faixa canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .trecho-faixa input[type='range'] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+  .trecho-faixa input[type='range']::-webkit-slider-runnable-track { background: none; height: 100%; }
+  .trecho-faixa input[type='range']::-moz-range-track { background: none; }
+  .trecho-faixa input[type='range']::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 14px; height: 5.5rem; border-radius: 6px; background: var(--color-laranja-500); border: 3px solid white; box-shadow: 0 1px 6px rgb(0 0 0 / 0.3); cursor: ew-resize; }
+  .trecho-faixa input[type='range']::-moz-range-thumb { pointer-events: auto; width: 10px; height: 5.5rem; border-radius: 6px; background: var(--color-laranja-500); border: 3px solid white; cursor: ew-resize; }
+</style>
+
 <script>
-  // Nome da música a partir do arquivo
-  const arq = document.querySelector<HTMLInputElement>('[data-arquivo]');
-  const tit = document.querySelector<HTMLInputElement>('[data-titulo]');
-  arq?.addEventListener('change', () => { const f = arq.files?.[0]; if (f && tit && !tit.value) tit.value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '); });
-  document.querySelector('[data-enviar]')?.closest('form')?.addEventListener('submit', (e) => {
-    const b = (e.target as HTMLFormElement).querySelector<HTMLButtonElement>('[data-enviar]')!;
-    b.disabled = true; b.textContent = 'Enviando…';
+  const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const lerTempo = (t: string) => { const p = t.trim().split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, b) => a * 60 + b, 0); };
+  let tocando: HTMLAudioElement | null = null;
+
+  /**
+   * Recortador de trecho: desenha a onda do áudio e deixa escolher início e fim arrastando as alças.
+   * Grava os segundos nos campos [data-inicio] e [data-fim] do formulário.
+   */
+  async function montarTrecho(caixa: HTMLElement, fonte: string | File, form: HTMLFormElement, aoMudar?: (ini: number, fim: number) => void) {
+    caixa.hidden = false;
+    caixa.innerHTML = '<p class="rounded-2xl bg-creme p-4 text-sm text-tinta-suave">Lendo a música…</p>';
+    const url = typeof fonte === 'string' ? fonte : URL.createObjectURL(fonte);
+    let buffer: AudioBuffer;
+    try {
+      const dados = typeof fonte === 'string' ? await fetch(url).then((r) => r.arrayBuffer()) : await fonte.arrayBuffer();
+      const AC = window.AudioContext ?? (window as any).webkitAudioContext;
+      const ac: AudioContext = new AC();
+      buffer = await ac.decodeAudioData(dados);
+      ac.close();
+    } catch {
+      caixa.innerHTML = '<p class="rounded-2xl bg-red-50 p-4 text-sm text-red-800">Não consegui ler este áudio. Tente um arquivo MP3.</p>';
+      return;
+    }
+    const dur = buffer.duration;
+    const campoIni = form.querySelector<HTMLInputElement>('[data-inicio]')!;
+    const campoFim = form.querySelector<HTMLInputElement>('[data-fim]')!;
+    let ini = Math.min(Number(campoIni.value) || 0, dur);
+    let fim = Number(campoFim.value) || dur;
+    if (fim > dur || fim <= ini) fim = dur;
+
+    caixa.innerHTML = `
+      <div class="rounded-2xl border border-tinta/10 bg-white p-3">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <b>Escolha o trecho que vai valer</b>
+          <span class="text-xs text-tinta-suave">Arraste as alças laranja · música com ${mmss(dur)}</span>
+        </div>
+        <div class="trecho-faixa rounded-xl bg-creme">
+          <canvas></canvas>
+          <input type="range" data-a min="0" max="${dur}" step="0.1" aria-label="Início do trecho" />
+          <input type="range" data-b min="0" max="${dur}" step="0.1" aria-label="Fim do trecho" />
+        </div>
+        <div class="mt-3 flex flex-wrap items-end gap-3">
+          <label class="adm-rotulo text-xs">De<input data-ta class="adm-campo w-24 text-center" inputmode="numeric" /></label>
+          <label class="adm-rotulo text-xs">Até<input data-tb class="adm-campo w-24 text-center" inputmode="numeric" /></label>
+          <span class="pb-2.5 text-sm text-tinta-suave">Duração do trecho: <b data-td class="text-tinta"></b></span>
+          <button type="button" data-tocar class="btn btn-escuro adm-btn-p ml-auto">▶ Ouvir trecho</button>
+        </div>
+      </div>`;
+    const canvas = caixa.querySelector('canvas')!;
+    const a = caixa.querySelector<HTMLInputElement>('[data-a]')!, b = caixa.querySelector<HTMLInputElement>('[data-b]')!;
+    const ta = caixa.querySelector<HTMLInputElement>('[data-ta]')!, tb = caixa.querySelector<HTMLInputElement>('[data-tb]')!;
+    const td = caixa.querySelector<HTMLElement>('[data-td]')!, botao = caixa.querySelector<HTMLButtonElement>('[data-tocar]')!;
+
+    // Picos da onda (uma barra a cada ~3 px)
+    const dadosCanal = buffer.getChannelData(0);
+    const barras = 220, bloco = Math.floor(dadosCanal.length / barras);
+    const picos = Array.from({ length: barras }, (_, i) => { let m = 0; for (let j = i * bloco; j < (i + 1) * bloco; j += 16) m = Math.max(m, Math.abs(dadosCanal[j])); return m; });
+    const maior = Math.max(...picos, 0.01);
+    let cabeca = -1;
+
+    function desenhar() {
+      const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+      canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+      const ctx = canvas.getContext('2d')!;
+      ctx.scale(dpr, dpr);
+      const lb = r.width / barras;
+      picos.forEach((p, i) => {
+        const t = (i / barras) * dur, h = Math.max(2, (p / maior) * (r.height - 16));
+        ctx.fillStyle = t >= ini && t <= fim ? '#fb8300' : 'rgba(42,29,22,0.18)';
+        ctx.fillRect(i * lb + lb * 0.15, (r.height - h) / 2, lb * 0.7, h);
+      });
+      if (cabeca >= 0) { ctx.fillStyle = '#2a1d16'; ctx.fillRect((cabeca / dur) * r.width - 1, 0, 2, r.height); }
+    }
+    function atualizar(origem?: 'campos') {
+      if (origem !== 'campos') { ta.value = mmss(ini); tb.value = mmss(fim); }
+      a.value = String(ini); b.value = String(fim);
+      td.textContent = `${Math.round(fim - ini)} s`;
+      campoIni.value = ini.toFixed(1);
+      campoFim.value = fim >= dur - 0.05 ? '0' : fim.toFixed(1);
+      aoMudar?.(ini, fim >= dur - 0.05 ? 0 : fim);
+      desenhar();
+    }
+    a.addEventListener('input', () => { ini = Math.min(+a.value, fim - 1); atualizar(); });
+    b.addEventListener('input', () => { fim = Math.max(+b.value, ini + 1); atualizar(); });
+    const deCampo = () => {
+      const x = lerTempo(ta.value), y = lerTempo(tb.value);
+      if (!isNaN(x) && !isNaN(y) && x >= 0 && y <= dur && y > x) { ini = x; fim = y; atualizar('campos'); }
+    };
+    ta.addEventListener('change', deCampo); tb.addEventListener('change', deCampo);
+    addEventListener('resize', desenhar);
+
+    botao.addEventListener('click', () => {
+      const tocandoEste = tocando && !tocando.paused && tocando.dataset.dono === url;
+      tocando?.pause();
+      if (tocandoEste) return;
+      const audio = new Audio(url);
+      audio.dataset.dono = url;
+      tocando = audio;
+      audio.currentTime = ini;
+      audio.play();
+      botao.textContent = '■ Parar';
+      const passo = () => {
+        if (audio.paused) return;
+        if (audio.currentTime >= fim) { audio.pause(); return; }
+        cabeca = audio.currentTime; desenhar(); requestAnimationFrame(passo);
+      };
+      requestAnimationFrame(passo);
+      audio.addEventListener('pause', () => { cabeca = -1; desenhar(); botao.textContent = '▶ Ouvir trecho'; });
+    });
+    atualizar();
+  }
+
+  // ---------- Nova música: arrastar e soltar, escolher ou link
+  const nova = document.querySelector<HTMLFormElement>('[data-nova]')!;
+  const arquivo = nova.querySelector<HTMLInputElement>('[data-arquivo]')!;
+  const solta = nova.querySelector<HTMLElement>('[data-solta]')!;
+  const escolhido = nova.querySelector<HTMLElement>('[data-escolhido]')!;
+  const titulo = nova.querySelector<HTMLInputElement>('[data-titulo]')!;
+  const link = nova.querySelector<HTMLInputElement>('[data-link]')!;
+  const trechoNovo = nova.querySelector<HTMLElement>('[data-trecho-novo]')!;
+
+  function usarArquivo(f: File | undefined) {
+    if (!f) return;
+    if (!f.type.startsWith('audio/')) { alert('Escolha um arquivo de áudio (MP3 ou M4A).'); return; }
+    if (f.size > 20 * 1024 * 1024) { alert('O arquivo passa de 20 MB.'); return; }
+    const dt = new DataTransfer(); dt.items.add(f); arquivo.files = dt.files;
+    solta.hidden = true; escolhido.hidden = false;
+    nova.querySelectorAll<HTMLElement>('[data-com-link]').forEach((el) => (el.hidden = true));
+    link.value = '';
+    nova.querySelector('[data-escolhido-nome]')!.textContent = f.name;
+    nova.querySelector('[data-escolhido-info]')!.textContent = `${(f.size / 1024 / 1024).toFixed(1)} MB`;
+    if (!titulo.value) titulo.value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+    montarTrecho(trechoNovo, f, nova);
+  }
+  solta.addEventListener('click', () => arquivo.click());
+  solta.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); arquivo.click(); } });
+  arquivo.addEventListener('change', () => usarArquivo(arquivo.files?.[0]));
+  ['dragenter', 'dragover'].forEach((ev) => solta.addEventListener(ev, (e) => { e.preventDefault(); solta.classList.add('border-laranja-500', 'bg-laranja-50'); }));
+  ['dragleave', 'drop'].forEach((ev) => solta.addEventListener(ev, () => solta.classList.remove('border-laranja-500', 'bg-laranja-50')));
+  solta.addEventListener('drop', (e) => { e.preventDefault(); usarArquivo((e as DragEvent).dataTransfer?.files[0]); });
+  // Soltar fora da área não abre o arquivo no navegador
+  addEventListener('dragover', (e) => e.preventDefault());
+  addEventListener('drop', (e) => e.preventDefault());
+  nova.querySelector('[data-trocar]')!.addEventListener('click', () => {
+    tocando?.pause();
+    arquivo.value = ''; solta.hidden = false; escolhido.hidden = true; trechoNovo.hidden = true; trechoNovo.innerHTML = '';
+    nova.querySelectorAll<HTMLElement>('[data-com-link]').forEach((el) => (el.hidden = false));
+    nova.querySelector<HTMLInputElement>('[data-inicio]')!.value = '0'; nova.querySelector<HTMLInputElement>('[data-fim]')!.value = '0';
   });
-  // Ouvir a partir do início escolhido
-  document.querySelectorAll<HTMLButtonElement>('[data-ouvir]').forEach((b) => b.addEventListener('click', () => {
-    const f = b.closest('form')!;
-    const audio = f.querySelector<HTMLAudioElement>('[data-audio]')!;
-    document.querySelectorAll<HTMLAudioElement>('[data-audio]').forEach((a) => { if (a !== audio) a.pause(); });
-    audio.currentTime = Number(f.querySelector<HTMLInputElement>('[data-inicio]')!.value) || 0;
-    audio.play();
+  nova.addEventListener('submit', (e) => {
+    if (!arquivo.files?.length && !link.value.trim()) { e.preventDefault(); alert('Arraste o arquivo da música ou cole um link.'); return; }
+    const b = nova.querySelector<HTMLButtonElement>('[data-enviar]')!;
+    b.disabled = true; b.textContent = link.value.trim() && !arquivo.files?.length ? 'Baixando do link…' : 'Enviando…';
+  });
+
+  // ---------- Músicas já cadastradas: ajustar trecho
+  document.querySelectorAll<HTMLButtonElement>('[data-ajustar]').forEach((b) => b.addEventListener('click', () => {
+    const form = b.closest('form')!;
+    const caixa = form.querySelector<HTMLElement>('[data-trecho]')!;
+    if (!caixa.hidden) { caixa.hidden = true; tocando?.pause(); return; }
+    const resumo = form.querySelector<HTMLElement>('[data-resumo]')!;
+    montarTrecho(caixa, b.dataset.ajustar!, form, (ini, fim) => { resumo.textContent = `${mmss(ini)} até ${fim ? mmss(fim) : 'o final'} (salve para valer)`; });
   }));
 </script>
