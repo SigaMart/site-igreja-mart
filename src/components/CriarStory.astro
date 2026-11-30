@@ -53,8 +53,8 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
     <div class="flex h-full flex-col">
       <div class="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-tinta/8 px-4 sm:px-6">
         <div class="leading-tight">
-          <p class="font-extrabold">Imagem para Stories e Status</p>
-          <p class="text-xs text-tinta-suave">Escolha o fundo e as cores, depois compartilhe</p>
+          <p class="font-extrabold">Stories e Status</p>
+          <p class="text-xs text-tinta-suave">Imagem simples ou vídeo com música</p>
         </div>
         <button type="button" data-fechar class="flex size-10 items-center justify-center rounded-full bg-white" aria-label="Fechar"><Icone nome="fechar" class="size-5" /></button>
       </div>
@@ -67,6 +67,33 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
 
         <!-- Controles -->
         <div class="space-y-6 p-4 sm:p-6 lg:overflow-y-auto">
+          <div data-abas-modo class="grid grid-cols-2 gap-1 rounded-2xl bg-areia p-1" role="tablist" hidden>
+            <button type="button" role="tab" data-modo="imagem" class="aba-modo"><Icone nome="imagem" class="size-4" /> Simples <span class="hidden text-xs font-semibold opacity-70 sm:inline">· imagem</span></button>
+            <button type="button" role="tab" data-modo="video" class="aba-modo"><Icone nome="musica" class="size-4" /> Avançado <span class="hidden text-xs font-semibold opacity-70 sm:inline">· vídeo</span></button>
+          </div>
+
+          <!-- Modo avançado: vídeo com música -->
+          <div data-avancado hidden class="space-y-6 rounded-2xl border border-laranja-200 bg-laranja-50/60 p-4">
+            <fieldset>
+              <legend class="text-sm font-bold">Música</legend>
+              <div data-musicas class="mt-3 grid gap-2 sm:grid-cols-2"><p class="text-sm text-tinta-suave">Carregando músicas…</p></div>
+            </fieldset>
+            <fieldset>
+              <legend class="text-sm font-bold">Como o texto aparece</legend>
+              <div class="mt-3 grid grid-cols-3 gap-2">
+                <button type="button" data-efeito="digitar" class="opcao-chip">Escrevendo</button>
+                <button type="button" data-efeito="suave" class="opcao-chip">Suave</button>
+                <button type="button" data-efeito="fixo" class="opcao-chip">Parado</button>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend class="flex w-full items-center justify-between text-sm font-bold">Duração <span data-duracao-rotulo class="font-extrabold text-laranja-700">15 segundos</span></legend>
+              <input data-duracao type="range" min="5" max="30" step="1" value="15" class="mt-3 w-full accent-laranja-500" aria-label="Duração do vídeo em segundos" />
+              <p class="mt-1 text-xs text-tinta-suave">Stories do Instagram: até 60 s. Status do WhatsApp: até 60 s.</p>
+            </fieldset>
+            <button type="button" data-previa-video class="btn btn-contorno w-full"><span data-previa-rotulo>▶ Ver prévia com música</span></button>
+          </div>
+
           <fieldset>
             <legend class="text-sm font-bold">Cores</legend>
             <div data-fundos class="mt-3 flex flex-wrap gap-2">
@@ -120,9 +147,23 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         </div>
       </div>
 
-      <div class="flex shrink-0 gap-2 border-t border-tinta/8 bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6">
-        <button type="button" data-compartilhar class="btn btn-primario flex-1"><Icone nome="compartilhar" class="size-4" /> Compartilhar</button>
-        <button type="button" data-baixar class="btn btn-contorno flex-1"><Icone nome="seta" class="size-4 rotate-90" /> Baixar imagem</button>
+      <div class="shrink-0 border-t border-tinta/8 bg-white p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6">
+        <div data-rodape-imagem class="flex gap-2">
+          <button type="button" data-compartilhar class="btn btn-primario flex-1"><Icone nome="compartilhar" class="size-4" /> Compartilhar</button>
+          <button type="button" data-baixar class="btn btn-contorno flex-1"><Icone nome="seta" class="size-4 rotate-90" /> Baixar imagem</button>
+        </div>
+        <div data-rodape-video hidden>
+          <div data-gravando hidden class="mb-2">
+            <div class="flex items-center justify-between text-xs font-bold"><span data-gravando-texto>Gravando o vídeo…</span><button type="button" data-cancelar class="text-red-700 underline">Cancelar</button></div>
+            <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-areia"><div data-gravando-barra class="h-full w-0 rounded-full bg-laranja-500"></div></div>
+            <p class="mt-1 text-[11px] text-tinta-suave">Deixe esta tela aberta até terminar.</p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" data-gerar class="btn btn-primario flex-1">🎬 Gerar vídeo</button>
+            <button type="button" data-compartilhar-video hidden class="btn btn-primario flex-1"><Icone nome="compartilhar" class="size-4" /> Compartilhar vídeo</button>
+            <button type="button" data-baixar-video hidden class="btn btn-contorno flex-1"><Icone nome="seta" class="size-4 rotate-90" /> Baixar vídeo</button>
+          </div>
+        </div>
       </div>
     </div>
   </dialog>
@@ -147,6 +188,22 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
     padding: 0.55rem 0.75rem;
     font-size: 0.9rem;
   }
+  .aba-modo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-radius: 0.8rem;
+    padding: 0.55rem 0.5rem;
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--color-tinta-suave);
+  }
+  .aba-modo[aria-selected='true'] {
+    background: white;
+    color: var(--color-tinta);
+    box-shadow: 0 1px 4px rgb(42 29 22 / 0.12);
+  }
   .opcao-chip[aria-pressed='true'] {
     border-color: var(--color-laranja-500);
     background: var(--color-laranja-50);
@@ -163,6 +220,17 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
   // A prévia é desenhada direto na resolução da tela, para não ficar borrada ao ser reduzida.
   const carregar = (src: string) => new Promise<HTMLImageElement>((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = erro; i.src = src; });
   const ehClara = (hex: string) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; };
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const suave = (x: number) => { const v = Math.min(1, Math.max(0, x)); return v * v * (3 - 2 * v); };
+
+  type Musica = { id: number; titulo: string; artista: string; url: string; inicio: number };
+  // O navegador consegue gravar o canvas como vídeo?
+  const PODE_VIDEO = typeof MediaRecorder !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
+  // MP4 primeiro (é o que Instagram e WhatsApp aceitam melhor); WebM só se não houver outro jeito.
+  const formatoVideo = () => ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+    .find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
+  let listaMusicas: Promise<Musica[]> | null = null;
+  const audios = new Map<string, Promise<AudioBuffer>>();
 
   class CriarStory extends HTMLElement {
     cfg!: Config;
@@ -174,6 +242,15 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
     imgFundo: HTMLImageElement | null = null;
     logos: Record<string, HTMLImageElement> = {};
     pronto = false;
+    // Modo avançado (vídeo)
+    modo: 'imagem' | 'video' = 'imagem';
+    video = { musica: 0, efeito: 'digitar', duracao: 15 };
+    musicas: Musica[] = [];
+    animando = false;
+    parar: (() => void) | null = null;
+    gravado: { chave: string; arquivo: File } | null = null;
+    amostra: HTMLAudioElement | null = null;
+    saidaVideo = Object.assign(document.createElement('canvas'), { width: 720, height: 1280 });
 
     connectedCallback() {
       this.cfg = JSON.parse(this.dataset.config!);
@@ -193,6 +270,188 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       this.querySelector<HTMLInputElement>('[data-escurecer]')!.addEventListener('input', (e) => { this.estado.escurecer = +(e.target as HTMLInputElement).value; this.desenhar(); });
       this.querySelector('[data-baixar]')!.addEventListener('click', () => this.baixar());
       this.querySelector('[data-compartilhar]')!.addEventListener('click', () => this.compartilhar());
+
+      // Modo avançado
+      if (PODE_VIDEO && formatoVideo()) this.querySelector<HTMLElement>('[data-abas-modo]')!.hidden = false;
+      this.querySelectorAll<HTMLButtonElement>('[data-modo]').forEach((b) => b.addEventListener('click', () => this.trocarModo(b.dataset.modo as 'imagem' | 'video')));
+      this.querySelectorAll<HTMLButtonElement>('[data-efeito]').forEach((b) => b.addEventListener('click', () => { this.video.efeito = b.dataset.efeito!; this.atualizar(); }));
+      const dur = this.querySelector<HTMLInputElement>('[data-duracao]')!;
+      dur.addEventListener('input', () => { this.video.duracao = +dur.value; this.atualizar(); });
+      this.querySelector('[data-musicas]')!.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('[data-musica], [data-ouvir]');
+        if (!b) return;
+        if (b.dataset.ouvir) { this.ouvirAmostra(+b.dataset.ouvir, b); return; }
+        this.video.musica = +b.dataset.musica!;
+        this.atualizar();
+      });
+      this.querySelector('[data-previa-video]')!.addEventListener('click', () => (this.animando ? this.parar?.() : this.tocar(false)));
+      this.querySelector('[data-gerar]')!.addEventListener('click', () => this.tocar(true));
+      this.querySelector('[data-cancelar]')!.addEventListener('click', () => this.parar?.());
+      this.querySelector('[data-baixar-video]')!.addEventListener('click', () => this.gravado && this.baixarArquivo(this.gravado.arquivo));
+      this.querySelector('[data-compartilhar-video]')!.addEventListener('click', () => this.gravado && this.compartilharArquivo(this.gravado.arquivo));
+      this.dialog.addEventListener('close', () => { this.parar?.(); this.amostra?.pause(); });
+    }
+
+    trocarModo(modo: 'imagem' | 'video') {
+      this.parar?.();
+      this.modo = modo;
+      if (modo === 'video') this.carregarMusicas();
+      this.atualizar();
+    }
+
+    async carregarMusicas() {
+      const caixa = this.querySelector<HTMLElement>('[data-musicas]')!;
+      try {
+        this.musicas = await (listaMusicas ??= fetch('/api/musicas/').then((r) => (r.ok ? r.json() : [])));
+      } catch { listaMusicas = null; this.musicas = []; }
+      if (!this.musicas.some((m) => m.id === this.video.musica)) this.video.musica = this.musicas[0]?.id ?? 0;
+      const item = (id: number, titulo: string, sub: string) => `
+        <div class="flex items-center gap-1 rounded-2xl border bg-white p-1 pr-2" data-item-musica="${id}">
+          <button type="button" data-musica="${id}" class="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-1.5 text-left">
+            <span class="marca-musica flex size-5 shrink-0 items-center justify-center rounded-full border-2"></span>
+            <span class="min-w-0 leading-tight"><span class="block truncate text-sm font-bold">${esc(titulo)}</span>${sub ? `<span class="block truncate text-xs text-tinta-suave">${esc(sub)}</span>` : ''}</span>
+          </button>
+          ${id ? `<button type="button" data-ouvir="${id}" class="shrink-0 rounded-full bg-areia px-2.5 py-1 text-xs font-bold" aria-label="Ouvir ${esc(titulo)}">▶ Ouvir</button>` : ''}
+        </div>`;
+      caixa.innerHTML = this.musicas.map((m) => item(m.id, m.titulo, m.artista)).join('') + item(0, 'Sem música', '');
+      this.atualizar();
+    }
+
+    ouvirAmostra(id: number, botao: HTMLElement) {
+      const m = this.musicas.find((x) => x.id === id);
+      if (!m) return;
+      const tocando = this.amostra && !this.amostra.paused && this.amostra.dataset.id === String(id);
+      this.amostra?.pause();
+      this.querySelectorAll<HTMLElement>('[data-ouvir]').forEach((b) => (b.textContent = '▶ Ouvir'));
+      if (tocando) return;
+      this.amostra = new Audio(m.url);
+      this.amostra.dataset.id = String(id);
+      this.amostra.currentTime = m.inicio;
+      this.amostra.play().catch(() => {});
+      botao.textContent = '■ Parar';
+      const a = this.amostra;
+      const fim = setTimeout(() => { a.pause(); botao.textContent = '▶ Ouvir'; }, 12000);
+      a.addEventListener('pause', () => { clearTimeout(fim); botao.textContent = '▶ Ouvir'; }, { once: true });
+    }
+
+    // Monta a "chave" do que está na tela: se mudar algo, o vídeo gerado antes deixa de valer
+    chaveVideo() { return JSON.stringify([this.estado, this.video, this.cfg.texto, this.cfg.referencia]); }
+
+    lerMusica(url: string, ac: BaseAudioContext) {
+      if (!audios.has(url)) {
+        audios.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(); return r.arrayBuffer(); }).then((b) => ac.decodeAudioData(b))
+          .catch((e) => { audios.delete(url); throw e; }));
+      }
+      return audios.get(url)!;
+    }
+
+    /** Toca a animação na prévia (gravar = false) ou grava o vídeo (gravar = true). */
+    async tocar(gravar: boolean) {
+      if (this.animando) return;
+      this.amostra?.pause();
+      const D = this.video.duracao;
+      const musica = this.musicas.find((m) => m.id === this.video.musica);
+      const rotuloPrevia = this.querySelector<HTMLElement>('[data-previa-rotulo]')!;
+      const gravando = this.querySelector<HTMLElement>('[data-gravando]')!;
+      const barra = this.querySelector<HTMLElement>('[data-gravando-barra]')!;
+      const textoGravando = this.querySelector<HTMLElement>('[data-gravando-texto]')!;
+      const botaoGerar = this.querySelector<HTMLButtonElement>('[data-gerar]')!;
+      this.animando = true;
+      botaoGerar.disabled = true;
+      rotuloPrevia.textContent = '■ Parar prévia';
+
+      let ac: AudioContext | null = null, fonte: AudioBufferSourceNode | null = null, cancelado = false;
+      let rec: MediaRecorder | null = null;
+      const partes: Blob[] = [];
+      try {
+        const AC = window.AudioContext ?? (window as any).webkitAudioContext;
+        ac = new AC() as AudioContext;
+        // Sem um toque do usuário o navegador pode segurar o som para sempre: não espera mais que meio segundo
+        await Promise.race([ac.resume(), new Promise((ok) => setTimeout(ok, 500))]);
+        if (gravar) { gravando.hidden = false; textoGravando.textContent = musica ? 'Preparando a música…' : 'Preparando…'; barra.style.width = '0%'; }
+        const buffer = musica ? await this.lerMusica(musica.url, ac) : null;
+
+        // Destino do som: alto-falante sempre; e a gravação, se estiver gravando
+        const ganho = ac.createGain();
+        ganho.connect(ac.destination);
+        let destino: MediaStreamAudioDestinationNode | null = null;
+        if (gravar) { destino = ac.createMediaStreamDestination(); ganho.connect(destino); }
+
+        const ctxVideo = this.saidaVideo.getContext('2d')!;
+        const escalaVideo = this.saidaVideo.width / W;
+        if (gravar) {
+          this.desenharEm(ctxVideo, escalaVideo, 0);
+          const fluxo = this.saidaVideo.captureStream(30);
+          if (destino) destino.stream.getAudioTracks().forEach((t) => fluxo.addTrack(t));
+          rec = new MediaRecorder(fluxo, { mimeType: formatoVideo(), videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 160_000 });
+          rec.ondataavailable = (e) => { if (e.data.size) partes.push(e.data); };
+          rec.start(250);
+        }
+
+        const inicio = ac.currentTime + 0.05;
+        // Relógio: o do áudio (fica em sincronia com a música); se o navegador não liberou o som, o relógio comum
+        const t0 = performance.now() + 50;
+        const somLiberado = ac.state === 'running';
+        const agora = () => (somLiberado ? ac!.currentTime - inicio : (performance.now() - t0) / 1000);
+        if (buffer) {
+          fonte = ac.createBufferSource();
+          fonte.buffer = buffer;
+          fonte.loop = buffer.duration - (musica!.inicio || 0) < D; // música curta: repete
+          if (fonte.loop) { fonte.loopStart = musica!.inicio || 0; fonte.loopEnd = buffer.duration; }
+          fonte.connect(ganho);
+          // Entra suave e sai suave
+          ganho.gain.setValueAtTime(0, inicio);
+          ganho.gain.linearRampToValueAtTime(1, inicio + 0.6);
+          ganho.gain.setValueAtTime(1, inicio + Math.max(0.7, D - 1.8));
+          ganho.gain.linearRampToValueAtTime(0, inicio + D);
+          fonte.start(inicio, Math.min(musica!.inicio || 0, Math.max(0, buffer.duration - 1)));
+        }
+
+        await new Promise<void>((fim) => {
+          // requestAnimationFrame para na aba em segundo plano: aí usa um temporizador para não travar
+          const proximo = (f: () => void) => (document.hidden ? setTimeout(f, 40) : requestAnimationFrame(f));
+          const passo = () => {
+            const t = agora();
+            if (cancelado || t >= D) { fim(); return; }
+            const tt = Math.max(0, t);
+            this.desenharEm(this.ctx, this.canvas.width / W, tt);
+            if (gravar) {
+              this.desenharEm(ctxVideo, escalaVideo, tt);
+              barra.style.width = `${(tt / D) * 100}%`;
+              textoGravando.textContent = `Gravando o vídeo… ${Math.min(D, Math.floor(tt) + 1)} de ${D} s`;
+            }
+            proximo(passo);
+          };
+          this.parar = () => { cancelado = true; };
+          proximo(passo);
+        });
+
+        if (gravar && rec) {
+          // Último quadro completo, um instante a mais para fechar o arquivo
+          this.desenharEm(ctxVideo, escalaVideo, D);
+          const terminou = new Promise((ok) => (rec!.onstop = ok));
+          rec.stop();
+          await terminou;
+          if (!cancelado) {
+            const tipo = (rec.mimeType || formatoVideo()).split(';')[0];
+            const ext = tipo.includes('mp4') ? 'mp4' : 'webm';
+            this.gravado = { chave: this.chaveVideo(), arquivo: new File(partes, `versiculo-igreja-mart.${ext}`, { type: tipo }) };
+          }
+        }
+      } catch (e) {
+        console.error(e);
+        alert('Não consegui gerar o vídeo neste aparelho. Tente outro navegador (Chrome ou Safari atualizados) ou use o modo simples.');
+      } finally {
+        try { fonte?.stop(); } catch {}
+        ac?.close().catch(() => {});
+        if (rec && rec.state !== 'inactive') rec.stop();
+        this.animando = false;
+        this.parar = null;
+        botaoGerar.disabled = false;
+        gravando.hidden = true;
+        rotuloPrevia.textContent = '▶ Ver prévia com música';
+        this.atualizar();
+      }
     }
 
     // Abre o editor com outro versículo (Palavra do dia, Bíblia)
@@ -241,6 +500,30 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       this.querySelectorAll<HTMLElement>('[data-fonte]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.fonte === e.fonte)));
       this.querySelectorAll<HTMLElement>('[data-alinhar]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.alinhar === e.alinhar)));
       this.querySelector<HTMLElement>('[data-grupo-escurecer]')!.hidden = !this.imgFundo;
+
+      // Modo avançado
+      const v = this.video, emVideo = this.modo === 'video';
+      this.querySelectorAll<HTMLElement>('[data-modo]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.modo === this.modo)));
+      this.querySelector<HTMLElement>('[data-avancado]')!.hidden = !emVideo;
+      this.querySelector<HTMLElement>('[data-rodape-imagem]')!.hidden = emVideo;
+      this.querySelector<HTMLElement>('[data-rodape-video]')!.hidden = !emVideo;
+      this.querySelectorAll<HTMLElement>('[data-efeito]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.efeito === v.efeito)));
+      this.querySelector<HTMLElement>('[data-duracao-rotulo]')!.textContent = `${v.duracao} segundos`;
+      this.querySelectorAll<HTMLElement>('[data-item-musica]').forEach((el) => {
+        const sel = +el.dataset.itemMusica! === v.musica;
+        el.classList.toggle('border-laranja-500', sel);
+        el.classList.toggle('border-tinta/10', !sel);
+        const marca = el.querySelector<HTMLElement>('.marca-musica')!;
+        marca.style.borderColor = sel ? 'var(--color-laranja-500)' : 'rgb(42 29 22 / 0.25)';
+        marca.style.background = sel ? 'radial-gradient(var(--color-laranja-500) 45%, white 50%)' : 'white';
+      });
+      // Vídeo já gerado com estas mesmas escolhas? Mostra compartilhar/baixar
+      const valido = !!this.gravado && this.gravado.chave === this.chaveVideo();
+      this.querySelector<HTMLElement>('[data-gerar]')!.hidden = valido;
+      this.querySelector<HTMLElement>('[data-gerar]')!.textContent = `🎬 Gerar vídeo (${v.duracao} s)`;
+      this.querySelector<HTMLElement>('[data-compartilhar-video]')!.hidden = !valido;
+      this.querySelector<HTMLElement>('[data-baixar-video]')!.hidden = !valido;
+      if (this.gravado) this.querySelector<HTMLElement>('[data-baixar-video]')!.lastChild!.textContent = ` Baixar vídeo (.${this.gravado.arquivo.name.split('.').pop()})`;
       this.desenhar();
     }
 
@@ -259,7 +542,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
 
     // Prévia: ajusta o canvas ao tamanho real na tela (x densidade de pixels) e desenha nele
     desenhar() {
-      if (!this.pronto) return;
+      if (!this.pronto || this.animando) return;
       const larg = this.canvas.getBoundingClientRect().width;
       if (larg > 0) {
         const w = Math.min(1080, Math.round(larg * (devicePixelRatio || 1)));
@@ -269,7 +552,8 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       this.desenharEm(this.ctx, this.canvas.width / W);
     }
 
-    desenharEm(ctx: CanvasRenderingContext2D, escala: number) {
+    // t = segundos desde o começo do vídeo (null = imagem parada, tudo visível)
+    desenharEm(ctx: CanvasRenderingContext2D, escala: number, t: number | null = null) {
       const e = this.estado;
       ctx.setTransform(escala, 0, 0, escala, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -277,10 +561,28 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       ctx.imageSmoothingQuality = 'high';
       ctx.save();
 
+      // Linha do tempo da animação
+      const totalLetras = e.texto.trim().length;
+      const efeito = t === null ? 'fixo' : this.video.efeito;
+      const D = this.video.duracao;
+      const tDigitar = Math.min(Math.max(1.5, totalLetras * 0.045), D * 0.6);
+      let fracTexto = 1, alfaTexto = 1, alfaAspas = 1, alfaRef = 1, subir = 0;
+      if (t !== null && efeito === 'digitar') {
+        alfaAspas = suave(t / 0.5);
+        fracTexto = Math.min(1, Math.max(0, (t - 0.5) / tDigitar));
+        alfaRef = suave((t - 0.5 - tDigitar) / 0.6);
+      } else if (t !== null && efeito === 'suave') {
+        alfaAspas = suave(t / 0.8);
+        alfaTexto = suave((t - 0.3) / 1.2);
+        subir = 36 * (1 - alfaTexto);
+        alfaRef = suave((t - 1.2) / 0.8);
+      }
+      const zoom = t === null ? 1 : 1 + 0.08 * Math.min(1, t / D);
+
       // Fundo
       if (this.imgFundo) {
         const img = this.imgFundo;
-        const esc = Math.max(W / img.width, H / img.height);
+        const esc = Math.max(W / img.width, H / img.height) * zoom;
         const w = img.width * esc, h = img.height * esc;
         ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
         ctx.fillStyle = `rgba(20,12,8,${e.escurecer / 100})`;
@@ -322,18 +624,39 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       // Aspas decorativas
       ctx.fillStyle = destaque;
       ctx.font = 'italic 600 220px Fraunces, Georgia, serif';
-      ctx.globalAlpha = 0.9;
+      ctx.globalAlpha = 0.9 * alfaAspas;
       ctx.fillText('“', e.alinhar === 'center' ? W / 2 : margem - 10, y + 40);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = alfaTexto;
       y += 90;
 
       if (this.imgFundo && claro) { ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 18 * escala; ctx.shadowOffsetY = 2 * escala; }
       ctx.fillStyle = e.cor;
       ctx.font = fam(tam);
-      for (const l of linhas) { y += alturaLinha; ctx.fillText(l, x, y - alturaLinha * 0.22); }
+      if (fracTexto >= 1) {
+        for (const l of linhas) { y += alturaLinha; ctx.fillText(l, x, y - alturaLinha * 0.22 + subir); }
+      } else {
+        // Efeito "escrevendo": cada linha mantém a posição final, só aparecem as letras já "digitadas"
+        let restam = Math.floor(fracTexto * linhas.reduce((s, l) => s + l.length, 0));
+        let cursor: [number, number] | null = null;
+        for (const l of linhas) {
+          y += alturaLinha;
+          const yl = y - alturaLinha * 0.22;
+          if (restam <= 0) { if (!cursor) cursor = [e.alinhar === 'center' ? (W - ctx.measureText(l).width) / 2 : margem, yl]; continue; }
+          const parte = l.slice(0, restam);
+          restam -= l.length;
+          ctx.textAlign = 'left';
+          const x0 = e.alinhar === 'center' ? (W - ctx.measureText(l).width) / 2 : margem;
+          ctx.fillText(parte, x0, yl);
+          if (restam <= 0) cursor = [x0 + ctx.measureText(parte).width + 6, yl];
+        }
+        ctx.textAlign = e.alinhar as CanvasTextAlign;
+        // Cursor piscando
+        if (cursor && t !== null && Math.floor(t * 2.5) % 2 === 0) ctx.fillRect(cursor[0], cursor[1] - tam * 0.78, Math.max(4, tam * 0.07), tam * 0.95);
+      }
 
       // Referência
       y += gapRef;
+      ctx.globalAlpha = alfaRef;
       ctx.fillStyle = destaque;
       ctx.font = '800 40px "Plus Jakarta Sans Variable", system-ui, sans-serif';
       if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '4px';
@@ -343,10 +666,10 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       // Rodapé discreto: logo + site
       const logo = claro ? this.logos.claro : this.logos.escuro;
       const lh = 104, lw = (logo.width / logo.height) * lh;
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = t === null ? 1 : Math.max(alfaAspas, alfaRef);
       const yLogo = H - 360;
       ctx.drawImage(logo, e.alinhar === 'center' ? (W - lw) / 2 : margem, yLogo, lw, lh);
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = 0.85 * (t === null ? 1 : Math.max(alfaAspas, alfaRef));
       ctx.fillStyle = e.cor;
       ctx.font = '700 34px "Plus Jakarta Sans Variable", system-ui, sans-serif';
       if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '1px';
@@ -362,24 +685,25 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       return new Promise<File>((ok) => this.saida.toBlob((b) => ok(new File([b!], nome, { type: tipo })), tipo, 0.97));
     }
 
-    async baixar() {
-      const arq = await this.gerarArquivo();
+    baixarArquivo(arq: File) {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(arq);
       a.download = arq.name;
       a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     }
 
-    async compartilhar() {
-      const arq = await this.gerarArquivo();
+    async compartilharArquivo(arq: File) {
       if (navigator.canShare?.({ files: [arq] })) {
         await navigator.share({ files: [arq], title: this.cfg.referencia }).catch(() => {});
       } else {
-        // Computador sem compartilhamento de arquivos: baixa a imagem
-        this.baixar();
+        // Computador sem compartilhamento de arquivos: baixa o arquivo
+        this.baixarArquivo(arq);
       }
     }
+
+    async baixar() { this.baixarArquivo(await this.gerarArquivo()); }
+    async compartilhar() { await this.compartilharArquivo(await this.gerarArquivo()); }
   }
   customElements.define('criar-story', CriarStory);
 </script>

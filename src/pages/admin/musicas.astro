@@ -1,0 +1,111 @@
+---
+// Músicas liberadas para os vídeos de Stories do site (modo avançado do "Postar nos Stories").
+export const prerender = false;
+import Admin from '../../layouts/Admin.astro';
+import { todos, um, executar } from '../../lib/admin/db';
+import { guardarMidia, apagarMidia } from '../../lib/admin/midia';
+
+type Musica = { id: number; titulo: string; artista: string | null; chave: string; inicio: number; ativo: number; ordem: number };
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const acao = String(f.get('acao') ?? '');
+  const id = Number(f.get('id'));
+  const txt = (k: string) => String(f.get(k) ?? '').trim();
+  const inicio = Math.max(0, Number(txt('inicio').replace(',', '.')) || 0);
+  // A lista do site fica 1 minuto em cache: limpa para a mudança aparecer na hora
+  await (globalThis as unknown as { caches?: { default: Cache } }).caches?.default.delete(new URL('/api/musicas/', Astro.url).href).catch(() => {});
+  try {
+    if (acao === 'nova') {
+      const arq = f.get('arquivo') as File | null;
+      if (!arq?.size) throw new Error('Escolha o arquivo da música.');
+      if (!arq.type.startsWith('audio/')) throw new Error('O arquivo precisa ser de áudio (MP3 ou M4A).');
+      const m = await guardarMidia(arq);
+      const titulo = txt('titulo') || arq.name.replace(/\.[^.]+$/, '');
+      await executar('INSERT INTO musicas (titulo, artista, chave, mime, inicio, ordem) VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM musicas))',
+        titulo, txt('artista'), m.chave, m.mime, inicio);
+      return Astro.redirect('/admin/musicas/?ok=' + encodeURIComponent('Música adicionada.'));
+    }
+    if (acao === 'salvar') {
+      await executar('UPDATE musicas SET titulo = ?, artista = ?, inicio = ?, ativo = ? WHERE id = ?', txt('titulo') || 'Sem título', txt('artista'), inicio, f.get('ativo') ? 1 : 0, id);
+      return Astro.redirect('/admin/musicas/?ok=' + encodeURIComponent('Música salva.'));
+    }
+    if (acao === 'excluir') {
+      const m = await um<Musica>('SELECT * FROM musicas WHERE id = ?', id);
+      await executar('DELETE FROM musicas WHERE id = ?', id);
+      await apagarMidia(m?.chave);
+      return Astro.redirect('/admin/musicas/?ok=' + encodeURIComponent('Música excluída.'));
+    }
+    if (acao === 'subir' || acao === 'descer') {
+      const lista = await todos<Musica>('SELECT id, ordem FROM musicas ORDER BY ordem, id');
+      const i = lista.findIndex((m) => m.id === id), j = acao === 'subir' ? i - 1 : i + 1;
+      if (i >= 0 && lista[j]) { [lista[i], lista[j]] = [lista[j], lista[i]]; for (const [n, m] of lista.entries()) await executar('UPDATE musicas SET ordem = ? WHERE id = ?', n + 1, m.id); }
+      return Astro.redirect('/admin/musicas/');
+    }
+  } catch (e) {
+    return Astro.redirect('/admin/musicas/?erro=' + encodeURIComponent((e as Error).message));
+  }
+}
+
+const musicas = await todos<Musica>('SELECT * FROM musicas ORDER BY ordem, id');
+---
+<Admin titulo="Músicas">
+  <p class="-mt-2 mb-5 max-w-2xl text-sm text-tinta-suave">
+    Estas são as músicas que aparecem para escolher no <b>vídeo para Stories</b> (modo avançado do botão “Postar nos Stories” do site).
+    Use só músicas que a igreja tem permissão para usar: do próprio ministério de louvor, sem direitos autorais ou com licença.
+  </p>
+
+  <form method="post" enctype="multipart/form-data" class="adm-card mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_8rem_auto] lg:items-end">
+    <input type="hidden" name="acao" value="nova" />
+    <label class="adm-rotulo sm:col-span-2 lg:col-span-4">Arquivo da música (MP3 ou M4A, até 20 MB)
+      <input type="file" name="arquivo" accept="audio/*" required class="adm-campo file:mr-3 file:rounded-full file:border-0 file:bg-laranja-100 file:px-3 file:py-1 file:font-bold" data-arquivo />
+    </label>
+    <label class="adm-rotulo">Nome da música<input name="titulo" class="adm-campo" placeholder="vem do arquivo, se ficar vazio" data-titulo /></label>
+    <label class="adm-rotulo">Artista / ministério<input name="artista" class="adm-campo" placeholder="Ex.: Louvor MART" /></label>
+    <label class="adm-rotulo">Começar em (s)<input name="inicio" type="number" min="0" step="0.5" value="0" class="adm-campo" /></label>
+    <button class="btn btn-primario" data-enviar>Adicionar música</button>
+  </form>
+
+  {musicas.length ? (
+    <ul class="space-y-3">
+      {musicas.map((m, i) => (
+        <li class="adm-card">
+          <form method="post" class="grid gap-3 lg:grid-cols-[1fr_1fr_7rem_auto] lg:items-end">
+            <input type="hidden" name="id" value={m.id} />
+            <label class="adm-rotulo">Nome<input name="titulo" value={m.titulo} class="adm-campo" /></label>
+            <label class="adm-rotulo">Artista<input name="artista" value={m.artista ?? ''} class="adm-campo" /></label>
+            <label class="adm-rotulo">Começar em (s)<input name="inicio" type="number" min="0" step="0.5" value={m.inicio} class="adm-campo" data-inicio /></label>
+            <label class="flex items-center gap-2 pb-2.5 text-sm font-semibold"><input type="checkbox" name="ativo" checked={!!m.ativo} class="size-4 accent-laranja-500" /> Liberada no site</label>
+            <audio controls preload="none" src={`/midia/${m.chave}/`} class="h-10 w-full lg:col-span-2" data-audio></audio>
+            <div class="flex flex-wrap items-center gap-2 lg:col-span-2 lg:justify-end">
+              <button type="button" class="btn btn-contorno adm-btn-p" data-ouvir title="Ouve a partir do ponto de início">▶ Ouvir do início escolhido</button>
+              <button name="acao" value="subir" class="btn btn-contorno adm-btn-p" disabled={i === 0} aria-label="Subir">↑</button>
+              <button name="acao" value="descer" class="btn btn-contorno adm-btn-p" disabled={i === musicas.length - 1} aria-label="Descer">↓</button>
+              <button name="acao" value="salvar" class="btn btn-escuro adm-btn-p">Salvar</button>
+              <button name="acao" value="excluir" class="btn btn-contorno adm-btn-p text-red-700" data-confirmar="Excluir esta música?">Excluir</button>
+            </div>
+          </form>
+        </li>
+      ))}
+    </ul>
+  ) : <p class="adm-vazio">Nenhuma música ainda. Enquanto a lista estiver vazia, o vídeo para Stories sai sem música.</p>}
+</Admin>
+
+<script>
+  // Nome da música a partir do arquivo
+  const arq = document.querySelector<HTMLInputElement>('[data-arquivo]');
+  const tit = document.querySelector<HTMLInputElement>('[data-titulo]');
+  arq?.addEventListener('change', () => { const f = arq.files?.[0]; if (f && tit && !tit.value) tit.value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '); });
+  document.querySelector('[data-enviar]')?.closest('form')?.addEventListener('submit', (e) => {
+    const b = (e.target as HTMLFormElement).querySelector<HTMLButtonElement>('[data-enviar]')!;
+    b.disabled = true; b.textContent = 'Enviando…';
+  });
+  // Ouvir a partir do início escolhido
+  document.querySelectorAll<HTMLButtonElement>('[data-ouvir]').forEach((b) => b.addEventListener('click', () => {
+    const f = b.closest('form')!;
+    const audio = f.querySelector<HTMLAudioElement>('[data-audio]')!;
+    document.querySelectorAll<HTMLAudioElement>('[data-audio]').forEach((a) => { if (a !== audio) a.pause(); });
+    audio.currentTime = Number(f.querySelector<HTMLInputElement>('[data-inicio]')!.value) || 0;
+    audio.play();
+  }));
+</script>
