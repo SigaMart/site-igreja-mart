@@ -9,8 +9,8 @@ atividades:
   - Intercessão pelos pedidos de oração recebidos
   - Campanhas e vigílias de oração
   - Oração pela cidade, pelo Brasil e pelas nações
-imagem: ../../assets/fotos/mart/adoracao2.jpg
-imagemAlt: Igreja em oração durante um culto da MART
+imagem: ../../assets/fotos/mart/oracao-maos.jpg
+imagemAlt: Irmãs da MART orando umas pelas outras com imposição de mãos
 ordem: 6
 ---
 

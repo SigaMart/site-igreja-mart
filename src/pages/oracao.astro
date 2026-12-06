@@ -6,7 +6,7 @@ import Icone from '../components/Icone.astro';
 import { SITE } from '../config/site';
 import { passagem } from '../lib/biblia';
 import foto from '../assets/fotos/mart/oracao-equipe.jpg';
-import fotoTopo from '../assets/fotos/mart/reunidos.jpg';
+import fotoTopo from '../assets/fotos/mart/oracao-abraco.jpg';
 
 const v = passagem('Tiago 5:16');
 const migalhas = [{ nome: 'Pedido de oração', url: '/oracao/' }];
@@ -16,7 +16,7 @@ const migalhas = [{ nome: 'Pedido de oração', url: '/oracao/' }];
   descricao="Envie seu pedido de oração para a Igreja MART em São Caetano do Sul. Nossa equipe de intercessão ora por cada pedido com carinho e sigilo."
   migalhas={migalhas}
 >
-  <TopoPagina etiqueta="Pedido de oração" titulo="Pedido de" destaque="oração" texto="Escreva seu pedido. A equipe de intercessão vai orar por você, e o que você escrever fica em sigilo." migalhas={migalhas} foto={fotoTopo} fotoAlt="Irmãos de mãos dadas orando durante um culto" />
+  <TopoPagina etiqueta="Pedido de oração" titulo="Pedido de" destaque="oração" texto="Escreva seu pedido. A equipe de intercessão vai orar por você, e o que você escrever fica em sigilo." migalhas={migalhas} foto={fotoTopo} fotoAlt="Irmãos abraçados orando juntos na MART" />
 
   <section class="container-site grid gap-12 py-16 lg:grid-cols-[1.2fr_1fr]">
     <form id="form-oracao" class="card relative space-y-5 p-8 sm:p-10">

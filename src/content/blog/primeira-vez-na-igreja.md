@@ -3,8 +3,8 @@ titulo: "Primeira vez na igreja? Veja o que esperar"
 descricao: Vai visitar uma igreja pela primeira vez? Saiba como funciona um culto, o que vestir, quanto tempo dura e como é ser recebido na Igreja MART em São Caetano do Sul.
 data: 2026-11-14
 categoria: Primeiros passos
-imagem: ../../assets/fotos/comunidade.jpg
-imagemAlt: Congregação reunida durante um culto
+imagem: ../../assets/fotos/mart/salao-cheio.jpg
+imagemAlt: Salão da Igreja MART cheio em dia de culto
 ---
 
 Entrar em uma igreja pela primeira vez pode gerar dúvidas e até um pouco de receio. É normal! Preparamos este guia para você chegar tranquilo.

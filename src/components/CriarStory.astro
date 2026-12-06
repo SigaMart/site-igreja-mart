@@ -76,7 +76,13 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
           <div data-avancado hidden class="space-y-6 rounded-2xl border border-laranja-200 bg-laranja-50/60 p-4">
             <fieldset>
               <legend class="text-sm font-bold">Música</legend>
-              <div data-musicas class="mt-3 grid gap-2 sm:grid-cols-2"><p class="text-sm text-tinta-suave">Carregando músicas…</p></div>
+              <label data-busca-musica hidden class="relative mt-3 block">
+                <span class="sr-only">Buscar louvor</span>
+                <Icone nome="busca" class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-tinta-suave" />
+                <input type="search" placeholder="Buscar louvor pelo nome ou artista" autocomplete="off" class="w-full rounded-2xl border border-tinta/10 bg-white py-2.5 pr-3 pl-10 text-sm outline-none focus:border-laranja-500 focus:ring-2 focus:ring-laranja-200" />
+              </label>
+              <div data-musicas class="mt-3 grid max-h-64 gap-2 overflow-y-auto overscroll-contain p-0.5 sm:grid-cols-2"><p class="text-sm text-tinta-suave">Carregando músicas…</p></div>
+              <p data-musica-vazia hidden class="mt-2 text-sm text-tinta-suave">Nenhum louvor encontrado com esse nome.</p>
             </fieldset>
             <fieldset>
               <legend class="text-sm font-bold">Como o texto aparece</legend>
@@ -286,6 +292,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         this.video.musica = +b.dataset.musica!;
         this.atualizar();
       });
+      this.querySelector<HTMLInputElement>('[data-busca-musica] input')!.addEventListener('input', (e) => this.filtrarMusicas((e.target as HTMLInputElement).value));
       this.querySelector('[data-previa-video]')!.addEventListener('click', () => (this.animando ? this.parar?.() : this.tocar(false)));
       this.querySelector('[data-gerar]')!.addEventListener('click', () => this.tocar(true));
       this.querySelector('[data-cancelar]')!.addEventListener('click', () => this.parar?.());
@@ -316,7 +323,25 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
           ${id ? `<button type="button" data-ouvir="${id}" class="inline-flex shrink-0 items-center gap-1 rounded-full bg-areia px-2.5 py-1 text-xs font-bold" aria-label="Ouvir ${esc(titulo)}">${OUVIR}</button>` : ''}
         </div>`;
       caixa.innerHTML = this.musicas.map((m) => item(m.id, m.titulo, m.artista)).join('') + item(0, 'Sem música', '');
+      const busca = this.querySelector<HTMLElement>('[data-busca-musica]')!;
+      busca.hidden = this.musicas.length < 2;
+      this.filtrarMusicas(busca.querySelector('input')!.value);
       this.atualizar();
+    }
+
+    // Busca sem diferenciar acentos/maiúsculas, pelo nome ou artista; "Sem música" fica sempre visível
+    filtrarMusicas(termo: string) {
+      const norm = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+      const partes = norm(termo).split(/\s+/).filter(Boolean);
+      let achou = 0;
+      this.querySelectorAll<HTMLElement>('[data-item-musica]').forEach((el) => {
+        const id = +el.dataset.itemMusica!;
+        const m = this.musicas.find((x) => x.id === id);
+        const ok = !m || partes.every((p) => norm(`${m.titulo} ${m.artista || ''}`).includes(p));
+        el.hidden = !ok;
+        if (ok && m) achou++;
+      });
+      this.querySelector<HTMLElement>('[data-musica-vazia]')!.hidden = !partes.length || achou > 0;
     }
 
     ouvirAmostra(id: number, botao: HTMLElement) {
