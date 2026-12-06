@@ -11,9 +11,11 @@ type Audio = { id: number; titulo: string; artista: string | null; chave: string
 type Trecho = { id: number; titulo: string; artista: string | null; chave: string; inicio: number; fim: number; ativo: number; ordem: number; audio_id: number; audio_titulo: string | null };
 
 const aqui = '/admin/musicas/';
-const ir = (q: Record<string, string | number | undefined>) => {
-  const p = new URLSearchParams();
-  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v));
+/** Volta para a página. `base` é a query de onde a pessoa estava (ex.: "audio=3" ou "aba=trechos"). */
+const ir = (base: string, extra: Record<string, string | number | undefined> = {}) => {
+  const p = new URLSearchParams(base);
+  p.delete('ok'); p.delete('erro');
+  for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== '') p.set(k, String(v));
   const s = p.toString();
   return Astro.redirect(aqui + (s ? '?' + s : ''));
 };
@@ -25,6 +27,7 @@ if (Astro.request.method === 'POST') {
   const audioId = Number(f.get('audio_id'));
   const txt = (k: string) => String(f.get(k) ?? '').trim();
   const seg = (k: string) => Math.max(0, Number(txt(k).replace(',', '.')) || 0);
+  const voltar = txt('voltar');
   // A lista do site fica 1 minuto em cache: limpa para a mudança aparecer na hora
   await (globalThis as unknown as { caches?: { default: Cache } }).caches?.default.delete(new URL('/api/musicas/', Astro.url).href).catch(() => {});
   try {
@@ -37,12 +40,12 @@ if (Astro.request.method === 'POST') {
       const m = await guardarMidia(arq);
       const titulo = txt('titulo') || arq.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
       const r = await executar('INSERT INTO audios (titulo, artista, chave, mime, duracao) VALUES (?, ?, ?, ?, ?)', titulo, txt('artista'), m.chave, m.mime, seg('duracao'));
-      return ir({ audio: r.meta.last_row_id, ok: 'Áudio na biblioteca. Agora marque o trecho e salve.' });
+      return ir('', { audio: r.meta.last_row_id, ok: 'Áudio enviado. Agora marque o trecho e salve.' });
     }
     if (acao === 'audio-salvar') {
       await executar('UPDATE audios SET titulo = ?, artista = ? WHERE id = ?', txt('titulo') || 'Sem título', txt('artista'), audioId);
       await executar('UPDATE musicas SET artista = ? WHERE audio_id = ?', txt('artista'), audioId);
-      return ir({ audio: audioId, ok: 'Áudio salvo.' });
+      return ir('', { audio: audioId, ok: 'Dados do áudio salvos.' });
     }
     if (acao === 'duracao') {
       await executar('UPDATE audios SET duracao = ? WHERE id = ? AND (duracao IS NULL OR duracao = 0)', seg('duracao'), audioId);
@@ -53,7 +56,7 @@ if (Astro.request.method === 'POST') {
       await executar('DELETE FROM musicas WHERE audio_id = ?', audioId);
       await executar('DELETE FROM audios WHERE id = ?', audioId);
       await apagarMidia(a?.chave);
-      return ir({ ok: 'Áudio e trechos excluídos.' });
+      return ir('', { ok: 'Áudio e trechos excluídos.' });
     }
 
     // ----- Trechos
@@ -64,224 +67,321 @@ if (Astro.request.method === 'POST') {
       if (!a) throw new Error('Áudio não encontrado.');
       await executar('INSERT INTO musicas (audio_id, titulo, artista, chave, mime, inicio, fim, ativo, ordem) VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM musicas))',
         a.id, txt('titulo') || a.titulo, a.artista ?? '', a.chave, a.mime, inicio, fim, f.get('ativo') ? 1 : 0);
-      return ir({ audio: a.id, ok: 'Trecho criado.' });
+      return ir('', { audio: a.id, ok: 'Trecho salvo.' });
     }
     if (acao === 'trecho-salvar') {
       await executar('UPDATE musicas SET titulo = ?, inicio = ?, fim = ?, ativo = ? WHERE id = ?', txt('titulo') || 'Sem título', inicio, fim, f.get('ativo') ? 1 : 0, id);
-      return ir({ audio: audioId, ok: 'Trecho salvo.' });
+      return ir('', { audio: audioId, ok: 'Alterações salvas.' });
     }
     if (acao === 'trecho-ativo') {
       await executar('UPDATE musicas SET ativo = 1 - COALESCE(ativo, 0) WHERE id = ?', id);
-      return ir({ audio: txt('voltar') });
+      return ir(voltar);
     }
     if (acao === 'trecho-excluir') {
       // O arquivo fica: ele pertence ao áudio bruto da biblioteca
       await executar('DELETE FROM musicas WHERE id = ?', id);
-      return ir({ audio: txt('voltar'), ok: 'Trecho excluído.' });
+      const p = new URLSearchParams(voltar);
+      if (p.get('trecho') === String(id)) { p.delete('trecho'); if (audioId) p.set('audio', String(audioId)); }
+      return ir(p.toString(), { ok: 'Trecho excluído.' });
     }
     if (acao === 'subir' || acao === 'descer') {
       const lista = await todos<Trecho>('SELECT id, ordem FROM musicas ORDER BY ordem, id');
       const i = lista.findIndex((m) => m.id === id), j = acao === 'subir' ? i - 1 : i + 1;
       if (i >= 0 && lista[j]) { [lista[i], lista[j]] = [lista[j], lista[i]]; for (const [n, m] of lista.entries()) await executar('UPDATE musicas SET ordem = ? WHERE id = ?', n + 1, m.id); }
-      return ir({ audio: txt('voltar') });
+      return ir(voltar);
     }
   } catch (e) {
-    return ir({ audio: audioId || undefined, erro: (e as Error).message });
+    return ir(voltar || (audioId ? `audio=${audioId}` : ''), { erro: (e as Error).message });
   }
 }
 
+const q = Astro.url.searchParams;
 const audios = await todos<Audio>('SELECT a.*, (SELECT COUNT(*) FROM musicas m WHERE m.audio_id = a.id) AS trechos FROM audios a ORDER BY a.titulo COLLATE NOCASE, a.id');
 const trechos = await todos<Trecho>('SELECT m.*, a.titulo AS audio_titulo FROM musicas m LEFT JOIN audios a ON a.id = m.audio_id ORDER BY m.ordem, m.id');
-const editando = trechos.find((t) => t.id === Number(Astro.url.searchParams.get('trecho')));
-const aberto = audios.find((a) => a.id === (editando?.audio_id ?? Number(Astro.url.searchParams.get('audio'))));
+const editando = trechos.find((t) => t.id === Number(q.get('trecho')));
+const aberto = audios.find((a) => a.id === (editando?.audio_id ?? Number(q.get('audio'))));
 const doAberto = aberto ? trechos.filter((t) => t.audio_id === aberto.id) : [];
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const faixa = (t: { inicio: number; fim: number }) => `${mmss(t.inicio)} até ${t.fim ? mmss(t.fim) : 'o final'}`;
+const aba = !aberto && q.get('aba') === 'trechos' ? 'trechos' : 'biblioteca';
+const voltarQs = (() => { const p = new URLSearchParams(q); p.delete('ok'); p.delete('erro'); return p.toString(); })();
 const liberados = trechos.filter((t) => t.ativo).length;
+
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const faixa = (t: { inicio: number; fim: number }) => `${mmss(t.inicio)} – ${t.fim ? mmss(t.fim) : 'fim'}`;
+const durTrecho = (t: { inicio: number; fim: number }, total = 0) => { const d = (t.fim || total) - t.inicio; return d > 0 ? `${Math.round(d)} s` : ''; };
+const nTrechos = (n: number) => (n === 1 ? '1 trecho' : `${n} trechos`);
+// Faixas já salvas deste áudio, para aparecerem marcadas na onda
+const outros = doAberto.filter((t) => t.id !== editando?.id).map((t) => ({ ini: t.inicio, fim: t.fim, nome: t.titulo }));
+const icoBtn = 'inline-flex size-9 items-center justify-center rounded-full border border-tinta/10 bg-white text-tinta-suave transition hover:border-tinta/30 hover:text-tinta disabled:pointer-events-none disabled:opacity-30';
 ---
 <Admin titulo="Estúdio de músicas">
-  <p class="-mt-2 mb-5 max-w-3xl text-sm text-tinta-suave">
-    Guarde os <b>áudios brutos</b> na biblioteca e recorte deles os <b>trechos</b> que vão para o vídeo de Stories do site. Um áudio pode ter vários trechos (refrão, ponte, final…). Só os trechos <b>liberados</b> aparecem para escolher.
-    Use só músicas que a igreja tem permissão para usar.
-  </p>
+  <button slot="acoes" type="button" class="btn btn-primario" data-abrir-envio><Icone nome="mais" class="size-4" /> Enviar áudio</button>
 
-  <div class="grid items-start gap-6 lg:grid-cols-[340px_1fr]">
-    <!-- ================= Biblioteca ================= -->
-    <section class:list={['space-y-4', aberto && 'order-2 lg:order-none']} aria-labelledby="t-biblioteca">
-      <h2 id="t-biblioteca" class="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide text-tinta-suave"><Icone nome="musica" class="size-4" /> Biblioteca de áudios <span class="ml-auto rounded-full bg-tinta/5 px-2 py-0.5 text-xs">{audios.length}</span></h2>
+  <!-- Abas -->
+  <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <nav class="grid w-full grid-cols-2 rounded-full bg-tinta/5 p-1 text-sm font-bold sm:inline-grid sm:w-auto" aria-label="Seções do estúdio">
+      <a href={aqui} aria-current={aba === 'biblioteca' ? 'page' : undefined}
+        class:list={['flex items-center justify-center gap-2 rounded-full px-4 py-2 whitespace-nowrap transition', aba === 'biblioteca' ? 'bg-white text-tinta shadow-sm' : 'text-tinta-suave hover:text-tinta']}>
+        <Icone nome="musica" class="size-4" /> Biblioteca <span class="rounded-full bg-tinta/5 px-1.5 text-xs">{audios.length}</span>
+      </a>
+      <a href={`${aqui}?aba=trechos`} aria-current={aba === 'trechos' ? 'page' : undefined}
+        class:list={['flex items-center justify-center gap-2 rounded-full px-4 py-2 whitespace-nowrap transition', aba === 'trechos' ? 'bg-white text-tinta shadow-sm' : 'text-tinta-suave hover:text-tinta']}>
+        <Icone nome="video" class="size-4" /> No site <span class="rounded-full bg-tinta/5 px-1.5 text-xs">{liberados}</span>
+      </a>
+    </nav>
+    <p class="text-xs text-tinta-suave">Use só músicas que a igreja tem permissão para usar.</p>
+  </div>
 
-      <form method="post" enctype="multipart/form-data" class="adm-card space-y-3 p-4" data-nova>
-        <input type="hidden" name="acao" value="enviar" />
-        <input type="hidden" name="duracao" value="0" data-duracao />
-        <input type="file" name="arquivo" accept="audio/*" class="sr-only" data-arquivo tabindex="-1" />
-
-        <div data-solta class="group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-tinta/15 bg-creme px-3 py-5 text-center transition hover:border-laranja-400 hover:bg-laranja-50" role="button" tabindex="0">
-          <span class="flex size-10 items-center justify-center rounded-xl bg-laranja-100 text-laranja-700 transition group-hover:scale-105"><Icone nome="mais" class="size-5" /></span>
-          <p class="text-sm font-extrabold">Arraste um áudio aqui</p>
-          <p class="text-xs text-tinta-suave">ou <span class="font-bold text-laranja-700 underline">clique para escolher</span> · MP3 ou M4A, até {LIMITE_MB} MB</p>
-        </div>
-
-        <div data-escolhido hidden class="flex items-center gap-3 rounded-2xl border border-laranja-200 bg-laranja-50 p-2.5">
-          <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-laranja-500 text-tinta"><Icone nome="musica" class="size-4" /></span>
-          <span class="min-w-0 flex-1 leading-tight"><b data-escolhido-nome class="block truncate text-sm"></b><span data-escolhido-info class="text-xs text-tinta-suave"></span></span>
-          <button type="button" data-trocar class="btn btn-contorno adm-btn-p">Trocar</button>
-        </div>
-
-        <details data-com-link class="text-sm">
-          <summary class="cursor-pointer font-bold text-tinta-suave">Ou cole um link</summary>
-          <label class="adm-rotulo mt-2">Link do arquivo
-            <input name="link" type="url" class="adm-campo" placeholder="https://… (MP3, Google Drive ou Dropbox)" data-link />
-            <span class="adm-dica">No Google Drive, deixe o arquivo como “Qualquer pessoa com o link”. YouTube e Spotify não funcionam: esses serviços não permitem baixar as músicas.</span>
-          </label>
-        </details>
-
-        <div data-detalhes hidden class="space-y-3">
-          <label class="adm-rotulo">Nome do áudio<input name="titulo" class="adm-campo" placeholder="vem do arquivo, se ficar vazio" data-titulo /></label>
-          <label class="adm-rotulo">Artista / ministério<input name="artista" class="adm-campo" placeholder="Ex.: Louvor MART" /></label>
-          <button class="btn btn-primario w-full" data-enviar>Enviar para a biblioteca</button>
-        </div>
-      </form>
-
+  {aba === 'biblioteca' && !aberto && (
+    <section aria-label="Biblioteca de áudios">
+      <p class="mb-4 max-w-2xl text-sm text-tinta-suave">Aqui ficam os áudios completos. Abra um áudio para recortar os trechos que vão para o vídeo de Stories do site.</p>
       {audios.length ? (
-        <ul class="space-y-2">
+        <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {audios.map((a) => (
             <li>
-              <a href={`${aqui}?audio=${a.id}`} aria-current={aberto?.id === a.id ? 'true' : undefined}
-                class:list={['flex items-center gap-3 rounded-2xl border p-3 transition', aberto?.id === a.id ? 'border-laranja-400 bg-laranja-50 shadow-sm' : 'border-tinta/10 bg-white hover:border-laranja-300']}>
-                <span class:list={['flex size-10 shrink-0 items-center justify-center rounded-xl', aberto?.id === a.id ? 'bg-laranja-500 text-tinta' : 'bg-creme text-laranja-700']}><Icone nome="musica" class="size-5" /></span>
-                <span class="min-w-[9rem] flex-1 leading-tight">
-                  <b class="block truncate text-sm">{a.titulo}</b>
-                  <span class="text-xs text-tinta-suave">{[a.artista, a.duracao ? mmss(a.duracao) : '', `${a.trechos} ${a.trechos === 1 ? 'trecho' : 'trechos'}`].filter(Boolean).join(' · ')}</span>
+              <a href={`${aqui}?audio=${a.id}`} class="group flex h-full flex-col rounded-2xl border border-tinta/8 bg-white p-4 shadow-sm shadow-tinta/5 transition hover:-translate-y-0.5 hover:border-laranja-300 hover:shadow-md">
+                <span class="flex items-start gap-3">
+                  <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-tinta text-laranja-400"><Icone nome="musica" class="size-5" /></span>
+                  <span class="min-w-0 flex-1 leading-tight">
+                    <b class="block truncate">{a.titulo}</b>
+                    <span class="block truncate text-sm text-tinta-suave">{a.artista || 'Sem artista'}</span>
+                  </span>
                 </span>
-                <Icone nome="tesoura" class="size-4 shrink-0 text-tinta-suave" />
+                <span class="mt-4 flex items-center gap-2 border-t border-tinta/6 pt-3 text-xs font-semibold text-tinta-suave">
+                  {a.duracao > 0 && <span class="flex items-center gap-1"><Icone nome="relogio" class="size-3.5" /> {mmss(a.duracao)}</span>}
+                  <span class="flex items-center gap-1"><Icone nome="tesoura" class="size-3.5" /> {nTrechos(a.trechos)}</span>
+                  <span class="ml-auto text-laranja-700 group-hover:underline">Abrir no estúdio</span>
+                </span>
               </a>
             </li>
           ))}
         </ul>
-      ) : <p class="adm-vazio">A biblioteca está vazia. Envie o primeiro áudio acima.</p>}
+      ) : (
+        <div class="flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-tinta/10 px-6 py-14 text-center">
+          <span class="flex size-14 items-center justify-center rounded-2xl bg-laranja-100 text-laranja-700"><Icone nome="musica" class="size-7" /></span>
+          <p class="font-extrabold">A biblioteca está vazia</p>
+          <p class="max-w-sm text-sm text-tinta-suave">Envie o primeiro áudio. Depois é só abrir e recortar os trechos.</p>
+          <button type="button" class="btn btn-primario mt-1" data-abrir-envio><Icone nome="mais" class="size-4" /> Enviar áudio</button>
+        </div>
+      )}
     </section>
+  )}
 
-    <!-- ================= Estúdio + trechos ================= -->
-    <div class:list={['min-w-0 space-y-6', aberto && 'order-1 lg:order-none']}>
-      <section aria-labelledby="t-estudio">
-        <h2 id="t-estudio" class="mb-4 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide text-tinta-suave"><Icone nome="tesoura" class="size-4" /> Estúdio</h2>
-        {aberto ? (
-          <div class="adm-card space-y-4">
-            <div class="flex flex-wrap items-start gap-3">
-              <span class="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-tinta text-laranja-400"><Icone nome="musica" class="size-6" /></span>
-              <div class="min-w-0 flex-1 leading-tight">
-                <p class="truncate text-lg font-extrabold">{aberto.titulo}</p>
-                <p class="text-sm text-tinta-suave">{[aberto.artista, aberto.duracao ? mmss(aberto.duracao) : ''].filter(Boolean).join(' · ') || 'Áudio bruto'}</p>
-              </div>
-              <a href={aqui} class="btn btn-contorno adm-btn-p">Fechar</a>
-            </div>
+  {aberto && (
+    <section class="adm-card overflow-hidden p-0 sm:p-0" aria-label={`Estúdio: ${aberto.titulo}`}>
+      <!-- Cabeçalho do áudio -->
+      <header class="flex items-center gap-3 border-b border-tinta/8 px-4 py-4 sm:px-6">
+        <a href={aqui} class={icoBtn} aria-label="Voltar para a biblioteca"><Icone nome="setaEsq" class="size-4" /></a>
+        <div class="min-w-0 flex-1 leading-tight">
+          <p class="truncate text-lg font-extrabold">{aberto.titulo}</p>
+          <p class="truncate text-sm text-tinta-suave">{[aberto.artista || 'Sem artista', aberto.duracao ? mmss(aberto.duracao) : ''].filter(Boolean).join(' · ')}</p>
+        </div>
+        <button type="button" class="btn btn-contorno adm-btn-p" data-abrir-dados aria-label="Dados do áudio"><Icone nome="lapis" class="size-3.5" /><span class="hidden sm:inline">Dados do áudio</span></button>
+      </header>
 
-            <form method="post" class="space-y-4" data-estudio data-src={`/midia/${aberto.chave}/`} data-audio={aberto.id} data-sem-duracao={aberto.duracao ? undefined : ''}>
-              <input type="hidden" name="audio_id" value={aberto.id} />
-              <input type="hidden" name="id" value={editando?.id ?? ''} />
-              <input type="hidden" name="inicio" value={editando?.inicio ?? 0} data-inicio />
-              <input type="hidden" name="fim" value={editando?.fim ?? 0} data-fim />
-              {editando && (
-                <p class="flex flex-wrap items-center gap-2 rounded-xl bg-laranja-50 px-3 py-2 text-sm">
-                  <Icone nome="lapis" class="size-4 text-laranja-700" /> Editando o trecho <b>{editando.titulo}</b>
-                  <a href={`${aqui}?audio=${aberto.id}`} class="ml-auto font-bold text-laranja-700 underline">Criar outro trecho</a>
-                </p>
-              )}
-              <div data-onda></div>
-              <div class="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                <label class="adm-rotulo">Nome do trecho
-                  <input name="titulo" class="adm-campo" value={editando?.titulo ?? ''} placeholder={`Ex.: ${aberto.titulo} (refrão)`} />
-                </label>
-                <label class="flex items-center gap-2 pb-2.5 text-sm font-semibold"><input type="checkbox" name="ativo" checked={editando ? !!editando.ativo : true} class="size-4 accent-laranja-500" /> Liberado no site</label>
-              </div>
-              <div class="flex flex-wrap justify-end gap-2">
-                {editando ? (
-                  <>
-                    <button name="acao" value="trecho-novo" class="btn btn-contorno adm-btn-p">Salvar como novo trecho</button>
-                    <button name="acao" value="trecho-salvar" class="btn btn-primario adm-btn-p">Salvar alterações</button>
-                  </>
-                ) : <button name="acao" value="trecho-novo" class="btn btn-primario adm-btn-p"><Icone nome="tesoura" class="size-4" /> Salvar trecho</button>}
-              </div>
-            </form>
+      <!-- Editor -->
+      <form method="post" class="space-y-5 px-4 py-5 sm:px-6" data-estudio data-src={`/midia/${aberto.chave}/`} data-audio={aberto.id}
+        data-sem-duracao={aberto.duracao ? undefined : ''} data-outros={JSON.stringify(outros)}>
+        <input type="hidden" name="audio_id" value={aberto.id} />
+        <input type="hidden" name="id" value={editando?.id ?? ''} />
+        <input type="hidden" name="inicio" value={editando?.inicio ?? 0} data-inicio />
+        <input type="hidden" name="fim" value={editando?.fim ?? 0} data-fim />
 
-            <details class="border-t border-tinta/10 pt-3 text-sm">
-              <summary class="cursor-pointer font-bold text-tinta-suave">Dados do áudio</summary>
-              <form method="post" class="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                <input type="hidden" name="audio_id" value={aberto.id} />
-                <label class="adm-rotulo">Nome<input name="titulo" value={aberto.titulo} class="adm-campo" /></label>
-                <label class="adm-rotulo">Artista<input name="artista" value={aberto.artista ?? ''} class="adm-campo" /></label>
-                <div class="flex gap-2">
-                  <button name="acao" value="audio-excluir" class="btn btn-contorno adm-btn-p text-red-700"
-                    data-confirmar={doAberto.length ? `Excluir este áudio e os ${doAberto.length} trecho(s) dele? Isso não pode ser desfeito.` : 'Excluir este áudio? Isso não pode ser desfeito.'}>Excluir</button>
-                  <button name="acao" value="audio-salvar" class="btn btn-escuro adm-btn-p">Salvar</button>
-                </div>
-              </form>
-            </details>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="flex items-center gap-2 font-extrabold">
+            {editando ? <><Icone nome="lapis" class="size-4 text-laranja-600" /> Editando “{editando.titulo}”</> : <><Icone nome="tesoura" class="size-4 text-laranja-600" /> Novo trecho</>}
+          </h2>
+          {editando && <a href={`${aqui}?audio=${aberto.id}`} class="text-sm font-bold text-laranja-700 hover:underline">Cancelar edição</a>}
+        </div>
+
+        <div data-onda class="min-h-[13rem]"></div>
+
+        <div class="grid gap-4 border-t border-tinta/8 pt-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <label class="adm-rotulo">Nome do trecho
+            <input name="titulo" class="adm-campo" value={editando?.titulo ?? ''} placeholder={`Ex.: ${aberto.titulo} (refrão)`} />
+          </label>
+          <div class="flex flex-wrap items-center gap-3 sm:h-[2.625rem] sm:flex-nowrap">
+            <label class="flex cursor-pointer items-center gap-2 text-sm font-semibold whitespace-nowrap">
+              <input type="checkbox" name="ativo" checked={editando ? !!editando.ativo : true} class="peer sr-only" />
+              <span class="relative h-6 w-11 rounded-full bg-tinta/15 transition peer-checked:bg-green-500 peer-focus-visible:ring-2 peer-focus-visible:ring-laranja-300 after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5"></span>
+              Liberado no site
+            </label>
+            <span class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+              {editando ? (
+                <>
+                  <button name="acao" value="trecho-novo" class="btn btn-contorno px-3 whitespace-nowrap sm:px-5">Salvar como novo</button>
+                  <button name="acao" value="trecho-salvar" class="btn btn-primario whitespace-nowrap"><Icone nome="check" class="size-4" /> Salvar</button>
+                </>
+              ) : <button name="acao" value="trecho-novo" class="btn btn-primario col-span-2 whitespace-nowrap"><Icone nome="check" class="size-4" /> Salvar trecho</button>}
+            </span>
           </div>
-        ) : (
-          <div class="flex flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-tinta/10 px-6 py-12 text-center">
-            <span class="flex size-14 items-center justify-center rounded-2xl bg-creme text-laranja-700"><Icone nome="tesoura" class="size-7" /></span>
-            <p class="font-extrabold">Escolha um áudio da biblioteca</p>
-            <p class="max-w-sm text-sm text-tinta-suave">Ele abre aqui com a onda do som. Arraste as alças para marcar o trecho e salve. Dá para tirar vários trechos do mesmo áudio.</p>
-          </div>
-        )}
-      </section>
+        </div>
+      </form>
 
-      <section aria-labelledby="t-trechos">
-        <h2 id="t-trechos" class="mb-1 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide text-tinta-suave"><Icone nome="video" class="size-4" /> Trechos para os Stories <span class="ml-auto rounded-full bg-tinta/5 px-2 py-0.5 text-xs">{liberados} liberado(s)</span></h2>
-        <p class="mb-4 text-xs text-tinta-suave">Aparecem no site nesta ordem.</p>
-        {trechos.length ? (
-          <ul class="space-y-2">
-            {trechos.map((t, i) => (
-              <li class:list={['flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-white p-3', editando?.id === t.id ? 'border-laranja-400' : aberto?.id === t.audio_id ? 'border-laranja-200' : 'border-tinta/10', !t.ativo && 'opacity-70']}>
-                <button type="button" class="flex size-9 shrink-0 items-center justify-center rounded-full bg-tinta text-white hover:bg-laranja-600" aria-label={`Ouvir ${t.titulo}`}
+      <!-- Trechos deste áudio -->
+      <div class="border-t border-tinta/8 bg-creme/60 px-4 py-5 sm:px-6">
+        <h3 class="mb-3 text-xs font-extrabold tracking-wide text-tinta-suave uppercase">Trechos deste áudio · {doAberto.length}</h3>
+        {doAberto.length ? (
+          <ul class="divide-y divide-tinta/6 overflow-hidden rounded-2xl border border-tinta/8 bg-white">
+            {doAberto.map((t) => (
+              <li class:list={['flex items-center gap-3 px-4 py-3', editando?.id === t.id && 'bg-laranja-50']}>
+                <button type="button" class="flex size-9 shrink-0 items-center justify-center rounded-full bg-tinta text-white transition hover:bg-laranja-600" aria-label={`Ouvir ${t.titulo}`}
                   data-ouvir={`/midia/${t.chave}/`} data-ini={t.inicio} data-fim={t.fim}><Icone nome="play" class="size-4" /></button>
-                <span class="min-w-[9rem] flex-1 leading-tight">
+                <span class="min-w-0 flex-1 leading-tight">
                   <b class="block truncate text-sm">{t.titulo}</b>
-                  <span class="text-xs text-tinta-suave">{faixa(t)}{t.fim ? ` (${Math.round(t.fim - t.inicio)} s)` : ''}{t.audio_titulo && t.audio_titulo !== t.titulo ? ` · de “${t.audio_titulo}”` : ''}</span>
+                  <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-tinta-suave tabular-nums"><span class:list={['adm-selo', t.ativo ? 'bg-green-100 text-green-800' : 'bg-tinta/5 text-tinta-suave']}>{t.ativo ? 'Liberado' : 'Oculto'}</span>{faixa(t)} · {durTrecho(t, aberto.duracao) || 'até o fim'}</span>
                 </span>
-                <form method="post" class="ml-auto flex flex-wrap items-center gap-1.5">
-                  <input type="hidden" name="id" value={t.id} />
-                  <input type="hidden" name="voltar" value={aberto?.id ?? ''} />
-                  <button name="acao" value="trecho-ativo" class:list={['rounded-full px-3 py-1.5 text-xs font-bold', t.ativo ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-tinta/5 text-tinta-suave hover:bg-tinta/10']}
-                    title={t.ativo ? 'Clique para tirar do site' : 'Clique para liberar no site'}>{t.ativo ? 'Liberado' : 'Oculto'}</button>
-                  <a href={`${aqui}?trecho=${t.id}`} class="btn btn-contorno adm-btn-p" aria-label="Editar no estúdio"><Icone nome="lapis" class="size-4" /></a>
-                  <button name="acao" value="subir" class="btn btn-contorno adm-btn-p" disabled={i === 0} aria-label="Subir">↑</button>
-                  <button name="acao" value="descer" class="btn btn-contorno adm-btn-p" disabled={i === trechos.length - 1} aria-label="Descer">↓</button>
-                  <button name="acao" value="trecho-excluir" class="btn btn-contorno adm-btn-p text-red-700" aria-label="Excluir trecho" data-confirmar="Excluir este trecho? O áudio continua na biblioteca."><Icone nome="lixo" class="size-4" /></button>
-                </form>
+                <span class="flex gap-1.5">
+                  <a href={`${aqui}?trecho=${t.id}`} class={icoBtn} aria-label={`Editar ${t.titulo}`}><Icone nome="lapis" class="size-4" /></a>
+                  <form method="post">
+                    <input type="hidden" name="id" value={t.id} /><input type="hidden" name="audio_id" value={aberto.id} /><input type="hidden" name="voltar" value={voltarQs} />
+                    <button name="acao" value="trecho-excluir" class={`${icoBtn} hover:text-red-700`} aria-label={`Excluir ${t.titulo}`} data-confirmar="Excluir este trecho? O áudio continua na biblioteca."><Icone nome="lixo" class="size-4" /></button>
+                  </form>
+                </span>
               </li>
             ))}
           </ul>
-        ) : <p class="adm-vazio">Nenhum trecho ainda. Enquanto não houver trechos liberados, o vídeo para Stories sai sem música.</p>}
-      </section>
-    </div>
-  </div>
+        ) : <p class="text-sm text-tinta-suave">Nenhum trecho ainda. Marque um trecho na onda acima e salve.</p>}
+      </div>
+    </section>
+  )}
+
+  {aba === 'trechos' && (
+    <section aria-label="Trechos no site">
+      <p class="mb-4 max-w-2xl text-sm text-tinta-suave">Estes são os trechos que aparecem para escolher no vídeo de Stories, nesta ordem. Os ocultos ficam guardados, mas não aparecem no site.</p>
+      {trechos.length ? (
+        <ul class="divide-y divide-tinta/6 overflow-hidden rounded-2xl border border-tinta/8 bg-white shadow-sm shadow-tinta/5">
+          {trechos.map((t, i) => (
+            <li class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[2rem_auto_minmax(0,1fr)_7rem_auto]">
+              <span class="hidden text-center text-sm font-bold text-tinta-suave tabular-nums sm:block">{i + 1}</span>
+              <button type="button" class="flex size-9 shrink-0 items-center justify-center rounded-full bg-tinta text-white transition hover:bg-laranja-600" aria-label={`Ouvir ${t.titulo}`}
+                data-ouvir={`/midia/${t.chave}/`} data-ini={t.inicio} data-fim={t.fim}><Icone nome="play" class="size-4" /></button>
+              <span class:list={['min-w-0 leading-tight', !t.ativo && 'opacity-60']}>
+                <b class="block truncate text-sm">{t.titulo}</b>
+                <span class="block truncate text-xs text-tinta-suave tabular-nums">{faixa(t)}{durTrecho(t) && ` · ${durTrecho(t)}`}{t.audio_titulo ? ` · ${t.audio_titulo}` : ''}</span>
+              </span>
+              <form method="post" class="contents">
+                <input type="hidden" name="id" value={t.id} /><input type="hidden" name="audio_id" value={t.audio_id} /><input type="hidden" name="voltar" value={voltarQs} />
+                <button name="acao" value="trecho-ativo" title={t.ativo ? 'Tirar do site' : 'Liberar no site'}
+                  class:list={['flex w-24 items-center justify-center gap-1.5 justify-self-end rounded-full py-1.5 text-xs font-bold transition', t.ativo ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-tinta/5 text-tinta-suave hover:bg-tinta/10']}>
+                  <span class:list={['size-1.5 rounded-full', t.ativo ? 'bg-green-600' : 'bg-tinta/30']}></span>{t.ativo ? 'Liberado' : 'Oculto'}
+                </button>
+                <span class="col-span-3 flex justify-end gap-1.5 sm:col-span-1">
+                  <button name="acao" value="subir" class={icoBtn} disabled={i === 0} aria-label="Subir na ordem"><Icone nome="seta" class="size-4 -rotate-90" /></button>
+                  <button name="acao" value="descer" class={icoBtn} disabled={i === trechos.length - 1} aria-label="Descer na ordem"><Icone nome="seta" class="size-4 rotate-90" /></button>
+                  <a href={`${aqui}?trecho=${t.id}`} class={icoBtn} aria-label={`Editar ${t.titulo} no estúdio`}><Icone nome="tesoura" class="size-4" /></a>
+                  <button name="acao" value="trecho-excluir" class={`${icoBtn} hover:text-red-700`} aria-label={`Excluir ${t.titulo}`} data-confirmar="Excluir este trecho? O áudio continua na biblioteca."><Icone nome="lixo" class="size-4" /></button>
+                </span>
+              </form>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div class="flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-tinta/10 px-6 py-14 text-center">
+          <span class="flex size-14 items-center justify-center rounded-2xl bg-laranja-100 text-laranja-700"><Icone nome="tesoura" class="size-7" /></span>
+          <p class="font-extrabold">Nenhum trecho ainda</p>
+          <p class="max-w-sm text-sm text-tinta-suave">Abra um áudio da biblioteca e recorte o primeiro trecho. Enquanto não houver trechos liberados, o vídeo de Stories sai sem música.</p>
+          <a href={aqui} class="btn btn-contorno mt-1">Ir para a biblioteca</a>
+        </div>
+      )}
+    </section>
+  )}
+
+  <!-- Janela: enviar áudio -->
+  <dialog data-envio class="m-auto w-[min(94vw,32rem)] rounded-3xl p-0 backdrop:bg-tinta/60">
+    <form method="post" enctype="multipart/form-data" class="space-y-4 p-5 sm:p-6" data-nova>
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-lg font-extrabold">Enviar áudio</h2>
+        <button type="button" class={icoBtn} data-fechar aria-label="Fechar"><Icone nome="fechar" class="size-4" /></button>
+      </div>
+      <input type="hidden" name="acao" value="enviar" />
+      <input type="hidden" name="duracao" value="0" data-duracao />
+      <input type="file" name="arquivo" accept="audio/*" class="sr-only" data-arquivo tabindex="-1" />
+
+      <div data-solta class="group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-tinta/15 bg-creme px-4 py-8 text-center transition hover:border-laranja-400 hover:bg-laranja-50" role="button" tabindex="0">
+        <span class="flex size-12 items-center justify-center rounded-2xl bg-laranja-100 text-laranja-700 transition group-hover:scale-105"><Icone nome="musica" class="size-6" /></span>
+        <p class="font-extrabold">Arraste o áudio aqui</p>
+        <p class="text-sm text-tinta-suave">ou <span class="font-bold text-laranja-700 underline">clique para escolher</span> · MP3 ou M4A, até {LIMITE_MB} MB</p>
+      </div>
+
+      <div data-escolhido hidden class="flex items-center gap-3 rounded-2xl border border-laranja-200 bg-laranja-50 p-3">
+        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-laranja-500 text-tinta"><Icone nome="musica" class="size-5" /></span>
+        <span class="min-w-0 flex-1 leading-tight"><b data-escolhido-nome class="block truncate text-sm"></b><span data-escolhido-info class="text-xs text-tinta-suave"></span></span>
+        <button type="button" data-trocar class="btn btn-contorno adm-btn-p">Trocar</button>
+      </div>
+
+      <div data-com-link class="space-y-3">
+        <div class="flex items-center gap-3 text-xs font-bold text-tinta-suave"><span class="h-px flex-1 bg-tinta/10"></span>OU COLE UM LINK<span class="h-px flex-1 bg-tinta/10"></span></div>
+        <label class="adm-rotulo">Link do arquivo
+          <input name="link" type="url" class="adm-campo" placeholder="https://… (MP3, Google Drive ou Dropbox)" data-link />
+          <span class="adm-dica">No Google Drive, deixe o arquivo como “Qualquer pessoa com o link”. YouTube e Spotify não funcionam: esses serviços não permitem baixar as músicas.</span>
+        </label>
+      </div>
+
+      <div class="grid gap-3 border-t border-tinta/8 pt-4 sm:grid-cols-2">
+        <label class="adm-rotulo">Nome do áudio<input name="titulo" class="adm-campo" placeholder="vem do arquivo" data-titulo /></label>
+        <label class="adm-rotulo">Artista / ministério<input name="artista" class="adm-campo" placeholder="Ex.: Louvor MART" /></label>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-contorno" data-fechar>Cancelar</button>
+        <button class="btn btn-primario" data-enviar><Icone nome="enviar" class="size-4" /> Enviar</button>
+      </div>
+    </form>
+  </dialog>
+
+  {aberto && (
+    <dialog data-dados class="m-auto w-[min(94vw,30rem)] rounded-3xl p-0 backdrop:bg-tinta/60">
+      <form method="post" class="space-y-4 p-5 sm:p-6">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-lg font-extrabold">Dados do áudio</h2>
+          <button type="button" class={icoBtn} data-fechar aria-label="Fechar"><Icone nome="fechar" class="size-4" /></button>
+        </div>
+        <input type="hidden" name="audio_id" value={aberto.id} />
+        <label class="adm-rotulo">Nome<input name="titulo" value={aberto.titulo} class="adm-campo" /></label>
+        <label class="adm-rotulo">Artista / ministério<input name="artista" value={aberto.artista ?? ''} class="adm-campo" /></label>
+        <div class="flex flex-wrap items-center gap-2 border-t border-tinta/8 pt-4">
+          <button name="acao" value="audio-excluir" class="btn btn-contorno adm-btn-p text-red-700"
+            data-confirmar={doAberto.length ? `Excluir este áudio e os ${doAberto.length} trecho(s) dele? Isso não pode ser desfeito.` : 'Excluir este áudio? Isso não pode ser desfeito.'}><Icone nome="lixo" class="size-3.5" /> Excluir áudio</button>
+          <button type="button" class="btn btn-contorno ml-auto" data-fechar>Cancelar</button>
+          <button name="acao" value="audio-salvar" class="btn btn-primario">Salvar</button>
+        </div>
+      </form>
+    </dialog>
+  )}
 </Admin>
 
 <style is:global>
-  .trecho-faixa { position: relative; height: 6.5rem; }
-  .trecho-faixa canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .trecho-faixa input[type='range'] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
-  .trecho-faixa input[type='range']::-webkit-slider-runnable-track { background: none; height: 100%; }
-  .trecho-faixa input[type='range']::-moz-range-track { background: none; }
-  .trecho-faixa input[type='range']::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 14px; height: 6.5rem; border-radius: 6px; background: var(--color-laranja-500); border: 3px solid white; box-shadow: 0 1px 6px rgb(0 0 0 / 0.3); cursor: ew-resize; }
-  .trecho-faixa input[type='range']::-moz-range-thumb { pointer-events: auto; width: 10px; height: 6.5rem; border-radius: 6px; background: var(--color-laranja-500); border: 3px solid white; cursor: ew-resize; }
+  .onda { position: relative; height: 8.5rem; }
+  .onda canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .onda input[type='range'] { position: absolute; inset: 0 0 1.25rem; width: 100%; height: calc(100% - 1.25rem); margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+  .onda input[type='range']::-webkit-slider-runnable-track { background: none; height: 100%; }
+  .onda input[type='range']::-moz-range-track { background: none; }
+  .onda input[type='range']::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 12px; height: 7.25rem; border-radius: 6px; background: var(--color-laranja-500); border: 2px solid white; box-shadow: 0 1px 6px rgb(0 0 0 / 0.35); cursor: ew-resize; }
+  .onda input[type='range']::-moz-range-thumb { pointer-events: auto; width: 8px; height: 7.25rem; border-radius: 6px; background: var(--color-laranja-500); border: 2px solid white; cursor: ew-resize; }
+  .tempo-campo { width: 100%; min-width: 0; border-radius: 0.75rem; border: 1px solid rgb(255 255 255 / 0.1); background: rgb(255 255 255 / 0.06); padding: 0.5rem 0.25rem; text-align: center; font-size: 1rem; font-weight: 700; color: white; font-variant-numeric: tabular-nums; outline: none; }
+  .tempo-campo:focus { border-color: var(--color-laranja-500); }
 </style>
 
 <script>
   import { svgIcone } from '../../lib/icones';
-  const OUVIR = `${svgIcone('play', 'size-3.5')} Ouvir trecho`;
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const lerTempo = (t: string) => { const p = t.trim().split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, b) => a * 60 + b, 0); };
   let tocando: HTMLAudioElement | null = null;
 
+  // ---------- Janelas (enviar áudio / dados do áudio)
+  const janela = (sel: string) => document.querySelector<HTMLDialogElement>(sel);
+  document.querySelectorAll('[data-abrir-envio]').forEach((b) => b.addEventListener('click', () => janela('[data-envio]')?.showModal()));
+  document.querySelector('[data-abrir-dados]')?.addEventListener('click', () => janela('[data-dados]')?.showModal());
+  document.querySelectorAll<HTMLDialogElement>('dialog').forEach((d) => {
+    d.querySelectorAll('[data-fechar]').forEach((b) => b.addEventListener('click', () => d.close()));
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  });
+
   /**
-   * Recortador de trecho: desenha a onda do áudio e deixa escolher início e fim arrastando as alças.
+   * Editor do trecho: onda do áudio com régua de tempo, alças de início/fim e os outros trechos marcados.
    * Grava os segundos nos campos [data-inicio] e [data-fim] do formulário. Devolve a duração do áudio.
    */
-  async function montarTrecho(caixa: HTMLElement, url: string, form: HTMLFormElement): Promise<number | undefined> {
-    caixa.innerHTML = '<p class="rounded-2xl bg-creme p-4 text-sm text-tinta-suave">Lendo o áudio…</p>';
+  async function montarEditor(caixa: HTMLElement, url: string, form: HTMLFormElement, outros: { ini: number; fim: number; nome: string }[]): Promise<number | undefined> {
+    caixa.innerHTML = '<div class="flex h-[13rem] items-center justify-center rounded-2xl bg-tinta text-sm text-white/70">Carregando a onda do áudio…</div>';
     let buffer: AudioBuffer;
     try {
       const dados = await fetch(url).then((r) => r.arrayBuffer());
@@ -290,7 +390,7 @@ const liberados = trechos.filter((t) => t.ativo).length;
       buffer = await ac.decodeAudioData(dados);
       ac.close();
     } catch {
-      caixa.innerHTML = '<p class="rounded-2xl bg-red-50 p-4 text-sm text-red-800">Não consegui ler este áudio. Tente um arquivo MP3.</p>';
+      caixa.innerHTML = '<div class="flex h-[13rem] items-center justify-center rounded-2xl bg-red-50 p-4 text-center text-sm text-red-800">Não consegui ler este áudio. Envie de novo em MP3.</div>';
       return;
     }
     const dur = buffer.duration;
@@ -300,50 +400,66 @@ const liberados = trechos.filter((t) => t.ativo).length;
     let fim = Number(campoFim.value) || dur;
     if (fim > dur || fim <= ini) fim = dur;
 
+    const PLAY = `${svgIcone('play', 'size-5')}<span class="sm:hidden">Ouvir trecho</span>`, PARAR = `${svgIcone('parar', 'size-5')}<span class="sm:hidden">Parar</span>`;
     caixa.innerHTML = `
-      <div class="rounded-2xl bg-tinta p-3 text-white">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-          <b>Marque o trecho</b>
-          <span class="text-xs text-white/60">Arraste as alças laranja · áudio com ${mmss(dur)}</span>
-        </div>
-        <div class="trecho-faixa rounded-xl bg-white/5">
-          <canvas></canvas>
+      <div class="rounded-2xl bg-tinta p-3 text-white sm:p-5">
+        <div class="onda"><canvas></canvas>
           <input type="range" data-a min="0" max="${dur}" step="0.1" aria-label="Início do trecho" />
           <input type="range" data-b min="0" max="${dur}" step="0.1" aria-label="Fim do trecho" />
         </div>
-        <div class="mt-3 flex flex-wrap items-end gap-3">
-          <label class="flex flex-col gap-1 text-xs font-bold text-white/70">De<input data-ta class="w-24 rounded-xl border-0 bg-white/10 px-3 py-2 text-center text-sm text-white" inputmode="numeric" /></label>
-          <label class="flex flex-col gap-1 text-xs font-bold text-white/70">Até<input data-tb class="w-24 rounded-xl border-0 bg-white/10 px-3 py-2 text-center text-sm text-white" inputmode="numeric" /></label>
-          <span class="pb-2 text-sm text-white/70">Duração: <b data-td class="text-white"></b></span>
-          <button type="button" data-tocar class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-laranja-500 px-4 py-2 text-sm font-bold text-tinta hover:bg-laranja-400">${OUVIR}</button>
+        <div class="mt-4 grid grid-cols-3 items-end gap-2 sm:grid-cols-[auto_1fr_1fr_1fr] sm:gap-3">
+          <button type="button" data-tocar class="order-last col-span-3 flex h-11 items-center justify-center gap-2 rounded-full bg-laranja-500 font-bold text-tinta transition hover:bg-laranja-400 sm:order-none sm:col-span-1 sm:size-12" aria-label="Ouvir o trecho">${PLAY}</button>
+          <label class="block text-[11px] font-bold tracking-wide text-white/60 uppercase">Início<input data-ta class="tempo-campo mt-1" inputmode="numeric" /></label>
+          <label class="block text-[11px] font-bold tracking-wide text-white/60 uppercase">Fim<input data-tb class="tempo-campo mt-1" inputmode="numeric" /></label>
+          <div class="text-[11px] font-bold tracking-wide text-white/60 uppercase">Duração<div data-td class="tempo-campo mt-1 border-transparent bg-transparent text-laranja-400"></div></div>
         </div>
+        <p class="mt-3 text-xs text-white/50">Arraste as alças laranja ou digite os tempos (minuto:segundo).</p>
       </div>`;
     const canvas = caixa.querySelector('canvas')!;
     const a = caixa.querySelector<HTMLInputElement>('[data-a]')!, b = caixa.querySelector<HTMLInputElement>('[data-b]')!;
     const ta = caixa.querySelector<HTMLInputElement>('[data-ta]')!, tb = caixa.querySelector<HTMLInputElement>('[data-tb]')!;
     const td = caixa.querySelector<HTMLElement>('[data-td]')!, botao = caixa.querySelector<HTMLButtonElement>('[data-tocar]')!;
 
-    // Picos da onda
     const dadosCanal = buffer.getChannelData(0);
-    const barras = 240, bloco = Math.floor(dadosCanal.length / barras);
+    const barras = 260, bloco = Math.floor(dadosCanal.length / barras);
     const picos = Array.from({ length: barras }, (_, i) => { let m = 0; for (let j = i * bloco; j < (i + 1) * bloco; j += 16) m = Math.max(m, Math.abs(dadosCanal[j])); return m; });
     const maior = Math.max(...picos, 0.01);
-    let cabeca = -1;
+        let cabeca = -1;
 
     function desenhar() {
       const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
       canvas.width = r.width * dpr; canvas.height = r.height * dpr;
       const ctx = canvas.getContext('2d')!;
       ctx.scale(dpr, dpr);
-      const lb = r.width / barras;
-      ctx.fillStyle = 'rgba(251,131,0,0.12)';
-      ctx.fillRect((ini / dur) * r.width, 0, ((fim - ini) / dur) * r.width, r.height);
+      const W = r.width, H = r.height - 20, x = (t: number) => (t / dur) * W;
+      // Régua: o menor passo que deixa uns 48 px entre as marcas
+      const passoRegua = [1, 2, 5, 10, 15, 30, 60, 120, 300].find((p) => (p / dur) * W >= 48) ?? 600;
+      // Outros trechos já salvos deste áudio
+      ctx.font = '600 10px system-ui, sans-serif';
+      for (const o of outros) {
+        const f = o.fim || dur;
+        ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(x(o.ini), 0, x(f) - x(o.ini), H);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x(o.ini), 0, x(f) - x(o.ini), 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillText(o.nome.slice(0, 24), x(o.ini) + 4, 13);
+      }
+      // Seleção atual
+      ctx.fillStyle = 'rgba(251,131,0,0.14)'; ctx.fillRect(x(ini), 0, x(fim) - x(ini), H);
+      const lb = W / barras;
       picos.forEach((p, i) => {
-        const t = (i / barras) * dur, h = Math.max(2, (p / maior) * (r.height - 16));
+        const t = (i / barras) * dur, h = Math.max(2, (p / maior) * (H - 26));
         ctx.fillStyle = t >= ini && t <= fim ? '#fb8300' : 'rgba(255,255,255,0.22)';
-        ctx.fillRect(i * lb + lb * 0.15, (r.height - h) / 2, lb * 0.7, h);
+        ctx.fillRect(i * lb + lb * 0.15, (H - h) / 2 + 6, lb * 0.7, h);
       });
-      if (cabeca >= 0) { ctx.fillStyle = '#fff'; ctx.fillRect((cabeca / dur) * r.width - 1, 0, 2, r.height); }
+      // Régua de tempo
+      ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(0, H, W, 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      for (let t = 0; t <= dur; t += passoRegua) {
+        const px = x(t);
+        ctx.fillRect(px, H, 1, 5);
+        const rot = mmss(t), larg = ctx.measureText(rot).width;
+        ctx.fillText(rot, Math.min(Math.max(px - larg / 2, 0), W - larg), H + 16);
+      }
+      if (cabeca >= 0) { ctx.fillStyle = '#fff'; ctx.fillRect(x(cabeca) - 1, 0, 2, H); }
     }
     function atualizar(origem?: 'campos') {
       if (origem !== 'campos') { ta.value = mmss(ini); tb.value = mmss(fim); }
@@ -357,7 +473,8 @@ const liberados = trechos.filter((t) => t.ativo).length;
     b.addEventListener('input', () => { fim = Math.max(+b.value, ini + 1); atualizar(); });
     const deCampo = () => {
       const x = lerTempo(ta.value), y = lerTempo(tb.value);
-      if (!isNaN(x) && !isNaN(y) && x >= 0 && y <= dur && y > x) { ini = x; fim = y; atualizar('campos'); }
+      if (!isNaN(x) && !isNaN(y) && x >= 0 && y <= dur + 0.5 && y > x) { ini = x; fim = Math.min(y, dur); atualizar('campos'); }
+      else atualizar();
     };
     ta.addEventListener('change', deCampo); tb.addEventListener('change', deCampo);
     addEventListener('resize', desenhar);
@@ -371,76 +488,75 @@ const liberados = trechos.filter((t) => t.ativo).length;
       tocando = audio;
       audio.currentTime = ini;
       audio.play();
-      botao.innerHTML = `${svgIcone('parar', 'size-3.5')} Parar`;
+      botao.innerHTML = PARAR;
       const passo = () => {
         if (audio.paused) return;
         if (audio.currentTime >= fim) { audio.pause(); return; }
         cabeca = audio.currentTime; desenhar(); requestAnimationFrame(passo);
       };
       requestAnimationFrame(passo);
-      audio.addEventListener('pause', () => { cabeca = -1; desenhar(); botao.innerHTML = OUVIR; });
+      audio.addEventListener('pause', () => { cabeca = -1; desenhar(); botao.innerHTML = PLAY; });
     });
     atualizar();
     return dur;
   }
 
-  // ---------- Estúdio: abre o áudio escolhido
   const estudio = document.querySelector<HTMLFormElement>('[data-estudio]');
   if (estudio) {
-    montarTrecho(estudio.querySelector<HTMLElement>('[data-onda]')!, estudio.dataset.src!, estudio).then((dur) => {
+    montarEditor(estudio.querySelector<HTMLElement>('[data-onda]')!, estudio.dataset.src!, estudio, JSON.parse(estudio.dataset.outros || '[]')).then((dur) => {
       // Áudios que vieram por link ainda não têm a duração gravada
       if (dur && estudio.hasAttribute('data-sem-duracao')) {
         const fd = new FormData(); fd.set('acao', 'duracao'); fd.set('audio_id', estudio.dataset.audio!); fd.set('duracao', dur.toFixed(1));
         fetch(location.pathname, { method: 'POST', body: fd }).catch(() => {});
       }
     });
-    if (matchMedia('(max-width: 1023px)').matches) estudio.closest('section')?.scrollIntoView({ block: 'start' });
   }
 
-  // ---------- Lista de trechos: ouvir rápido
+  // ---------- Listas: ouvir o trecho
   document.querySelectorAll<HTMLButtonElement>('[data-ouvir]').forEach((b) => b.addEventListener('click', () => {
-    const tocandoEste = tocando && !tocando.paused && tocando.dataset.dono === b.dataset.ouvir + b.dataset.ini;
+    const dono = b.dataset.ouvir! + b.dataset.ini + b.dataset.fim;
+    const tocandoEste = tocando && !tocando.paused && tocando.dataset.dono === dono;
     tocando?.pause();
     if (tocandoEste) return;
     const audio = new Audio(b.dataset.ouvir);
-    audio.dataset.dono = b.dataset.ouvir! + b.dataset.ini;
+    audio.dataset.dono = dono;
     tocando = audio;
     const ini = Number(b.dataset.ini) || 0, fim = Number(b.dataset.fim) || Infinity;
     audio.currentTime = ini;
     audio.play();
     b.innerHTML = svgIcone('parar', 'size-4');
+    const voltar = () => { b.innerHTML = svgIcone('play', 'size-4'); };
     audio.addEventListener('timeupdate', () => { if (audio.currentTime >= fim) audio.pause(); });
-    audio.addEventListener('pause', () => { b.innerHTML = svgIcone('play', 'size-4'); });
-    audio.addEventListener('ended', () => { b.innerHTML = svgIcone('play', 'size-4'); });
+    audio.addEventListener('pause', voltar);
+    audio.addEventListener('ended', voltar);
   }));
 
-  // ---------- Enviar áudio bruto: arrastar e soltar, escolher ou link
+  // ---------- Enviar áudio: arrastar e soltar, escolher ou link
   const nova = document.querySelector<HTMLFormElement>('[data-nova]')!;
   const arquivo = nova.querySelector<HTMLInputElement>('[data-arquivo]')!;
   const solta = nova.querySelector<HTMLElement>('[data-solta]')!;
   const escolhido = nova.querySelector<HTMLElement>('[data-escolhido]')!;
-  const detalhes = nova.querySelector<HTMLElement>('[data-detalhes]')!;
   const titulo = nova.querySelector<HTMLInputElement>('[data-titulo]')!;
   const link = nova.querySelector<HTMLInputElement>('[data-link]')!;
-  const comLink = nova.querySelector<HTMLDetailsElement>('[data-com-link]')!;
+  const comLink = nova.querySelector<HTMLElement>('[data-com-link]')!;
 
   function usarArquivo(f: File | undefined) {
     if (!f) return;
     if (!f.type.startsWith('audio/')) { alert('Escolha um arquivo de áudio (MP3 ou M4A).'); return; }
     if (f.size > 20 * 1024 * 1024) { alert('O arquivo passa de 20 MB.'); return; }
     const dt = new DataTransfer(); dt.items.add(f); arquivo.files = dt.files;
-    solta.hidden = true; escolhido.hidden = false; comLink.hidden = true; detalhes.hidden = false;
+    solta.hidden = true; escolhido.hidden = false; comLink.hidden = true;
     link.value = '';
     nova.querySelector('[data-escolhido-nome]')!.textContent = f.name;
     const info = nova.querySelector('[data-escolhido-info]')!;
-    info.textContent = `${(f.size / 1024 / 1024).toFixed(1)} MB`;
+    const mb = `${(f.size / 1024 / 1024).toFixed(1)} MB`;
+    info.textContent = mb;
     if (!titulo.value) titulo.value = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
-    // Duração, para mostrar na biblioteca
     const tmp = new Audio(URL.createObjectURL(f));
     tmp.addEventListener('loadedmetadata', () => {
       if (!isFinite(tmp.duration)) return;
       nova.querySelector<HTMLInputElement>('[data-duracao]')!.value = tmp.duration.toFixed(1);
-      info.textContent = `${mmss(tmp.duration)} · ${(f.size / 1024 / 1024).toFixed(1)} MB`;
+      info.textContent = `${mmss(tmp.duration)} · ${mb}`;
     });
   }
   solta.addEventListener('click', () => arquivo.click());
@@ -449,12 +565,15 @@ const liberados = trechos.filter((t) => t.ativo).length;
   ['dragenter', 'dragover'].forEach((ev) => solta.addEventListener(ev, (e) => { e.preventDefault(); solta.classList.add('border-laranja-500', 'bg-laranja-50'); }));
   ['dragleave', 'drop'].forEach((ev) => solta.addEventListener(ev, () => solta.classList.remove('border-laranja-500', 'bg-laranja-50')));
   solta.addEventListener('drop', (e) => { e.preventDefault(); usarArquivo((e as DragEvent).dataTransfer?.files[0]); });
-  // Soltar fora da área não abre o arquivo no navegador
+  // Soltar um arquivo em qualquer lugar da página abre a janela de envio com ele
   addEventListener('dragover', (e) => e.preventDefault());
-  addEventListener('drop', (e) => e.preventDefault());
-  link.addEventListener('input', () => { detalhes.hidden = !link.value.trim(); });
+  addEventListener('drop', (e) => {
+    e.preventDefault();
+    const f = (e as DragEvent).dataTransfer?.files[0];
+    if (f && !solta.contains(e.target as Node)) { janela('[data-envio]')?.showModal(); usarArquivo(f); }
+  });
   nova.querySelector('[data-trocar]')!.addEventListener('click', () => {
-    arquivo.value = ''; solta.hidden = false; escolhido.hidden = true; comLink.hidden = false; detalhes.hidden = true;
+    arquivo.value = ''; solta.hidden = false; escolhido.hidden = true; comLink.hidden = false;
     nova.querySelector<HTMLInputElement>('[data-duracao]')!.value = '0';
   });
   nova.addEventListener('submit', (e) => {
