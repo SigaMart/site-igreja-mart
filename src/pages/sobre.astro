@@ -9,7 +9,7 @@ import { passagem } from '../lib/biblia';
 import { FAQ } from '../lib/faq';
 import { schemaFaq } from '../lib/schema';
 import fotoTopo from '../assets/fotos/mart/pregacao.jpg';
-import fotoOracao from '../assets/fotos/mart/reunidos.jpg';
+import fotoOracao from '../assets/fotos/mart/salao-cheio.jpg';
 import fInicio from '../assets/fotos/mart/inicio.jpg';
 import fLouvorAntigo from '../assets/fotos/mart/louvor-antigo.jpg';
 import fConfra from '../assets/fotos/mart/confraternizacao.jpg';
@@ -17,7 +17,7 @@ import fAtual from '../assets/fotos/mart/culto-atual.jpg';
 import fCongregacao from '../assets/fotos/mart/congregacao.jpg';
 import gAdoracao from '../assets/fotos/mart/adoracao-alegria.jpg';
 import gPao from '../assets/fotos/mart/pao-partilhado.jpg';
-import gOracao from '../assets/fotos/mart/oracao-pastores.jpg';
+import gLouvor from '../assets/fotos/mart/louvor-bateria.jpg';
 import gServico from '../assets/fotos/mart/servico-cozinha.jpg';
 import gShofar from '../assets/fotos/mart/shofar.jpg';
 import gMesa from '../assets/fotos/mart/comunhao-mesa.jpg';
@@ -30,7 +30,7 @@ const GALERIA: { foto: ImageMetadata; alt: string; classe?: string; pos?: string
   { foto: gAdoracao, alt: 'Irmã com as mãos levantadas em adoração durante um culto', classe: 'col-span-2 row-span-2' },
   { foto: gPao, alt: 'Pastor entregando pão a uma irmã durante uma ministração', classe: 'row-span-2', pos: 'center 35%' },
   { foto: gShofar, alt: 'Irmão tocando o shofar no culto', pos: 'center 40%' },
-  { foto: gOracao, alt: 'Pastores orando juntos', pos: 'center 25%' },
+  { foto: gLouvor, alt: 'Jovens da MART no louvor, uma delas na bateria', pos: 'center 30%' },
   { foto: gMesa, alt: 'Irmãos reunidos à mesa em um jantar de comunhão', classe: 'col-span-2' },
   { foto: gServico, alt: 'Equipe da cozinha servindo em um evento da igreja', classe: 'col-span-2', pos: 'center 30%' },
 ];
@@ -216,7 +216,7 @@ const migalhas = [{ nome: 'Sobre', url: '/sobre/' }];
 
   <section class="container-site">
     <div class="relative overflow-hidden rounded-[2rem]">
-      <Image src={fotoOracao} alt="Irmãos de mãos dadas orando durante um culto na MART" widths={[600, 1200]} sizes="100vw" class="absolute inset-0 h-full w-full object-cover" />
+      <Image src={fotoOracao} alt="Pastor diante da igreja reunida no salão da MART" widths={[600, 1200]} sizes="100vw" class="absolute inset-0 h-full w-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-r from-tinta/90 to-tinta/40"></div>
       <div class="relative max-w-xl p-10 text-white sm:p-14">
         <h2 class="text-3xl font-extrabold tracking-tight">Venha fazer parte desta família</h2>

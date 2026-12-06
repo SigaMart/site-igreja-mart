@@ -9,8 +9,8 @@ atividades:
   - Grupos de discipulado e prestação de contas
   - Apoio a pais e maridos na liderança da família
   - Mutirões e serviço à igreja e à comunidade
-imagem: ../../assets/fotos/mart/homens-adoracao.jpg
-imagemAlt: Homens e jovens da MART em adoração durante o culto
+imagem: ../../assets/fotos/mart/oracao-pastores.jpg
+imagemAlt: Homens da MART orando juntos
 ordem: 5
 ---
 

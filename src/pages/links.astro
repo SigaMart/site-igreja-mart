@@ -1,0 +1,104 @@
+---
+// Link bio: página única para colocar na bio do Instagram. Os botões vêm do painel (Link bio)
+// e passam pelo encurtador, então cada toque fica registrado nas métricas do link.
+export const prerender = false;
+import '../styles/global.css';
+import Icone from '../components/Icone.astro';
+import { SITE, fmtHora } from '../config/site';
+import { todos, lerConfig } from '../lib/admin/db';
+import type { Link } from '../lib/admin/links';
+
+const botoes = await todos<Pick<Link, 'codigo' | 'titulo' | 'icone'>>(
+  'SELECT codigo, titulo, icone FROM links WHERE bio = 1 AND ativo = 1 ORDER BY bio_ordem, id');
+const descricao = await lerConfig('bio_descricao', 'Ministério Apostólico Restauração do Templo. Um lugar de acolhimento para conhecer a Deus, fazer amigos e recomeçar.');
+const destaque = await lerConfig('bio_destaque', '');
+const cultos = SITE.cultos;
+const redes = [
+  { href: SITE.redes.instagram, icone: 'instagram', rotulo: 'Instagram' },
+  { href: SITE.redes.facebook, icone: 'facebook', rotulo: 'Facebook' },
+  { href: SITE.redes.youtube, icone: 'video', rotulo: 'YouTube' },
+  { href: SITE.redes.whatsapp ? `https://wa.me/${SITE.redes.whatsapp}` : '', icone: 'whatsapp', rotulo: 'WhatsApp' },
+].filter((r) => r.href) as { href: string; icone: 'instagram'; rotulo: string }[];
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60');
+const imagem = new URL('/og-padrao.jpg', SITE.urlPublica).href;
+// Prévia dentro do painel: botões sem clique e sem contar visita
+const previa = Astro.url.searchParams.has('previa');
+---
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{SITE.nome} · Links</title>
+    <meta name="description" content={descricao} />
+    <link rel="canonical" href={new URL('/links/', SITE.url).href} />
+    <meta name="theme-color" content="#2a1d16" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content={`${SITE.nome} · Links`} />
+    <meta property="og:description" content={descricao} />
+    <meta property="og:image" content={imagem} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body class="min-h-dvh bg-tinta font-sans text-white antialiased">
+    <div class="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(251,131,0,0.28),transparent_60%)]"></div>
+    <main class="relative mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-12 pb-8">
+      <header class="text-center">
+        <span class="mx-auto flex size-24 items-center justify-center rounded-full bg-white p-3 shadow-lg shadow-black/30">
+          <img src="/marca/logo.png" alt="Logo da Igreja MART" class="h-full w-auto object-contain" width="96" height="96" />
+        </span>
+        <h1 class="mt-4 text-2xl font-extrabold tracking-tight">{SITE.nome}</h1>
+        <p class="mt-1 text-sm text-white/70">{SITE.instagramUsuario}</p>
+        <p class="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-white/85">{descricao}</p>
+      </header>
+
+      {destaque && (
+        <p class="mt-6 rounded-2xl bg-laranja-500 px-4 py-3 text-center text-sm font-bold text-tinta">{destaque}</p>
+      )}
+
+      <nav class="mt-6 space-y-3" aria-label="Links da Igreja MART">
+        {botoes.map((b) => (
+          <a href={`/l/${b.codigo}/`} tabindex={previa ? -1 : undefined} class:list={['group flex items-center gap-3 rounded-2xl bg-white/[0.07] px-4 py-3.5 font-bold ring-1 ring-white/10 transition hover:bg-laranja-500 hover:text-tinta hover:ring-laranja-500', previa && 'pointer-events-none']}>
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-laranja-300 transition group-hover:bg-tinta/10 group-hover:text-tinta"><Icone nome={b.icone} class="size-5" /></span>
+            <span class="flex-1">{b.titulo}</span>
+            <Icone nome="seta" class="size-4 opacity-50 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
+          </a>
+        ))}
+      </nav>
+
+      <section class="mt-8 rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
+        <h2 class="flex items-center gap-2 text-sm font-extrabold"><Icone nome="relogio" class="size-4 text-laranja-300" /> Nossos cultos</h2>
+        <ul class="mt-2 divide-y divide-white/10 text-sm">
+          {cultos.map((c) => (
+            <li class="flex items-baseline justify-between gap-3 py-2">
+              <span><b>{c.diaNome}</b> <span class="text-white/60">· {c.nome}</span></span>
+              <span class="shrink-0 font-bold text-laranja-300">{fmtHora(c.inicio)}</span>
+            </li>
+          ))}
+        </ul>
+        <p class="mt-2 flex items-start gap-2 text-xs text-white/60"><Icone nome="local" class="mt-0.5 size-3.5 shrink-0" /> {SITE.endereco.rua} · {SITE.endereco.bairro}, {SITE.endereco.cidade}</p>
+      </section>
+
+      {redes.length > 0 && (
+        <div class="mt-8 flex justify-center gap-3">
+          {redes.map((r) => (
+            <a href={r.href} target="_blank" rel="noopener" aria-label={r.rotulo} class="flex size-11 items-center justify-center rounded-full bg-white/10 transition hover:bg-laranja-500 hover:text-tinta"><Icone nome={r.icone} /></a>
+          ))}
+        </div>
+      )}
+
+      <footer class="mt-auto pt-10 text-center text-xs text-white/40">
+        <a href="/" class="hover:text-white/70">igrejamart.com.br</a>
+      </footer>
+    </main>
+    {!previa && (
+      <script>
+        import { registrar } from '../scripts/estatisticas';
+        registrar();
+      </script>
+    )}
+  </body>
+</html>

@@ -9,8 +9,8 @@ atividades:
   - Louvor, brincadeiras e atividades criativas
   - Ambiente seguro e acompanhado por equipe preparada
   - Eventos especiais para as famílias
-imagem: ../../assets/fotos/mart/kids.jpg
-imagemAlt: Duas crianças da MART sorrindo
+imagem: ../../assets/fotos/mart/kids-camiseta.jpg
+imagemAlt: Menina da MART de costas com a camiseta “Até que o Senhor venha”
 ordem: 3
 ---
 
