@@ -15,7 +15,7 @@ export const FAQ = [
   },
   {
     p: 'O que significa MART?',
-    r: 'MART é a sigla de Ministério Apostólico Restauração do Templo.',
+    r: 'MART é a sigla de Ministério Apostólico Restauração do Templo. O nome veio em 2008, numa vigília de oração, e resume a missão da igreja: ver vidas restauradas por Deus, porque cada pessoa que crê em Jesus é templo do Espírito Santo.',
   },
   {
     p: 'Preciso ser de alguma igreja para participar?',

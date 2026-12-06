@@ -114,7 +114,7 @@ const migalhas = [{ nome: 'Sobre', url: '/sobre/' }];
   migalhas={migalhas}
   jsonLd={[schemaFaq(FAQ.slice(2, 4))]}
 >
-  <TopoPagina posicao="center 12%" etiqueta="Nossa história" titulo="Conheça a" destaque="Igreja MART" texto="Uma família de portas abertas no bairro Fundação, em São Caetano do Sul, para quem quer conhecer a Deus e recomeçar." migalhas={migalhas} foto={fotoTopo} fotoAlt="Pastor pregando para a igreja reunida no templo da MART" />
+  <TopoPagina posicao="center 12%" etiqueta="Nossa história" titulo="Conheça a" destaque="Igreja MART" texto="Uma igreja no bairro Fundação, em São Caetano do Sul, que prega o evangelho completo e vê vidas restauradas pela presença de Deus." migalhas={migalhas} foto={fotoTopo} fotoAlt="Pastor pregando para a igreja reunida no templo da MART" />
 
   <!-- LINHA DO TEMPO -->
   <section class="container-site py-16 sm:py-20" aria-labelledby="t-historia">
@@ -155,16 +155,16 @@ const migalhas = [{ nome: 'Sobre', url: '/sobre/' }];
   <section class="bg-areia py-20">
     <div class="container-site">
       <div class="max-w-2xl">
-        <span class="eyebrow">Nossa missão</span>
-        <h2 class="titulo mt-4">Uma <span class="destaque">casa</span> de portas abertas</h2>
-        <p class="mt-4 text-base text-tinta-suave sm:text-lg">Nossa logo é uma casa, e é isso que queremos ser: um lugar onde as pessoas são recebidas, cuidadas e ajudadas a construir a vida sobre a rocha, que é Cristo.</p>
+        <span class="eyebrow">Missão, visão e valores</span>
+        <h2 class="titulo mt-4">Pregar o evangelho <span class="destaque">completo</span></h2>
+        <p class="mt-4 text-base text-tinta-suave sm:text-lg">Nossa missão é pregar o evangelho completo com excelência: vidas convertidas, curadas por dentro e libertas, cumprindo o Ide de Jesus. Queremos ser uma igreja acolhedora para as famílias, que forma discípulos vida na vida e alcança São Caetano e toda a região.</p>
       </div>
       <ul class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          ['coracao', 'Acolher', 'Receber cada pessoa como ela é, com amor e sem julgamento.'],
-          ['livro', 'Ensinar', 'Anunciar a Palavra de Deus de forma fiel, simples e aplicada à vida real.'],
-          ['restaurar', 'Restaurar', 'Caminhar junto de quem precisa de cura, perdão e um novo começo.'],
-          ['enviar', 'Enviar', 'Ir e pregar o evangelho: levar o amor de Jesus para casa, trabalho e cidade.'],
+          ['chama', 'Santidade e presença', 'Buscamos uma vida santa e cultos em que Deus está no centro e Sua presença é real.'],
+          ['restaurar', 'Restauração e libertação', 'Cremos que Jesus cura as feridas da alma e liberta de toda opressão.'],
+          ['usuarios', 'Unidade e amor', 'Somos uma família: cuidamos uns dos outros e caminhamos juntos.'],
+          ['enviar', 'Ide', 'Levamos o evangelho para casa, trabalho e cidade, formando discípulos vida na vida.'],
         ].map(([ic, t, d]) => (
           <li class="rounded-3xl bg-white p-6">
             <span class="flex size-12 items-center justify-center rounded-2xl bg-laranja-500 text-tinta"><Icone nome={ic as any} class="size-6" /></span>

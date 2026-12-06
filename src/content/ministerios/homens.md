@@ -5,6 +5,7 @@ descricao: O Ministério de Homens da Igreja MART em São Caetano do Sul reúne 
 publico: Homens de todas as idades
 versiculo: 1 Coríntios 16:13
 atividades:
+  - Curso Cada Homem um Guerreiro
   - Encontros de homens com palavra e comunhão
   - Grupos de discipulado e prestação de contas
   - Apoio a pais e maridos na liderança da família

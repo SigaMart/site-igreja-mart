@@ -31,7 +31,7 @@ const dataBR = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', mont
 <Base
   titulo="Igreja MART | Igreja em São Caetano do Sul"
   tituloCompleto
-  descricao="Igreja MART, no bairro Fundação, em São Caetano do Sul. Um lugar para ser acolhido, fazer amigos e recomeçar com Deus. Cultos domingo 18h, terça 20h e quarta 15h30."
+  descricao="Igreja MART, no bairro Fundação, em São Caetano do Sul. Uma igreja que prega o evangelho completo e vê vidas restauradas pela presença de Deus. Cultos domingo 18h, terça 20h e quarta 15h30."
   jsonLd={[schemaFaq(FAQ)]}
 >
   <!-- HERO -->
@@ -44,10 +44,10 @@ const dataBR = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', mont
       <div class="max-w-2xl">
         <span class="eyebrow text-laranja-300">Bairro Fundação · São Caetano do Sul</span>
         <h1 class="mt-4 text-3xl leading-tight font-extrabold tracking-tight text-balance sm:text-4xl lg:text-5xl">
-          Uma casa para você <span class="text-laranja-400">recomeçar</span> com Deus.
+          Vidas restauradas pela <span class="text-laranja-400">presença</span> de Deus.
         </h1>
         <p class="mt-4 max-w-xl text-base text-white/85 sm:text-lg">
-          Aqui ninguém precisa chegar pronto. Você vai ser recebido pelo nome, encontrar amigos e conhecer o amor de Deus de perto.
+          Pregamos o evangelho completo, oramos por cura e libertação e caminhamos juntos, vida na vida. Venha como você está: aqui você é recebido como família.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
           <a href="/cultos/" class="btn btn-primario">Ver horários dos cultos <Icone nome="seta" class="size-4" /></a>
@@ -94,10 +94,10 @@ const dataBR = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', mont
         <span class="eyebrow">Quem somos</span>
         <h2 id="t-sobre" class="titulo mt-4">Restauração do <span class="destaque">Templo</span></h2>
         <p class="mt-4 text-base text-tinta-suave sm:text-lg">
-          <strong class="text-tinta">MART</strong> é a sigla de <strong class="text-tinta">Ministério Apostólico Restauração do Templo</strong>. O nome resume nossa missão: ver vidas sendo restauradas por Deus, porque a Bíblia ensina que cada pessoa que crê em Jesus é templo do Espírito Santo.
+          <strong class="text-tinta">MART</strong> é a sigla de <strong class="text-tinta">Ministério Apostólico Restauração do Templo</strong>. O nome resume nossa missão: pregar o evangelho completo e ver vidas restauradas por Deus, com salvação, cura interior e libertação. A Bíblia ensina que cada pessoa que crê em Jesus é templo do Espírito Santo.
         </p>
         <ul class="mt-6 grid gap-3 sm:grid-cols-2">
-          {[['casa', 'Uma família para pertencer'], ['livro', 'Ensino fiel à Bíblia'], ['maos', 'Oração e cuidado'], ['coracao', 'Amor que acolhe']].map(([i, t]) => (
+          {[['chama', 'Santidade e presença de Deus'], ['restaurar', 'Restauração e libertação'], ['usuarios', 'Unidade e amor'], ['livro', 'Discípulos vida na vida']].map(([i, t]) => (
             <li class="flex items-center gap-3 rounded-2xl bg-white p-4 font-semibold"><span class="flex size-9 items-center justify-center rounded-xl bg-laranja-100 text-laranja-700"><Icone nome={i as any} class="size-5" /></span>{t}</li>
           ))}
         </ul>
