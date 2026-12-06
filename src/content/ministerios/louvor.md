@@ -9,8 +9,8 @@ atividades:
   - Ensaios e preparação espiritual da equipe
   - Formação de novos músicos, vocalistas e técnicos de som
   - Apoio em eventos especiais e conferências
-imagem: ../../assets/fotos/mart/louvor.jpg
-imagemAlt: Equipe de louvor ministrando durante um culto da MART
+imagem: ../../assets/fotos/mart/louvor-palco.jpg
+imagemAlt: Equipe de louvor da MART cantando no palco
 ordem: 1
 ---
 

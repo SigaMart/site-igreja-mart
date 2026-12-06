@@ -5,7 +5,7 @@ import TopoPagina from '../components/TopoPagina.astro';
 import Icone from '../components/Icone.astro';
 import { SITE } from '../config/site';
 import { passagem } from '../lib/biblia';
-import foto from '../assets/fotos/oracao.jpg';
+import foto from '../assets/fotos/mart/oracao-equipe.jpg';
 import fotoTopo from '../assets/fotos/mart/reunidos.jpg';
 
 const v = passagem('Tiago 5:16');
@@ -55,7 +55,7 @@ const migalhas = [{ nome: 'Pedido de oração', url: '/oracao/' }];
     </form>
 
     <aside class="space-y-6">
-      <Image src={foto} alt="Pessoas orando por um homem sentado" widths={[400, 800]} sizes="(min-width: 1024px) 440px, 100vw" class="aspect-[4/3] w-full rounded-[2rem] object-cover" />
+      <Image src={foto} alt="Irmãos da MART orando juntos" widths={[400, 800]} sizes="(min-width: 1024px) 440px, 100vw" class="aspect-[4/3] w-full rounded-[2rem] object-cover" />
       <figure class="rounded-3xl bg-laranja-50 p-6">
         <blockquote class="verso text-xl leading-snug">“{v.texto}”</blockquote>
         <figcaption class="mt-3 text-sm font-bold text-laranja-700"><a href={v.url}>{v.referencia}</a></figcaption>

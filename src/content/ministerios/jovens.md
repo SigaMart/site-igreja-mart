@@ -9,8 +9,8 @@ atividades:
   - Grupos pequenos para estudo bíblico e amizade
   - Ações sociais e evangelismo na região do ABC
   - Retiros, acampamentos e confraternizações
-imagem: ../../assets/fotos/jovens-louvor.jpg
-imagemAlt: Jovens adorando a Deus durante um culto
+imagem: ../../assets/fotos/mart/jovens-palco.jpg
+imagemAlt: Jovens da MART reunidos no palco durante um encontro
 ordem: 2
 ---
 
