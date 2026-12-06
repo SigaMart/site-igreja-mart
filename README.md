@@ -61,6 +61,8 @@ Em `/admin/` a equipe gerencia o site sem mexer em código:
 | Bíblia | Correção de versículos | `src/data/biblia-correcoes.json` no GitHub |
 | Configurações | Números de WhatsApp (Evolution API ou GoWA), token do GitHub, IA (OpenAI), usuários | Banco D1 |
 | Estatísticas | Visitas, visitantes únicos, páginas, stories e origem das visitas (sem cookies) | Banco D1 |
+| Link bio | Página `/links/` para a bio do Instagram: apresentação, aviso em destaque e botões em ordem | Banco D1 |
+| Encurtador | Links curtos `/l/codigo/` com métricas de cada clique (data/hora, IP, cidade, aparelho, sistema, navegador, origem) e planilha CSV | Banco D1 |
 
 **Publicação agendada:** devocionais e textos do blog com data futura só aparecem no site na hora marcada.
 O agendador grava `src/data/publicacao.json` no GitHub nessa hora, e a Cloudflare gera o site de novo.

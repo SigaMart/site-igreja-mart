@@ -33,6 +33,17 @@ const MIGRACOES: string[] = [
    ALTER TABLE musicas ADD COLUMN audio_id INTEGER;
    INSERT INTO audios (id, titulo, artista, chave, mime, criado_em) SELECT id, titulo, artista, chave, mime, criado_em FROM musicas;
    UPDATE musicas SET audio_id = id;`,
+  // 6: encurtador de links (cada clique registrado) e botões do link bio (links com bio = 1)
+  `CREATE TABLE links (id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, destino TEXT NOT NULL, titulo TEXT NOT NULL, icone TEXT DEFAULT 'link', bio INTEGER DEFAULT 0, bio_ordem INTEGER DEFAULT 0, ativo INTEGER DEFAULT 1, criado_em TEXT DEFAULT (datetime('now')));
+   CREATE TABLE cliques (id INTEGER PRIMARY KEY, link_id INTEGER NOT NULL, criado_em TEXT DEFAULT (datetime('now')), dia TEXT NOT NULL, hora INTEGER, ip TEXT, visitante TEXT, pais TEXT, regiao TEXT, cidade TEXT, latitude REAL, longitude REAL, provedor TEXT, dispositivo TEXT, sistema TEXT, navegador TEXT, origem TEXT, referencia TEXT, idioma TEXT, user_agent TEXT);
+   CREATE INDEX cliques_link ON cliques(link_id, dia);
+   INSERT INTO links (codigo, destino, titulo, icone, bio, bio_ordem) VALUES
+     ('site', '/', 'Conheça a igreja', 'casa', 1, 1),
+     ('cultos', '/cultos/', 'Horários dos cultos', 'calendario', 1, 2),
+     ('oracao', '/oracao/', 'Pedido de oração', 'maos', 1, 3),
+     ('devocional', '/devocionais/', 'Devocionais', 'sol', 1, 4),
+     ('biblia', '/biblia/', 'Bíblia online', 'livro', 1, 5),
+     ('endereco', 'https://www.google.com/maps/search/?api=1&query=Av.%20Conde%20Francisco%20Matarazzo%2C%20557%20-%20Funda%C3%A7%C3%A3o%2C%20S%C3%A3o%20Caetano%20do%20Sul%20-%20SP', 'Como chegar', 'local', 1, 6);`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição
