@@ -28,6 +28,11 @@ const MIGRACOES: string[] = [
   `CREATE TABLE musicas (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, artista TEXT, chave TEXT NOT NULL, mime TEXT, inicio REAL DEFAULT 0, ativo INTEGER DEFAULT 1, ordem INTEGER DEFAULT 0, criado_em TEXT DEFAULT (datetime('now')));`,
   // 4: fim do trecho da música (0 = até o final)
   `ALTER TABLE musicas ADD COLUMN fim REAL DEFAULT 0;`,
+  // 5: estúdio — áudios brutos (biblioteca); cada linha de "musicas" passa a ser um trecho de um áudio
+  `CREATE TABLE audios (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, artista TEXT, chave TEXT NOT NULL, mime TEXT, duracao REAL DEFAULT 0, criado_em TEXT DEFAULT (datetime('now')));
+   ALTER TABLE musicas ADD COLUMN audio_id INTEGER;
+   INSERT INTO audios (id, titulo, artista, chave, mime, criado_em) SELECT id, titulo, artista, chave, mime, criado_em FROM musicas;
+   UPDATE musicas SET audio_id = id;`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição
