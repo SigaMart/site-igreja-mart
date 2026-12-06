@@ -21,6 +21,9 @@ export const GET: APIRoute = async () => {
 - Nome completo: ${SITE.nomeCompleto}
 - Sigla: MART
 - Tipo: ${SITE.tipo}
+- Fundação: 2008, em São Caetano do Sul
+- Pastores: Pr. Marcelo Barreto Barros e Pra. Rosimeire Ananias Barreto Barros (Pastora Rosi)
+- Sede atual: desde junho de 2019
 - Endereço: ${enderecoCompleto}, Brasil
 - Mapa: ${mapsLink}
 - Cidade/região: São Caetano do Sul, Grande ABC, São Paulo
