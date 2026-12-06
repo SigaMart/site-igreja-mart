@@ -324,7 +324,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         </div>`;
       caixa.innerHTML = this.musicas.map((m) => item(m.id, m.titulo, m.artista)).join('') + item(0, 'Sem música', '');
       const busca = this.querySelector<HTMLElement>('[data-busca-musica]')!;
-      busca.hidden = this.musicas.length < 2;
+      busca.hidden = false;
       this.filtrarMusicas(busca.querySelector('input')!.value);
       this.atualizar();
     }
