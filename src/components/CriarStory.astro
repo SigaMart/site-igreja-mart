@@ -83,6 +83,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
               </label>
               <div data-musicas class="mt-3 grid max-h-64 gap-2 overflow-y-auto overscroll-contain p-0.5 sm:grid-cols-2"><p class="text-sm text-tinta-suave">Carregando músicas…</p></div>
               <p data-musica-vazia hidden class="mt-2 text-sm text-tinta-suave">Nenhum louvor encontrado com esse nome.</p>
+              <p data-musica-escolhida class="mt-2 truncate text-sm text-tinta-suave"></p>
             </fieldset>
             <fieldset>
               <legend class="text-sm font-bold">Como o texto aparece</legend>
@@ -290,6 +291,9 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         if (!b) return;
         if (b.dataset.ouvir) { this.ouvirAmostra(+b.dataset.ouvir, b); return; }
         this.video.musica = +b.dataset.musica!;
+        // Escolheu: limpa a busca e volta a mostrar só a barra
+        this.querySelector<HTMLInputElement>('[data-busca-musica] input')!.value = '';
+        this.filtrarMusicas('');
         this.atualizar();
       });
       this.querySelector<HTMLInputElement>('[data-busca-musica] input')!.addEventListener('input', (e) => this.filtrarMusicas((e.target as HTMLInputElement).value));
@@ -329,7 +333,8 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       this.atualizar();
     }
 
-    // Busca sem diferenciar acentos/maiúsculas, pelo nome ou artista; "Sem música" fica sempre visível
+    // Só a barra de busca fica à mostra; a lista aparece ao digitar (sem diferenciar acentos/maiúsculas,
+    // pelo nome ou artista) e "Sem música" aparece junto com os resultados
     filtrarMusicas(termo: string) {
       const norm = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
       const partes = norm(termo).split(/\s+/).filter(Boolean);
@@ -341,7 +346,12 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         el.hidden = !ok;
         if (ok && m) achou++;
       });
+      this.querySelector<HTMLElement>('[data-musicas]')!.hidden = !partes.length;
       this.querySelector<HTMLElement>('[data-musica-vazia]')!.hidden = !partes.length || achou > 0;
+      const escolhida = this.musicas.find((m) => m.id === this.video.musica);
+      const info = this.querySelector<HTMLElement>('[data-musica-escolhida]')!;
+      info.hidden = !!partes.length;
+      info.innerHTML = escolhida ? `Música escolhida: <strong class="text-tinta">${esc(escolhida.titulo)}</strong>` : 'Sem música';
     }
 
     ouvirAmostra(id: number, botao: HTMLElement) {
