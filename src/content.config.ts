@@ -48,6 +48,7 @@ const ministerios = defineCollection({
       atividades: z.array(z.string()),
       imagem: image(),
       imagemAlt: z.string(),
+      imagemPos: z.string().optional(), // enquadramento da foto no topo da página (CSS object-position), ex.: "center 20%"
       ordem: z.number(),
     }),
 });

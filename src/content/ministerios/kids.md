@@ -11,6 +11,7 @@ atividades:
   - Eventos especiais para as famílias
 imagem: ../../assets/fotos/mart/kids-camiseta.jpg
 imagemAlt: Menina da MART de costas com a camiseta “Até que o Senhor venha”
+imagemPos: center 35%
 ordem: 3
 ---
 

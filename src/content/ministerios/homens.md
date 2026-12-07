@@ -12,6 +12,7 @@ atividades:
   - Mutirões e serviço à igreja e à comunidade
 imagem: ../../assets/fotos/mart/oracao-pastores.jpg
 imagemAlt: Homens da MART orando juntos
+imagemPos: center 10%
 ordem: 5
 ---
 

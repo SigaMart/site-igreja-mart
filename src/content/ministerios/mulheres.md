@@ -12,6 +12,7 @@ atividades:
   - Ações de apoio a famílias da comunidade
 imagem: ../../assets/fotos/mart/mulheres.jpg
 imagemAlt: Mulheres da MART reunidas no salão da igreja
+imagemPos: center 20%
 ordem: 4
 ---
 

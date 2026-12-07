@@ -26,7 +26,7 @@ const schema = {
 ---
 <Base titulo={`${m.data.nome} em São Caetano do Sul`} descricao={m.data.descricao} migalhas={migalhas} jsonLd={[schema]}>
   <section class="relative isolate overflow-hidden">
-    <Image src={m.data.imagem} alt={m.data.imagemAlt} widths={[800, 1600]} sizes="100vw" class="absolute inset-0 -z-10 h-full w-full object-cover" loading="eager" />
+    <Image src={m.data.imagem} alt={m.data.imagemAlt} widths={[800, 1600]} sizes="100vw" class="absolute inset-0 -z-10 h-full w-full object-cover" style={m.data.imagemPos ? `object-position: ${m.data.imagemPos}` : undefined} loading="eager" />
     <div class="absolute inset-0 -z-10 bg-gradient-to-t from-tinta via-tinta/60 to-tinta/20"></div>
     <div class="container-site pt-24 pb-14 text-white sm:pt-40">
       <nav aria-label="Você está em" class="mb-6 text-sm text-white/70">
