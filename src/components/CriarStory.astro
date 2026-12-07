@@ -59,14 +59,14 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         <button type="button" data-fechar class="flex size-10 items-center justify-center rounded-full bg-white" aria-label="Fechar"><Icone nome="fechar" class="size-5" /></button>
       </div>
 
-      <div class="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[auto_1fr] lg:overflow-hidden">
+      <div class="grid min-h-0 flex-1 grid-cols-1 overflow-x-hidden overflow-y-auto lg:grid-cols-[auto_1fr] lg:overflow-hidden">
         <!-- Prévia -->
         <div class="flex items-center justify-center bg-areia p-4 lg:min-h-0 lg:p-6">
           <canvas data-canvas width="1080" height="1920" class="aspect-[9/16] h-[46svh] w-auto rounded-2xl shadow-xl shadow-tinta/20 lg:h-[calc(min(52rem,92vh)-11rem)]" role="img" aria-label="Prévia da imagem com o versículo"></canvas>
         </div>
 
         <!-- Controles -->
-        <div class="space-y-6 p-4 sm:p-6 lg:overflow-y-auto">
+        <div class="min-w-0 space-y-6 p-4 sm:p-6 lg:overflow-y-auto">
           <div data-abas-modo class="grid grid-cols-2 gap-1 rounded-2xl bg-areia p-1" role="tablist" hidden>
             <button type="button" role="tab" data-modo="imagem" class="aba-modo"><Icone nome="imagem" class="size-4" /> Simples <span class="hidden text-xs font-semibold opacity-70 sm:inline">· imagem</span></button>
             <button type="button" role="tab" data-modo="video" class="aba-modo"><Icone nome="musica" class="size-4" /> Avançado <span class="hidden text-xs font-semibold opacity-70 sm:inline">· vídeo</span></button>
@@ -79,7 +79,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
               <label data-busca-musica hidden class="relative mt-3 block">
                 <span class="sr-only">Buscar louvor</span>
                 <Icone nome="busca" class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-tinta-suave" />
-                <input type="search" placeholder="Buscar louvor pelo nome ou artista" autocomplete="off" class="w-full rounded-2xl border border-tinta/10 bg-white py-2.5 pr-3 pl-10 text-sm outline-none focus:border-laranja-500 focus:ring-2 focus:ring-laranja-200" />
+                <input type="search" placeholder="Buscar louvor ou artista" autocomplete="off" class="w-full rounded-2xl border border-tinta/10 bg-white py-2.5 pr-3 pl-10 text-sm outline-none focus:border-laranja-500 focus:ring-2 focus:ring-laranja-200" />
               </label>
               <div data-musicas hidden class="mt-2 grid max-h-64 gap-2 overflow-y-auto overscroll-contain p-0.5 sm:grid-cols-2"></div>
               <p data-musica-vazia hidden class="mt-2 text-sm text-tinta-suave">Nenhum louvor encontrado com esse nome.</p>
@@ -167,11 +167,11 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
             <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-areia"><div data-gravando-barra class="h-full w-0 rounded-full bg-laranja-500"></div></div>
             <p class="mt-1 text-[11px] text-tinta-suave">Deixe esta tela aberta até terminar.</p>
           </div>
-          <div class="flex gap-2">
+          <div class="flex gap-2 [&>.btn]:min-h-12 [&>.btn]:whitespace-nowrap">
             <button type="button" data-previa-video class="btn btn-contorno shrink-0"><span data-previa-rotulo class="inline-flex items-center gap-2"><Icone nome="play" class="size-4" /> Ver prévia</span></button>
-            <button type="button" data-gerar class="btn btn-primario flex-1"><Icone nome="video" class="size-4" /> <span data-gerar-rotulo>Gerar vídeo</span></button>
-            <button type="button" data-compartilhar-video hidden class="btn btn-primario flex-1"><Icone nome="compartilhar" class="size-4" /> Compartilhar vídeo</button>
-            <button type="button" data-baixar-video hidden class="btn btn-contorno flex-1"><Icone nome="seta" class="size-4 rotate-90" /> Baixar vídeo</button>
+            <button type="button" data-gerar class="btn btn-primario flex-1"><Icone nome="video" class="size-4" /> Gerar vídeo<span data-gerar-rotulo class="hidden sm:inline"></span></button>
+            <button type="button" data-compartilhar-video hidden class="btn btn-primario flex-1"><Icone nome="compartilhar" class="size-4" /> Compartilhar</button>
+            <button type="button" data-baixar-video hidden class="btn btn-contorno flex-1"><Icone nome="seta" class="size-4 rotate-90" /> Baixar</button>
           </div>
         </div>
       </div>
@@ -195,8 +195,10 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
     border-radius: 0.875rem;
     border: 1px solid rgb(42 29 22 / 0.12);
     background: white;
-    padding: 0.55rem 0.75rem;
-    font-size: 0.9rem;
+    padding: 0.55rem 0.5rem;
+    min-width: 0;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
   }
   .aba-modo {
     display: flex;
@@ -241,6 +243,9 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
   // MP4 primeiro (é o que Instagram e WhatsApp aceitam melhor); WebM só se não houver outro jeito.
   const formatoVideo = () => ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
     .find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
+  // Navegadores com WebCodecs geram o MP4 quadro a quadro (qualidade fixa, duração exata, mais rápido que gravar a tela)
+  const PODE_MP4 = typeof VideoEncoder !== 'undefined' && typeof OfflineAudioContext !== 'undefined';
+  const FPS = 30;
   let listaMusicas: Promise<Musica[]> | null = null;
   const audios = new Map<string, Promise<AudioBuffer>>();
 
@@ -284,7 +289,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       this.querySelector('[data-compartilhar]')!.addEventListener('click', () => this.compartilhar());
 
       // Modo avançado
-      if (PODE_VIDEO && formatoVideo()) this.querySelector<HTMLElement>('[data-abas-modo]')!.hidden = false;
+      if ((PODE_VIDEO && formatoVideo()) || PODE_MP4) this.querySelector<HTMLElement>('[data-abas-modo]')!.hidden = false;
       this.querySelectorAll<HTMLButtonElement>('[data-modo]').forEach((b) => b.addEventListener('click', () => this.trocarModo(b.dataset.modo as 'imagem' | 'video')));
       this.querySelectorAll<HTMLButtonElement>('[data-efeito]').forEach((b) => b.addEventListener('click', () => { this.video.efeito = b.dataset.efeito!; this.atualizar(); }));
       const dur = this.querySelector<HTMLInputElement>('[data-duracao]')!;
@@ -404,8 +409,14 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
 
     /** Toca a animação na prévia (gravar = false) ou grava o vídeo (gravar = true). */
     async tocar(gravar: boolean) {
-      if (this.animando) return;
+      if (this.animando) {
+        if (!gravar || this.gravandoAgora) return;
+        // Clicou em "Gerar vídeo" com a prévia rodando: para a prévia e gera
+        this.parar?.();
+        await this.fimAnimacao;
+      }
       this.amostra?.pause();
+      if (gravar && PODE_MP4 && (await this.gerarMp4())) return;
       const D = this.video.duracao;
       const musica = this.musicas.find((m) => m.id === this.video.musica);
       const rotuloPrevia = this.querySelector<HTMLElement>('[data-previa-rotulo]')!;
@@ -414,7 +425,10 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       const textoGravando = this.querySelector<HTMLElement>('[data-gravando-texto]')!;
       const botaoGerar = this.querySelector<HTMLButtonElement>('[data-gerar]')!;
       this.animando = true;
-      botaoGerar.disabled = true;
+      this.gravandoAgora = gravar;
+      let liberar = () => {};
+      this.fimAnimacao = new Promise<void>((ok) => (liberar = ok));
+      botaoGerar.disabled = gravar;
       rotuloPrevia.innerHTML = `${svgIcone('parar')} Parar`;
 
       let ac: AudioContext | null = null, fonte: AudioBufferSourceNode | null = null, cancelado = false;
@@ -505,12 +519,124 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         ac?.close().catch(() => {});
         if (rec && rec.state !== 'inactive') rec.stop();
         this.animando = false;
+        this.gravandoAgora = false;
         this.parar = null;
         botaoGerar.disabled = false;
         gravando.hidden = true;
         rotuloPrevia.innerHTML = `${svgIcone('play')} Ver prévia`;
+        liberar();
         this.atualizar();
       }
+    }
+
+    gravandoAgora = false;
+    fimAnimacao: Promise<void> = Promise.resolve();
+
+    /**
+     * Gera o MP4 quadro a quadro com WebCodecs: H.264 + AAC, 30 quadros por segundo e a duração exata escolhida.
+     * Devolve false quando o aparelho não codifica nesses formatos (aí o vídeo é gravado em tempo real).
+     */
+    async gerarMp4(): Promise<boolean> {
+      const D = this.video.duracao;
+      const musica = this.musicas.find((m) => m.id === this.video.musica);
+      const mb = await import('mediabunny');
+      // 1080x1920 (Instagram); se o aparelho não der conta, 720x1280
+      const opcoes = [[1080, 1920, 8_000_000], [720, 1280, 5_000_000]] as const;
+      let tamanho: (typeof opcoes)[number] | undefined;
+      for (const o of opcoes) {
+        if (await mb.canEncodeVideo('avc', { width: o[0], height: o[1], bitrate: o[2], frameRate: FPS }).catch(() => false)) { tamanho = o; break; }
+      }
+      if (!tamanho) return false;
+      if (musica && !(await mb.canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000, bitrate: 192_000 }).catch(() => false))) return false;
+
+      const rotuloPrevia = this.querySelector<HTMLElement>('[data-previa-rotulo]')!;
+      const botaoPrevia = this.querySelector<HTMLButtonElement>('[data-previa-video]')!;
+      const gravando = this.querySelector<HTMLElement>('[data-gravando]')!;
+      const barra = this.querySelector<HTMLElement>('[data-gravando-barra]')!;
+      const textoGravando = this.querySelector<HTMLElement>('[data-gravando-texto]')!;
+      const botaoGerar = this.querySelector<HTMLButtonElement>('[data-gerar]')!;
+      this.animando = true;
+      this.gravandoAgora = true;
+      let liberar = () => {};
+      this.fimAnimacao = new Promise<void>((ok) => (liberar = ok));
+      let cancelado = false;
+      this.parar = () => { cancelado = true; };
+      botaoGerar.disabled = true;
+      botaoPrevia.disabled = true;
+      gravando.hidden = false;
+      barra.style.width = '0%';
+      textoGravando.textContent = musica ? 'Preparando a música…' : 'Preparando…';
+      let saida: InstanceType<typeof mb.Output> | null = null;
+      try {
+        // Som: mesmo trecho, entrada e saída suaves da prévia, renderizado de uma vez
+        let som: AudioBuffer | null = null;
+        if (musica) {
+          const SR = 48000;
+          const off = new OfflineAudioContext(2, Math.ceil(SR * D), SR);
+          const buffer = await this.lerMusica(musica.url, off);
+          const fonte = off.createBufferSource();
+          fonte.buffer = buffer;
+          const ini = Math.min(musica.inicio || 0, Math.max(0, buffer.duration - 1));
+          const fimTrecho = musica.fim && musica.fim > (musica.inicio || 0) ? Math.min(musica.fim, buffer.duration) : buffer.duration;
+          fonte.loop = fimTrecho - ini < D;
+          if (fonte.loop) { fonte.loopStart = ini; fonte.loopEnd = fimTrecho; }
+          const ganho = off.createGain();
+          ganho.gain.setValueAtTime(0, 0);
+          ganho.gain.linearRampToValueAtTime(1, 0.6);
+          ganho.gain.setValueAtTime(1, Math.max(0.7, D - 1.8));
+          ganho.gain.linearRampToValueAtTime(0, D);
+          fonte.connect(ganho).connect(off.destination);
+          fonte.start(0, ini);
+          som = await off.startRendering();
+        }
+        if (cancelado) return true;
+
+        const [w, h, bitrate] = tamanho;
+        const tela = Object.assign(document.createElement('canvas'), { width: w, height: h });
+        const ctxTela = tela.getContext('2d')!;
+        saida = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
+        const video = new mb.CanvasSource(tela, { codec: 'avc', bitrate, keyFrameInterval: 2 });
+        saida.addVideoTrack(video, { frameRate: FPS });
+        const audio = som ? new mb.AudioBufferSource({ codec: 'aac', bitrate: 192_000 }) : null;
+        if (audio) saida.addAudioTrack(audio);
+        await saida.start();
+        if (audio && som) await audio.add(som);
+
+        const total = Math.round(D * FPS);
+        for (let i = 0; i < total; i++) {
+          if (cancelado) break;
+          const t = i / FPS;
+          this.desenharEm(ctxTela, w / W, t);
+          await video.add(t, 1 / FPS);
+          if (i % 6 === 0) {
+            this.desenharEm(this.ctx, this.canvas.width / W, t);
+            barra.style.width = `${(i / total) * 100}%`;
+            textoGravando.textContent = `Gerando o vídeo… ${Math.round((i / total) * 100)}%`;
+            await new Promise((ok) => setTimeout(ok)); // deixa a tela atualizar
+          }
+        }
+        if (cancelado) { await saida.cancel(); return true; }
+        video.close();
+        audio?.close();
+        textoGravando.textContent = 'Finalizando…';
+        await saida.finalize();
+        this.gravado = { chave: this.chaveVideo(), arquivo: new File([saida.target.buffer!], 'versiculo-igreja-mart.mp4', { type: 'video/mp4' }) };
+      } catch (e) {
+        console.error(e);
+        await saida?.cancel().catch(() => {});
+        alert('Não consegui gerar o vídeo neste aparelho. Tente outro navegador (Chrome ou Safari atualizados) ou use o modo simples.');
+      } finally {
+        this.animando = false;
+        this.gravandoAgora = false;
+        this.parar = null;
+        botaoGerar.disabled = false;
+        botaoPrevia.disabled = false;
+        gravando.hidden = true;
+        rotuloPrevia.innerHTML = `${svgIcone('play')} Ver prévia`;
+        liberar();
+        this.atualizar();
+      }
+      return true;
     }
 
     // Abre o editor com outro versículo (Palavra do dia, Bíblia)
@@ -585,10 +711,9 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       const valido = !!this.gravado && this.gravado.chave === this.chaveVideo();
       this.querySelector<HTMLElement>('[data-gerar]')!.hidden = valido;
       this.querySelector<HTMLElement>('[data-previa-video]')!.hidden = valido;
-      this.querySelector<HTMLElement>('[data-gerar-rotulo]')!.textContent = `Gerar vídeo (${v.duracao} s)`;
+      this.querySelector<HTMLElement>('[data-gerar-rotulo]')!.textContent = ` (${v.duracao} s)`;
       this.querySelector<HTMLElement>('[data-compartilhar-video]')!.hidden = !valido;
       this.querySelector<HTMLElement>('[data-baixar-video]')!.hidden = !valido;
-      if (this.gravado) this.querySelector<HTMLElement>('[data-baixar-video]')!.lastChild!.textContent = ` Baixar vídeo (.${this.gravado.arquivo.name.split('.').pop()})`;
       this.desenhar();
     }
 
