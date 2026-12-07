@@ -74,16 +74,19 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
 
           <!-- Modo avançado: vídeo com música -->
           <div data-avancado hidden class="space-y-6 rounded-2xl border border-laranja-200 bg-laranja-50/60 p-4">
-            <fieldset>
-              <legend class="text-sm font-bold">Música</legend>
+            <fieldset data-campo-musica>
+              <legend class="text-sm font-bold">Louvor</legend>
               <label data-busca-musica hidden class="relative mt-3 block">
                 <span class="sr-only">Buscar louvor</span>
                 <Icone nome="busca" class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-tinta-suave" />
                 <input type="search" placeholder="Buscar louvor pelo nome ou artista" autocomplete="off" class="w-full rounded-2xl border border-tinta/10 bg-white py-2.5 pr-3 pl-10 text-sm outline-none focus:border-laranja-500 focus:ring-2 focus:ring-laranja-200" />
               </label>
-              <div data-musicas class="mt-3 grid max-h-64 gap-2 overflow-y-auto overscroll-contain p-0.5 sm:grid-cols-2"><p class="text-sm text-tinta-suave">Carregando músicas…</p></div>
+              <div data-musicas hidden class="mt-2 grid max-h-64 gap-2 overflow-y-auto overscroll-contain p-0.5 sm:grid-cols-2"></div>
               <p data-musica-vazia hidden class="mt-2 text-sm text-tinta-suave">Nenhum louvor encontrado com esse nome.</p>
-              <p data-musica-escolhida class="mt-2 truncate text-sm text-tinta-suave"></p>
+              <div data-musica-escolhida class="mt-2 flex min-h-8 items-center gap-2 text-sm text-tinta-suave">
+                <span data-musica-nome class="min-w-0 truncate">Carregando louvores…</span>
+                <button type="button" data-tirar-musica hidden class="flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-tinta-suave ring-1 ring-tinta/10 hover:text-red-700" aria-label="Tirar o louvor do vídeo" title="Tirar o louvor"><Icone nome="fechar" class="size-3.5" /></button>
+              </div>
             </fieldset>
             <fieldset>
               <legend class="text-sm font-bold">Como o texto aparece</legend>
@@ -98,7 +101,6 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
               <input data-duracao type="range" min="5" max="30" step="1" value="15" class="mt-3 w-full accent-laranja-500" aria-label="Duração do vídeo em segundos" />
               <p class="mt-1 text-xs text-tinta-suave">Stories do Instagram: até 60 s. Status do WhatsApp: até 60 s.</p>
             </fieldset>
-            <button type="button" data-previa-video class="btn btn-contorno w-full"><span data-previa-rotulo class="inline-flex items-center gap-2"><Icone nome="play" class="size-4" /> Ver prévia com música</span></button>
           </div>
 
           <fieldset>
@@ -166,6 +168,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
             <p class="mt-1 text-[11px] text-tinta-suave">Deixe esta tela aberta até terminar.</p>
           </div>
           <div class="flex gap-2">
+            <button type="button" data-previa-video class="btn btn-contorno shrink-0"><span data-previa-rotulo class="inline-flex items-center gap-2"><Icone nome="play" class="size-4" /> Ver prévia</span></button>
             <button type="button" data-gerar class="btn btn-primario flex-1"><Icone nome="video" class="size-4" /> <span data-gerar-rotulo>Gerar vídeo</span></button>
             <button type="button" data-compartilhar-video hidden class="btn btn-primario flex-1"><Icone nome="compartilhar" class="size-4" /> Compartilhar vídeo</button>
             <button type="button" data-baixar-video hidden class="btn btn-contorno flex-1"><Icone nome="seta" class="size-4 rotate-90" /> Baixar vídeo</button>
@@ -253,7 +256,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
     pronto = false;
     // Modo avançado (vídeo)
     modo: 'imagem' | 'video' = 'imagem';
-    video = { musica: 0, efeito: 'digitar', duracao: 15 };
+    video = { musica: -1, efeito: 'digitar', duracao: 15 };
     musicas: Musica[] = [];
     animando = false;
     parar: (() => void) | null = null;
@@ -291,12 +294,19 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         if (!b) return;
         if (b.dataset.ouvir) { this.ouvirAmostra(+b.dataset.ouvir, b); return; }
         this.video.musica = +b.dataset.musica!;
-        // Escolheu: limpa a busca e volta a mostrar só a barra
-        this.querySelector<HTMLInputElement>('[data-busca-musica] input')!.value = '';
-        this.filtrarMusicas('');
-        this.atualizar();
+        this.fecharSugestoes();
       });
-      this.querySelector<HTMLInputElement>('[data-busca-musica] input')!.addEventListener('input', (e) => this.filtrarMusicas((e.target as HTMLInputElement).value));
+      // Barra de busca: ao clicar, sugere os louvores; ao digitar, filtra
+      const busca = this.querySelector<HTMLInputElement>('[data-busca-musica] input')!;
+      const abrirSugestoes = () => { this.sugerindo = true; this.filtrarMusicas(busca.value); };
+      busca.addEventListener('focus', abrirSugestoes);
+      busca.addEventListener('click', abrirSugestoes);
+      busca.addEventListener('input', abrirSugestoes);
+      busca.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.sugerindo) { e.preventDefault(); this.fecharSugestoes(); } });
+      this.dialog.addEventListener('pointerdown', (e) => {
+        if (this.sugerindo && !(e.target as HTMLElement).closest('[data-campo-musica]')) this.fecharSugestoes();
+      });
+      this.querySelector('[data-tirar-musica]')!.addEventListener('click', () => { this.video.musica = 0; this.fecharSugestoes(); });
       this.querySelector('[data-previa-video]')!.addEventListener('click', () => (this.animando ? this.parar?.() : this.tocar(false)));
       this.querySelector('[data-gerar]')!.addEventListener('click', () => this.tocar(true));
       this.querySelector('[data-cancelar]')!.addEventListener('click', () => this.parar?.());
@@ -312,12 +322,22 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       this.atualizar();
     }
 
+    sugerindo = false;
+    fecharSugestoes() {
+      this.sugerindo = false;
+      this.querySelector<HTMLInputElement>('[data-busca-musica] input')!.value = '';
+      this.filtrarMusicas('');
+      this.atualizar();
+    }
+
     async carregarMusicas() {
       const caixa = this.querySelector<HTMLElement>('[data-musicas]')!;
       try {
         this.musicas = await (listaMusicas ??= fetch('/api/musicas/').then((r) => (r.ok ? r.json() : [])));
       } catch { listaMusicas = null; this.musicas = []; }
-      if (!this.musicas.some((m) => m.id === this.video.musica)) this.video.musica = this.musicas[0]?.id ?? 0;
+      // Começa com um louvor sorteado (se a pessoa tirou o louvor, respeita a escolha)
+      if (this.video.musica !== 0 && !this.musicas.some((m) => m.id === this.video.musica))
+        this.video.musica = this.musicas.length ? this.musicas[Math.floor(Math.random() * this.musicas.length)].id : 0;
       const item = (id: number, titulo: string, sub: string) => `
         <div class="flex items-center gap-1 rounded-2xl border bg-white p-1 pr-2" data-item-musica="${id}">
           <button type="button" data-musica="${id}" class="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-1.5 text-left">
@@ -326,15 +346,15 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
           </button>
           ${id ? `<button type="button" data-ouvir="${id}" class="inline-flex shrink-0 items-center gap-1 rounded-full bg-areia px-2.5 py-1 text-xs font-bold" aria-label="Ouvir ${esc(titulo)}">${OUVIR}</button>` : ''}
         </div>`;
-      caixa.innerHTML = this.musicas.map((m) => item(m.id, m.titulo, m.artista)).join('') + item(0, 'Sem música', '');
+      caixa.innerHTML = this.musicas.map((m) => item(m.id, m.titulo, m.artista)).join('');
       const busca = this.querySelector<HTMLElement>('[data-busca-musica]')!;
       busca.hidden = false;
       this.filtrarMusicas(busca.querySelector('input')!.value);
       this.atualizar();
     }
 
-    // Só a barra de busca fica à mostra; a lista aparece ao digitar (sem diferenciar acentos/maiúsculas,
-    // pelo nome ou artista) e "Sem música" aparece junto com os resultados
+    // Só a barra de busca fica à mostra; a lista aparece ao clicar nela e filtra ao digitar
+    // (sem diferenciar acentos/maiúsculas, pelo nome ou artista)
     filtrarMusicas(termo: string) {
       const norm = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
       const partes = norm(termo).split(/\s+/).filter(Boolean);
@@ -346,12 +366,10 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         el.hidden = !ok;
         if (ok && m) achou++;
       });
-      this.querySelector<HTMLElement>('[data-musicas]')!.hidden = !partes.length;
-      this.querySelector<HTMLElement>('[data-musica-vazia]')!.hidden = !partes.length || achou > 0;
-      const escolhida = this.musicas.find((m) => m.id === this.video.musica);
-      const info = this.querySelector<HTMLElement>('[data-musica-escolhida]')!;
-      info.hidden = !!partes.length;
-      info.innerHTML = escolhida ? `Música escolhida: <strong class="text-tinta">${esc(escolhida.titulo)}</strong>` : 'Sem música';
+      const aberto = this.sugerindo || partes.length > 0;
+      this.querySelector<HTMLElement>('[data-musicas]')!.hidden = !aberto || !achou;
+      this.querySelector<HTMLElement>('[data-musica-vazia]')!.hidden = !aberto || achou > 0;
+      this.querySelector<HTMLElement>('[data-musica-escolhida]')!.hidden = aberto;
     }
 
     ouvirAmostra(id: number, botao: HTMLElement) {
@@ -397,7 +415,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       const botaoGerar = this.querySelector<HTMLButtonElement>('[data-gerar]')!;
       this.animando = true;
       botaoGerar.disabled = true;
-      rotuloPrevia.innerHTML = `${svgIcone('parar')} Parar prévia`;
+      rotuloPrevia.innerHTML = `${svgIcone('parar')} Parar`;
 
       let ac: AudioContext | null = null, fonte: AudioBufferSourceNode | null = null, cancelado = false;
       let rec: MediaRecorder | null = null;
@@ -490,7 +508,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         this.parar = null;
         botaoGerar.disabled = false;
         gravando.hidden = true;
-        rotuloPrevia.innerHTML = `${svgIcone('play')} Ver prévia com música`;
+        rotuloPrevia.innerHTML = `${svgIcone('play')} Ver prévia`;
         this.atualizar();
       }
     }
@@ -558,9 +576,15 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         marca.style.borderColor = sel ? 'var(--color-laranja-500)' : 'rgb(42 29 22 / 0.25)';
         marca.style.background = sel ? 'radial-gradient(var(--color-laranja-500) 45%, white 50%)' : 'white';
       });
+      const escolhida = this.musicas.find((m) => m.id === v.musica);
+      this.querySelector<HTMLElement>('[data-musica-nome]')!.innerHTML = escolhida
+        ? `Louvor escolhido: <strong class="text-tinta">${esc(escolhida.titulo)}</strong>`
+        : v.musica === -1 ? 'Carregando louvores…' : this.musicas.length ? 'Sem louvor. Busque acima para escolher um.' : 'Sem louvor';
+      this.querySelector<HTMLElement>('[data-tirar-musica]')!.hidden = !escolhida;
       // Vídeo já gerado com estas mesmas escolhas? Mostra compartilhar/baixar
       const valido = !!this.gravado && this.gravado.chave === this.chaveVideo();
       this.querySelector<HTMLElement>('[data-gerar]')!.hidden = valido;
+      this.querySelector<HTMLElement>('[data-previa-video]')!.hidden = valido;
       this.querySelector<HTMLElement>('[data-gerar-rotulo]')!.textContent = `Gerar vídeo (${v.duracao} s)`;
       this.querySelector<HTMLElement>('[data-compartilhar-video]')!.hidden = !valido;
       this.querySelector<HTMLElement>('[data-baixar-video]')!.hidden = !valido;

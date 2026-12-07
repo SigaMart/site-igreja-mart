@@ -7,7 +7,7 @@ versiculo: 1 Coríntios 16:13
 atividades:
   - Curso Cada Homem um Guerreiro
   - Encontros de homens com palavra e comunhão
-  - Grupos de discipulado e prestação de contas
+  - Grupos de discipulado para todas as idades
   - Apoio a pais e maridos na liderança da família
   - Mutirões e serviço à igreja e à comunidade
 imagem: ../../assets/fotos/mart/oracao-pastores.jpg

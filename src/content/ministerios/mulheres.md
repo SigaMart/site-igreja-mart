@@ -21,4 +21,4 @@ Acreditamos que nenhuma mulher precisa caminhar sozinha. Por isso cultivamos ami
 
 ## Participe
 
-Todas as mulheres são bem-vindas, frequentem a igreja ou não. Acompanhe a programação no Instagram ou fale com a gente em um dos cultos.
+Todas as mulheres são bem-vindas, frequentando a igreja ou não. Acompanhe a programação no Instagram ou fale com a gente em um dos cultos.
