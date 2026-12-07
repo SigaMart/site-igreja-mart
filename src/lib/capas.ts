@@ -20,6 +20,7 @@ const DOMINIO = SITE.url.replace(/^https?:\/\//, '');
 
 export type Capa =
   | { tipo: 'pagina'; eyebrow: string; titulo: string; texto?: string; foto: string }
+  | { tipo: 'home'; eyebrow: string; titulo: string; destaque: string; tituloFim: string; chips: string[]; foto: string }
   | { tipo: 'verso'; eyebrow: string; texto: string; referencia: string }
   | { tipo: 'livro'; eyebrow: string; titulo: string; destaque?: string; subtitulo?: string; trecho?: string; referencia?: string; foto: string };
 
@@ -99,7 +100,49 @@ const rodape = () =>
 
 const eyebrow = (t: string) => h('span', { fontSize: 20, fontWeight: 800, letterSpacing: 3, color: COR.laranjaEsc, textTransform: 'uppercase' }, t);
 
+// Foto do hero da home: largura inteira, presa embaixo (mostra o telão e as pessoas, esconde o teto)
+const fotoHome = async (arquivo: string) => {
+  const b = await sharp(arquivo).resize({ width: W }).toBuffer({ resolveWithObject: true });
+  const top = Math.max(0, b.info.height - H);
+  const recorte = await sharp(b.data).extract({ left: 0, top, width: W, height: Math.min(H, b.info.height) }).resize(W, H, { fit: 'cover' }).jpeg({ quality: 84 }).toBuffer();
+  return `data:image/jpeg;base64,${recorte.toString('base64')}`;
+};
+
 async function layout(c: Capa, logo: string, logoBranco: string): Promise<No> {
+  if (c.tipo === 'home') {
+    const branco = (a: number) => `rgba(255,255,255,${a})`;
+    const titulo = { fontSize: 68, fontWeight: 800, letterSpacing: -2, lineHeight: 1.06 };
+    return h('div', { width: W, height: H, fontFamily: 'Jakarta', background: '#1a120d' },
+      img(await fotoHome(c.foto), { position: 'absolute', left: 0, top: 0, width: W, height: H }),
+      h('div', { position: 'absolute', left: 0, top: 0, width: W, height: H, backgroundImage: 'linear-gradient(90deg, rgba(26,18,13,0.95) 0%, rgba(26,18,13,0.82) 45%, rgba(26,18,13,0.15) 100%)' }),
+      h('div', { position: 'absolute', left: 0, top: 0, width: W, height: H, backgroundImage: 'linear-gradient(0deg, rgba(26,18,13,0.7) 0%, rgba(26,18,13,0) 45%)' }),
+      h('div', { position: 'absolute', left: 0, top: 0, width: 10, height: H, background: COR.laranja }),
+      h('div', { position: 'absolute', left: 72, top: 52, width: CW, height: H - 100, flexDirection: 'column', justifyContent: 'space-between' },
+        h('div', { alignItems: 'center', gap: 16 },
+          img(logoBranco, { height: 64 }),
+          h('div', { flexDirection: 'column', lineHeight: 1.15 },
+            h('span', { fontSize: 28, fontWeight: 800, color: '#fff' }, SITE.nome),
+            h('span', { fontSize: 18, fontWeight: 500, color: branco(0.72) }, 'Restauração do Templo'),
+          ),
+        ),
+        h('div', { flexDirection: 'column', width: 860 },
+          h('span', { fontSize: 19, fontWeight: 800, letterSpacing: 3, color: '#fdba74', textTransform: 'uppercase' }, c.eyebrow),
+          h('span', { marginTop: 14, color: '#fff', ...titulo }, c.titulo),
+          h('div', { color: '#fff', ...titulo },
+            h('span', { color: COR.laranja, marginRight: 16 }, c.destaque),
+            h('span', {}, c.tituloFim),
+          ),
+        ),
+        h('div', { alignItems: 'center', justifyContent: 'space-between', width: CW },
+          h('div', { gap: 10 },
+            ...c.chips.map((t) => h('span', { padding: '9px 18px', borderRadius: 999, background: branco(0.14), border: `1px solid ${branco(0.28)}`, fontSize: 19, fontWeight: 700, color: '#fff' }, t)),
+          ),
+          h('span', { padding: '10px 20px', borderRadius: 999, background: COR.laranja, fontSize: 20, fontWeight: 800, color: '#fff' }, DOMINIO),
+        ),
+      ),
+    );
+  }
+
   if (c.tipo === 'pagina') {
     const tam = c.titulo.length > 46 ? 48 : c.titulo.length > 30 ? 56 : 64;
     return h('div', { width: W, height: H, background: COR.creme, fontFamily: 'Jakarta' },
@@ -178,7 +221,7 @@ async function layout(c: Capa, logo: string, logoBranco: string): Promise<No> {
 }
 
 // ---------- Geração (com cache em disco para builds locais mais rápidos)
-const VERSAO = '8';
+const VERSAO = '10';
 const PASTA_CACHE = join(RAIZ, 'node_modules/.cache/capas') + '/';
 
 export async function gerarCapa(c: Capa) {

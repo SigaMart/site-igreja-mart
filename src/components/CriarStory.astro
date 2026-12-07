@@ -308,7 +308,15 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       });
       // Barra de busca: ao clicar, sugere os louvores; ao digitar, filtra
       const busca = this.querySelector<HTMLInputElement>('[data-busca-musica] input')!;
-      const abrirSugestoes = () => { this.sugerindo = true; this.filtrarMusicas(busca.value); };
+      const abrirSugestoes = () => {
+        // Ao abrir com a busca vazia, sorteia dois louvores para sugerir (o escolhido fica de fora)
+        if (!this.sugerindo) {
+          const outros = this.musicas.filter((m) => m.id !== this.video.musica).sort(() => Math.random() - 0.5);
+          this.sugestoes = (outros.length ? outros : this.musicas).slice(0, 2).map((m) => m.id);
+        }
+        this.sugerindo = true;
+        this.filtrarMusicas(busca.value);
+      };
       busca.addEventListener('focus', abrirSugestoes);
       busca.addEventListener('click', abrirSugestoes);
       busca.addEventListener('input', abrirSugestoes);
@@ -333,6 +341,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
     }
 
     sugerindo = false;
+    sugestoes: number[] = [];
     fecharSugestoes() {
       this.sugerindo = false;
       this.querySelector<HTMLInputElement>('[data-busca-musica] input')!.value = '';
@@ -372,13 +381,13 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       this.querySelectorAll<HTMLElement>('[data-item-musica]').forEach((el) => {
         const id = +el.dataset.itemMusica!;
         const m = this.musicas.find((x) => x.id === id);
-        const ok = !m || partes.every((p) => norm(`${m.titulo} ${m.artista || ''}`).includes(p));
+        const ok = !m || (partes.length ? partes.every((p) => norm(`${m.titulo} ${m.artista || ''}`).includes(p)) : this.sugestoes.includes(id));
         el.hidden = !ok;
         if (ok && m) achou++;
       });
       const aberto = this.sugerindo || partes.length > 0;
       this.querySelector<HTMLElement>('[data-musicas]')!.hidden = !aberto || !achou;
-      this.querySelector<HTMLElement>('[data-musica-vazia]')!.hidden = !aberto || achou > 0;
+      this.querySelector<HTMLElement>('[data-musica-vazia]')!.hidden = !partes.length || achou > 0;
       this.querySelector<HTMLElement>('[data-musica-escolhida]')!.hidden = aberto;
     }
 

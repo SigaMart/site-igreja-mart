@@ -11,7 +11,10 @@ import { publicado } from '../../lib/publicado';
 const horarios = SITE.cultos.map((c) => `${c.diaNome.split('-')[0]} ${fmtHora(c.inicio)}`).join(' · ');
 
 const PAGINAS: Record<string, Capa> = {
-  '/': { tipo: 'pagina', eyebrow: 'Bem-vindo à MART', titulo: 'Vidas restauradas pela presença de Deus.', texto: horarios, foto: caminhoImagem('fotos/mart/adoracao.jpg') },
+  '/': {
+    tipo: 'home', eyebrow: 'Bairro Fundação · São Caetano do Sul', titulo: 'Vidas restauradas pela', destaque: 'presença', tituloFim: 'de Deus.',
+    chips: SITE.cultos.map((c) => `${c.diaNome.split('-')[0]} ${fmtHora(c.inicio)}`), foto: caminhoImagem('fotos/mart/louvor-culto.jpg'),
+  },
   '/sobre/': { tipo: 'pagina', eyebrow: 'Nossa história', titulo: 'Conheça a Igreja MART', texto: 'Ministério Apostólico Restauração do Templo', foto: caminhoImagem('fotos/mart/pregacao.jpg') },
   '/cultos/': { tipo: 'pagina', eyebrow: 'Cultos', titulo: 'Horários dos cultos', texto: horarios, foto: caminhoImagem('fotos/mart/congregacao.jpg') },
   '/ministerios/': { tipo: 'pagina', eyebrow: 'Ministérios', titulo: 'Tem um lugar para você servir', foto: caminhoImagem('fotos/mart/danca.jpg') },
