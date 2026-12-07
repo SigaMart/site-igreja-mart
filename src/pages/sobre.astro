@@ -21,6 +21,10 @@ import gLouvor from '../assets/fotos/mart/louvor.jpg';
 import gServico from '../assets/fotos/mart/servico-cozinha.jpg';
 import gShofar from '../assets/fotos/mart/shofar.jpg';
 import gMesa from '../assets/fotos/mart/comunhao-mesa.jpg';
+import gLeao from '../assets/fotos/mart/leao-coroa.jpg';
+import gMaos from '../assets/fotos/mart/maos-erguidas.jpg';
+import gOracao from '../assets/fotos/mart/oracao-cuidado.jpg';
+import gCozinha from '../assets/fotos/mart/cozinha-equipe.jpg';
 
 // LINHA DO TEMPO da igreja.
 // Para colocar o ano de cada fase, preencha o campo `ano` (ex.: ano: '2009').
@@ -33,6 +37,10 @@ const GALERIA: { foto: ImageMetadata; alt: string; classe?: string; pos?: string
   { foto: gLouvor, alt: 'Momento de louvor e adoração em um culto da MART' },
   { foto: gMesa, alt: 'Irmãos reunidos à mesa em um jantar de comunhão', classe: 'col-span-2' },
   { foto: gServico, alt: 'Equipe da cozinha servindo em um evento da igreja', classe: 'col-span-2', pos: 'center 30%' },
+  { foto: gLeao, alt: 'Ministração no altar com a imagem do Leão da tribo de Judá e uma coroa', classe: 'row-span-2', pos: '30% center' },
+  { foto: gOracao, alt: 'Irmãos orando uns pelos outros com as mãos sobre os ombros', classe: 'col-span-2' },
+  { foto: gMaos, alt: 'Igreja com as mãos erguidas em adoração durante um culto', classe: 'row-span-2', pos: '75% center' },
+  { foto: gCozinha, alt: 'Irmãs da cozinha sorrindo ao lado das panelas em um evento da igreja', classe: 'col-span-2', pos: 'center 35%' },
 ];
 
 const LINHA: { ano?: string; fase: string; titulo: string; texto: string[]; verso: string; foto: ImageMetadata; fotoAlt: string }[] = [
@@ -183,7 +191,7 @@ const migalhas = [{ nome: 'Sobre', url: '/sobre/' }];
       <h2 id="t-vida" class="titulo mt-4">Um pouco da <span class="destaque">nossa família</span></h2>
       <p class="mt-4 text-base text-tinta-suave sm:text-lg">Cultos, oração, comunhão à mesa e muita gente servindo com alegria.</p>
     </div>
-    <ul class="mt-10 grid auto-rows-[10rem] grid-cols-2 gap-3 sm:auto-rows-[13rem] lg:grid-cols-4">
+    <ul class="mt-10 grid grid-flow-dense auto-rows-[10rem] grid-cols-2 gap-3 sm:auto-rows-[13rem] lg:grid-cols-4">
       {GALERIA.map((g) => (
         <li class:list={['overflow-hidden rounded-3xl bg-areia', g.classe]}>
           <Image src={g.foto} alt={g.alt} widths={[400, 800]} sizes="(min-width: 1024px) 25vw, 50vw" class="h-full w-full object-cover transition duration-500 hover:scale-105" style={g.pos ? `object-position: ${g.pos}` : undefined} />
