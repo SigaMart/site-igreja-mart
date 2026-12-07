@@ -10,8 +10,8 @@ atividades:
   - Grupos de cuidado, aconselhamento e amizade
   - Chás, conferências e eventos especiais
   - Ações de apoio a famílias da comunidade
-imagem: ../../assets/fotos/mart/mulheres-equipe.jpg
-imagemAlt: Mulheres da MART sorrindo juntas
+imagem: ../../assets/fotos/mart/mulheres.jpg
+imagemAlt: Mulheres da MART reunidas no salão da igreja
 ordem: 4
 ---
 

@@ -12,7 +12,7 @@ import { SITE, enderecoCompleto, mapsLink, mapsEmbed } from '../config/site';
 import { FAQ } from '../lib/faq';
 import { schemaFaq } from '../lib/schema';
 import { passagem } from '../lib/biblia';
-import fotoHero from '../assets/fotos/mart/adoracao.jpg';
+import fotoHero from '../assets/fotos/mart/louvor-culto.jpg';
 import fotoComunidade from '../assets/fotos/mart/pregacao.jpg';
 import fotoJovens from '../assets/fotos/mart/jovens-amigas.jpg';
 import { publicado } from '../lib/publicado';
@@ -36,7 +36,7 @@ const dataBR = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', mont
 >
   <!-- HERO -->
   <section class="relative isolate overflow-hidden bg-tinta text-white">
-    <Image src={fotoHero} alt="Igreja MART em adoração durante um culto" widths={[800, 1400, 2000]} sizes="100vw" class="absolute inset-0 -z-10 h-full w-full object-cover object-[60%_center]" loading="eager" fetchpriority="high" />
+    <Image src={fotoHero} alt="Igreja reunida em adoração diante da equipe de louvor, com o nome de Jesus no telão" widths={[800, 1400, 1600]} sizes="100vw" class="absolute inset-0 -z-10 h-full w-full object-cover object-[55%_40%]" loading="eager" fetchpriority="high" />
     <div class="absolute inset-0 -z-10 bg-gradient-to-r from-tinta/95 via-tinta/70 to-tinta/10"></div>
     <div class="absolute inset-0 -z-10 bg-gradient-to-t from-tinta/70 via-transparent to-transparent"></div>
     <!-- Altura = tela inteira menos o cabeçalho (4.5rem): tudo da primeira dobra aparece sem rolar -->
@@ -47,7 +47,7 @@ const dataBR = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', mont
           Vidas restauradas pela <span class="text-laranja-400">presença</span> de Deus.
         </h1>
         <p class="mt-4 max-w-xl text-base text-white/85 sm:text-lg">
-          Pregamos o evangelho completo, oramos por cura e libertação e caminhamos juntos, vida na vida. Venha como você está: aqui você é recebido como família.
+          Aqui o evangelho é pregado por inteiro, a oração tem lugar e ninguém caminha sozinho. Venha como você está: você será recebido como família.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
           <a href="/cultos/" class="btn btn-primario">Ver horários dos cultos <Icone nome="seta" class="size-4" /></a>

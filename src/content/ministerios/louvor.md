@@ -1,6 +1,6 @@
 ---
 nome: Louvor e Adoração
-chamada: Canções que exaltam a Jesus e conduzem a igreja à presença de Deus, culto após culto.
+chamada: Música que aponta para Deus, não para o palco.
 descricao: O ministério de Louvor e Adoração da Igreja MART conduz a igreja à presença de Deus nos cultos em São Caetano do Sul, com músicos, cantores e equipe técnica.
 publico: Músicos, cantores e equipe de som e mídia
 versiculo: Salmos 100:2
@@ -9,8 +9,8 @@ atividades:
   - Ensaios e preparação espiritual da equipe
   - Formação de novos músicos, vocalistas e técnicos de som
   - Apoio em eventos especiais e conferências
-imagem: ../../assets/fotos/mart/louvor-culto.jpg
-imagemAlt: Igreja reunida em adoração diante da equipe de louvor, com o nome de Jesus no telão
+imagem: ../../assets/fotos/mart/louvor.jpg
+imagemAlt: Momento de louvor e adoração em um culto da MART
 ordem: 1
 ---
 

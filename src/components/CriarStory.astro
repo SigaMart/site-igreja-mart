@@ -180,6 +180,10 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
 </criar-story>
 
 <style>
+  /* fieldset cresce até o tamanho mínimo do conteúdo por padrão: no celular empurrava a busca para fora da tela */
+  fieldset {
+    min-width: 0;
+  }
   .opcao-fundo,
   .opcao-cor {
     outline: 2px solid transparent;
@@ -246,6 +250,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
   // Navegadores com WebCodecs geram o MP4 quadro a quadro (qualidade fixa, duração exata, mais rápido que gravar a tela)
   const PODE_MP4 = typeof VideoEncoder !== 'undefined' && typeof OfflineAudioContext !== 'undefined';
   const FPS = 30;
+  const CAPA = 1.8; // segundos de capa no começo do vídeo
   let listaMusicas: Promise<Musica[]> | null = null;
   const audios = new Map<string, Promise<AudioBuffer>>();
 
@@ -751,10 +756,16 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       ctx.imageSmoothingQuality = 'high';
       ctx.save();
 
+      // Capa: o vídeo abre com uma chamada (é o primeiro quadro, que vira a miniatura no WhatsApp)
+      // e o versículo começa a aparecer depois dela
+      let alfaCapa = 0;
+      const tVideo = t;
+      if (t !== null) { alfaCapa = 1 - suave((t - (CAPA - 0.5)) / 0.5); t -= CAPA; }
+
       // Linha do tempo da animação
       const totalLetras = e.texto.trim().length;
       const efeito = t === null ? 'fixo' : this.video.efeito;
-      const D = this.video.duracao;
+      const D = this.video.duracao - (t === null ? 0 : CAPA);
       const tDigitar = Math.min(Math.max(1.5, totalLetras * 0.045), D * 0.6);
       let fracTexto = 1, alfaTexto = 1, alfaAspas = 1, alfaRef = 1, subir = 0;
       if (t !== null && efeito === 'digitar') {
@@ -767,7 +778,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         subir = 36 * (1 - alfaTexto);
         alfaRef = suave((t - 1.2) / 0.8);
       }
-      const zoom = t === null ? 1 : 1 + 0.08 * Math.min(1, t / D);
+      const zoom = tVideo === null ? 1 : 1 + 0.08 * Math.min(1, tVideo / this.video.duracao);
 
       // Fundo
       if (this.imgFundo) {
@@ -841,7 +852,7 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
         }
         ctx.textAlign = e.alinhar as CanvasTextAlign;
         // Cursor piscando
-        if (cursor && t !== null && Math.floor(t * 2.5) % 2 === 0) ctx.fillRect(cursor[0], cursor[1] - tam * 0.78, Math.max(4, tam * 0.07), tam * 0.95);
+        if (cursor && t !== null && t >= 0 && Math.floor(t * 2.5) % 2 === 0) ctx.fillRect(cursor[0], cursor[1] - tam * 0.78, Math.max(4, tam * 0.07), tam * 0.95);
       }
 
       // Referência
@@ -864,6 +875,31 @@ const config = { texto, referencia, titulo, dominio, cores: CORES, fotos, logos 
       ctx.font = '700 34px "Plus Jakarta Sans Variable", system-ui, sans-serif';
       if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '1px';
       ctx.fillText(this.cfg.dominio, x, yLogo + lh + 52);
+      ctx.restore();
+      if (alfaCapa > 0) this.desenharCapa(ctx, alfaCapa, claro, destaque);
+    }
+
+    desenharCapa(ctx: CanvasRenderingContext2D, alfa: number, claro: boolean, destaque: string) {
+      const e = this.estado;
+      ctx.save();
+      ctx.globalAlpha = alfa;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = destaque;
+      ctx.font = '800 38px "Plus Jakarta Sans Variable", system-ui, sans-serif';
+      if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '6px';
+      ctx.fillText('UMA PALAVRA PARA HOJE', W / 2, 760);
+      if ('letterSpacing' in ctx) (ctx as any).letterSpacing = '0px';
+      if (this.imgFundo && claro) { ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 3; }
+      ctx.fillStyle = e.cor;
+      ctx.font = e.fonte === 'serif' ? 'italic 600 118px Fraunces, Georgia, serif' : '800 112px "Plus Jakarta Sans Variable", system-ui, sans-serif';
+      ctx.fillText('Deus quer falar', W / 2, 920);
+      ctx.fillText('com você', W / 2, 1065);
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = destaque;
+      ctx.fillRect(W / 2 - 60, 1140, 120, 8);
+      const logo = claro ? this.logos.claro : this.logos.escuro;
+      const lh = 150, lw = (logo.width / logo.height) * lh;
+      ctx.drawImage(logo, (W - lw) / 2, H - 470, lw, lh);
       ctx.restore();
     }
 
