@@ -75,10 +75,23 @@ export async function status(c: Canal): Promise<Status> {
     const estado = r?.instance?.state ?? r?.state ?? 'desconhecido';
     return { conectado: estado === 'open', estado };
   }
+  // GoWA: /app/status diz se o aparelho está logado. (/app/devices lista também aparelhos cadastrados
+  // que ainda não leram o QR, por isso não serve para saber se está conectado.)
+  try {
+    const r = await chamar(c, 'GET', '/app/status');
+    const s = r?.results ?? {};
+    const conectado = !!s.is_logged_in;
+    return { conectado, estado: conectado ? 'open' : s.is_connected ? 'connecting' : 'close', detalhe: s.jid || undefined };
+  } catch (e) {
+    if (!/^404/.test(String((e as Error).message))) throw e;
+  }
+  // Versões antigas da GoWA (sem /app/status): aparelhos com número (jid) vinculado; nas bem antigas
+  // a lista nem tem "jid" e só traz os aparelhos logados
   const r = await chamar(c, 'GET', '/app/devices');
-  const lista = r?.results ?? [];
-  const conectado = Array.isArray(lista) && lista.length > 0;
-  return { conectado, estado: conectado ? 'open' : 'close', detalhe: conectado ? lista.map((d: any) => d.device ?? d.name).join(', ') : undefined };
+  const lista: any[] = Array.isArray(r?.results) ? r.results : [];
+  const logados = lista.some((d) => 'jid' in d) ? lista.filter((d) => d.jid) : lista;
+  const conectado = logados.length > 0;
+  return { conectado, estado: conectado ? 'open' : 'close', detalhe: conectado ? logados.map((d) => d.jid ?? d.device ?? d.name).join(', ') : undefined };
 }
 
 /** QR code para conectar: devolve uma imagem (data URL ou link) e, se houver, o código de pareamento. */
