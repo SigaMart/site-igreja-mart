@@ -26,8 +26,15 @@ const contatos = await todos<{ id: number; nome: string; telefone: string }>("SE
     <legend class="px-1 text-sm font-bold">Para quem</legend>
     <div class="grid gap-5 lg:grid-cols-2">
       <div>
-        <p class="text-sm font-bold">Grupos do WhatsApp</p>
-        <div data-grupos class="mt-2 max-h-56 space-y-1 overflow-auto rounded-xl bg-creme p-3 text-sm text-tinta-suave">Escolha o número para carregar os grupos…</div>
+        <div class="flex items-baseline justify-between gap-2">
+          <p class="text-sm font-bold">Grupos e contatos do WhatsApp</p>
+          <span data-escolhidos class="text-xs font-semibold text-laranja-700"></span>
+        </div>
+        <label class="mt-2 flex items-center gap-2 rounded-xl border border-tinta/10 bg-white px-3">
+          <svg class="size-4 shrink-0 text-tinta-suave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input data-filtro-wa placeholder="Buscar grupo ou contato" autocomplete="off" class="w-full bg-transparent py-2 text-sm outline-none" />
+        </label>
+        <div data-grupos class="mt-2 max-h-72 overflow-auto rounded-xl bg-creme p-3 text-sm text-tinta-suave">Carregando grupos e contatos…</div>
       </div>
       <div class="space-y-3 text-sm">
         <p class="font-bold">Contatos</p>
@@ -88,7 +95,7 @@ const contatos = await todos<{ id: number; nome: string; telefone: string }>("SE
       <label class="flex items-center gap-2"><input type="radio" name="quando" value="agora" checked={!quando} class="accent-laranja-500" /> Agora</label>
       <label class="flex items-center gap-2"><input type="radio" name="quando" value="agendar" checked={!!quando} class="accent-laranja-500" /> Agendar</label>
     </div>
-    <label class="adm-rotulo">Data e hora (Brasília)<input type="datetime-local" name="agendado_para" value={quando} class="adm-campo" /></label>
+    <label class="adm-rotulo">Data e hora (horário de Brasília)<input type="datetime-local" name="agendado_para" value={quando} class="adm-campo" /></label>
     <label class="adm-rotulo">Intervalo entre mensagens<select name="intervalo" class="adm-campo">
       {[[5, '5 s'], [8, '8 s (recomendado)'], [15, '15 s'], [30, '30 s'], [60, '1 min']].map(([v, r]) => <option value={v} selected={v === 8}>{r}</option>)}
     </select></label>
@@ -142,29 +149,50 @@ const contatos = await todos<{ id: number; nome: string; telefone: string }>("SE
       raiz.querySelectorAll<HTMLElement>('[data-nome]').forEach((l) => { if (l.tagName === 'LABEL') l.hidden = !l.dataset.nome!.includes(q); });
     });
 
-    // Grupos do número escolhido
+    // Grupos e contatos do WhatsApp do número escolhido
     const canal = raiz.querySelector<HTMLSelectElement>('[data-canal]')!;
     const caixa = raiz.querySelector<HTMLElement>('[data-grupos]')!;
+    const contador = raiz.querySelector<HTMLElement>('[data-escolhidos]')!;
+    const filtroWa = raiz.querySelector<HTMLInputElement>('[data-filtro-wa]')!;
+    const contar = () => {
+      const n = caixa.querySelectorAll('input:checked').length;
+      contador.textContent = n ? `${n} escolhido(s)` : '';
+    };
+    const item = (valor: string, nome: string, sub: string) => {
+      const l = document.createElement('label');
+      l.className = 'flex items-center gap-2 rounded-lg px-1 py-1 text-tinta hover:bg-white';
+      l.dataset.busca = (nome + ' ' + sub).toLowerCase();
+      l.innerHTML = '<input type="checkbox" name="grupos" class="accent-laranja-500"> <span class="min-w-0 flex-1 truncate"></span> <span class="text-xs text-tinta-suave"></span>';
+      (l.querySelector('input') as HTMLInputElement).value = valor;
+      l.querySelectorAll('span')[0].textContent = nome;
+      l.querySelectorAll('span')[1].textContent = sub;
+      return l;
+    };
+    const titulo = (t: string) => Object.assign(document.createElement('p'), { className: 'mt-2 mb-1 text-xs font-bold tracking-wide text-tinta-suave uppercase first:mt-0', textContent: t });
     const carregar = async () => {
       if (!canal.value) return;
-      caixa.textContent = 'Carregando grupos…';
+      caixa.textContent = 'Carregando grupos e contatos…';
       try {
-        const r = await fetch(`/api/admin/canal/?id=${canal.value}&acao=grupos`).then((x) => x.json());
+        const r = await fetch('/api/admin/chat/?acao=contatos').then((x) => x.json());
         if (r.erro) throw new Error(r.erro);
-        if (!r.length) { caixa.textContent = 'Este número não está em nenhum grupo.'; return; }
-        caixa.innerHTML = '';
-        for (const g of r as { id: string; nome: string }[]) {
-          const l = document.createElement('label');
-          l.className = 'flex items-center gap-2 text-tinta';
-          l.innerHTML = `<input type="checkbox" name="grupos" class="accent-laranja-500"> <span></span>`;
-          (l.querySelector('input') as HTMLInputElement).value = `${g.id}|${g.nome}`;
-          l.querySelector('span')!.textContent = g.nome;
-          caixa.append(l);
+        const g = r.grupos as { id: string; nome: string }[], c = r.contatos as { id: string; nome: string }[];
+        if (!g.length && !c.length) { caixa.textContent = 'Nenhum grupo ou contato encontrado neste número.'; return; }
+        caixa.replaceChildren();
+        if (g.length) { caixa.append(titulo(`Grupos (${g.length})`)); g.sort((a, b) => a.nome.localeCompare(b.nome)).forEach((x) => caixa.append(item(`${x.id}|${x.nome}`, x.nome, 'grupo'))); }
+        if (c.length) {
+          caixa.append(titulo(`Contatos (${c.length})`));
+          c.sort((a, b) => a.nome.localeCompare(b.nome)).forEach((x) => { const n = x.id.split('@')[0]; caixa.append(item(`${n}|${x.nome}`, x.nome, '+' + n)); });
         }
+        filtroWa.dispatchEvent(new Event('input'));
       } catch (e) {
-        caixa.textContent = 'Não foi possível carregar os grupos: ' + (e as Error).message;
+        caixa.textContent = 'Não foi possível carregar: ' + (e as Error).message;
       }
     };
+    caixa.addEventListener('change', contar);
+    filtroWa.addEventListener('input', () => {
+      const q = filtroWa.value.trim().toLowerCase();
+      caixa.querySelectorAll<HTMLElement>('label').forEach((l) => { l.hidden = !!q && !l.dataset.busca!.includes(q); });
+    });
     canal.addEventListener('change', carregar);
     carregar();
   });

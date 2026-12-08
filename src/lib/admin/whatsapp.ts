@@ -165,3 +165,96 @@ export function tipoDaMidia(mime: string): Midia['tipo'] {
   if (mime.startsWith('audio/')) return 'audio';
   return 'documento';
 }
+
+// ---------- Conversas (tela no estilo WhatsApp Web)
+//   GoWA:      GET /chats · GET /chat/{jid}/messages · GET /message/{id}/download · GET /user/my/contacts
+//   Evolution: POST /chat/findChats · POST /chat/findMessages · POST /chat/getBase64FromMediaMessage · POST /chat/findContacts
+
+export type Conversa = { jid: string; nome: string; quando: string | null; grupo: boolean };
+export type Mensagem = { id: string; deMim: boolean; texto: string; quando: string; tipo: string | null; autor: string | null };
+
+const ehGrupo = (jid: string) => jid.endsWith('@g.us');
+const numeroDoJid = (jid: string) => jid.split('@')[0].split(':')[0];
+/** Normaliza o que cada provedor chama de "agora" (ISO, segundos ou milissegundos). */
+function iso(v: unknown): string | null {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number' || /^\d+$/.test(String(v))) { const n = Number(v); return new Date(n < 1e12 ? n * 1000 : n).toISOString(); }
+  const d = new Date(String(v));
+  return isNaN(+d) ? null : d.toISOString();
+}
+
+export async function conversas(c: Canal, busca = '', offset = 0): Promise<{ lista: Conversa[]; total: number }> {
+  if (c.provedor === 'evolution') {
+    const r = await chamar(c, 'POST', `/chat/findChats/${inst(c)}`, {});
+    let lista: Conversa[] = (Array.isArray(r) ? r : []).map((x: any) => {
+      const jid = x.remoteJid ?? x.id;
+      return { jid, nome: x.name ?? x.pushName ?? numeroDoJid(jid), quando: iso(x.updatedAt ?? x.lastMessage?.messageTimestamp), grupo: ehGrupo(jid) };
+    }).filter((x: Conversa) => x.jid && !x.jid.includes('@broadcast') && !x.jid.includes('@lid'));
+    if (busca) lista = lista.filter((x) => x.nome.toLowerCase().includes(busca.toLowerCase()) || x.jid.includes(busca));
+    lista.sort((a, b) => (b.quando ?? '').localeCompare(a.quando ?? ''));
+    return { lista: lista.slice(offset, offset + 50), total: lista.length };
+  }
+  const q = new URLSearchParams({ limit: '50', offset: String(offset) });
+  if (busca) q.set('search', busca);
+  const r = await chamar(c, 'GET', `/chats?${q}`);
+  const dados: any[] = r?.results?.data ?? [];
+  return {
+    lista: dados.filter((x) => x.jid && !x.jid.includes('@broadcast') && !x.jid.includes('@newsletter'))
+      .map((x) => ({ jid: x.jid, nome: x.name || numeroDoJid(x.jid), quando: iso(x.last_message_time), grupo: ehGrupo(x.jid) })),
+    total: r?.results?.pagination?.total ?? dados.length,
+  };
+}
+
+/** Mensagens de uma conversa, da mais antiga para a mais nova. */
+export async function mensagens(c: Canal, jid: string, offset = 0): Promise<Mensagem[]> {
+  if (c.provedor === 'evolution') {
+    const r = await chamar(c, 'POST', `/chat/findMessages/${inst(c)}`, { where: { key: { remoteJid: jid } }, page: Math.floor(offset / 50) + 1, offset: 50 });
+    const recs: any[] = r?.messages?.records ?? (Array.isArray(r) ? r : []);
+    return recs.map((m) => {
+      const msg = m.message ?? {};
+      const texto = msg.conversation ?? msg.extendedTextMessage?.text ?? msg.imageMessage?.caption ?? msg.videoMessage?.caption ?? msg.documentMessage?.fileName ?? '';
+      const tipo = msg.imageMessage ? 'image' : msg.videoMessage ? 'video' : msg.audioMessage ? 'audio' : msg.documentMessage ? 'document' : msg.stickerMessage ? 'sticker' : null;
+      return { id: m.key?.id, deMim: !!m.key?.fromMe, texto, quando: iso(m.messageTimestamp) ?? '', tipo, autor: m.key?.fromMe ? null : m.pushName ?? null };
+    }).reverse();
+  }
+  const q = new URLSearchParams({ limit: '50', offset: String(offset) });
+  const r = await chamar(c, 'GET', `/chat/${encodeURIComponent(jid)}/messages?${q}`);
+  const dados: any[] = r?.results?.data ?? [];
+  const lista = dados.filter((m) => m.media_type !== 'call' && (m.content || m.media_type)).map((m) => ({
+    id: m.id, deMim: !!m.is_from_me, texto: m.content ?? '', quando: iso(m.timestamp) ?? '', tipo: m.media_type || null,
+    autor: m.is_from_me ? null : m.sender_display_name || numeroDoJid(m.sender_jid ?? ''),
+  }));
+  // A GoWA devolve da mais nova para a mais antiga
+  return lista.sort((a, b) => a.quando.localeCompare(b.quando));
+}
+
+/** Baixa a mídia de uma mensagem recebida/enviada (para mostrar na conversa). */
+export async function midiaDaMensagem(c: Canal, jid: string, id: string): Promise<Response> {
+  if (c.provedor === 'evolution') {
+    const r = await chamar(c, 'POST', `/chat/getBase64FromMediaMessage/${inst(c)}`, { message: { key: { id, remoteJid: jid } }, convertToMp4: false });
+    const bin = Uint8Array.from(atob(r?.base64 ?? ''), (x) => x.charCodeAt(0));
+    return new Response(bin, { headers: { 'Content-Type': r?.mimetype ?? 'application/octet-stream' } });
+  }
+  const r = await chamar(c, 'GET', `/message/${encodeURIComponent(id)}/download?phone=${encodeURIComponent(jid)}`);
+  let url: string | undefined = r?.results?.file_url;
+  if (!url && r?.results?.file_path) url = `${base(c)}/${String(r.results.file_path).replace(/^\/+/, '')}`;
+  if (!url) throw new Error('Mídia indisponível');
+  // O arquivo fica no servidor da GoWA, que pode pedir login
+  const h: Record<string, string> = {};
+  if (c.usuario) h.Authorization = 'Basic ' + btoa(`${c.usuario}:${c.senha ?? ''}`);
+  const arq = await fetch(new URL(url, base(c) + '/').href, { headers: h, signal: AbortSignal.timeout(TEMPO) });
+  if (!arq.ok) throw new Error(`Mídia indisponível (${arq.status})`);
+  return new Response(arq.body, { headers: { 'Content-Type': arq.headers.get('content-type') ?? 'application/octet-stream' } });
+}
+
+/** Contatos salvos no celular (para escolher destinatários). */
+export async function contatosDoWhatsApp(c: Canal): Promise<{ id: string; nome: string }[]> {
+  if (c.provedor === 'evolution') {
+    const r = await chamar(c, 'POST', `/chat/findContacts/${inst(c)}`, {});
+    return (Array.isArray(r) ? r : []).filter((x: any) => x.remoteJid?.endsWith('@s.whatsapp.net'))
+      .map((x: any) => ({ id: x.remoteJid, nome: x.pushName || numeroDoJid(x.remoteJid) }));
+  }
+  const r = await chamar(c, 'GET', '/user/my/contacts');
+  const lista: any[] = r?.results?.data ?? [];
+  return lista.filter((x) => x.jid?.endsWith('@s.whatsapp.net')).map((x) => ({ id: x.jid, nome: x.name || numeroDoJid(x.jid) }));
+}

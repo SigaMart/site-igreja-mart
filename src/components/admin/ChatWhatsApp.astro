@@ -1,0 +1,311 @@
+---
+// Conversas no estilo WhatsApp Web: lista à esquerda, conversa à direita, envio na hora ou agendado.
+// Os dados vêm de /api/admin/chat/ (que fala com a GoWA ou a Evolution do canal cadastrado).
+import Icone from '../Icone.astro';
+import { LIMITE_MB } from '../../lib/admin/midia';
+---
+<div class="wa grid h-[calc(100dvh-12rem)] min-h-[30rem] overflow-hidden rounded-3xl border border-tinta/10 bg-white shadow-sm lg:grid-cols-[22rem_1fr]" data-wa>
+  <!-- Lista de conversas -->
+  <aside class="wa-lista flex min-h-0 flex-col border-tinta/10 lg:border-r">
+    <div class="border-b border-tinta/8 p-3">
+      <label class="flex items-center gap-2 rounded-xl bg-creme px-3">
+        <Icone nome="busca" class="size-4 shrink-0 text-tinta-suave" />
+        <input type="search" data-busca placeholder="Pesquisar ou digitar um número" autocomplete="off" class="w-full bg-transparent py-2.5 text-sm outline-none" />
+      </label>
+    </div>
+    <ul data-conversas class="min-h-0 flex-1 overflow-y-auto">
+      <li class="p-6 text-center text-sm text-tinta-suave">Carregando conversas…</li>
+    </ul>
+  </aside>
+
+  <!-- Conversa aberta -->
+  <section class="wa-chat flex min-h-0 min-w-0 flex-col bg-[#efeae2]">
+    <div data-vazio class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-tinta-suave">
+      <span class="flex size-16 items-center justify-center rounded-full bg-white text-green-700 shadow-sm"><Icone nome="whatsapp" class="size-8" /></span>
+      <p class="font-bold text-tinta">WhatsApp da igreja</p>
+      <p class="max-w-xs text-sm">Escolha uma conversa para ler e responder. Você pode enviar na hora ou agendar para uma data e hora.</p>
+    </div>
+
+    <header data-topo hidden class="flex items-center gap-3 border-b border-tinta/8 bg-white px-3 py-2.5">
+      <button type="button" data-voltar class="flex size-9 items-center justify-center rounded-full hover:bg-creme lg:hidden" aria-label="Voltar"><Icone nome="seta" class="size-5 rotate-180" /></button>
+      <span data-avatar class="wa-avatar"></span>
+      <span class="min-w-0 flex-1 leading-tight"><b data-nome class="block truncate"></b><span data-sub class="block truncate text-xs text-tinta-suave"></span></span>
+      <button type="button" data-recarregar class="flex size-9 items-center justify-center rounded-full text-tinta-suave hover:bg-creme" aria-label="Atualizar" title="Atualizar"><Icone nome="restaurar" class="size-4" /></button>
+    </header>
+
+    <div data-msgs hidden class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 sm:px-8"></div>
+
+    <form data-form hidden class="border-t border-tinta/8 bg-[#f0f2f5] p-2 sm:p-3">
+      <div data-anexo hidden class="mb-2 flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm">
+        <Icone nome="imagem" class="size-4 text-tinta-suave" /><span data-anexo-nome class="min-w-0 flex-1 truncate"></span>
+        <button type="button" data-tirar-anexo class="text-tinta-suave hover:text-tinta" aria-label="Remover anexo"><Icone nome="fechar" class="size-4" /></button>
+      </div>
+      <div data-agenda hidden class="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm">
+        <Icone nome="relogio" class="size-4 text-laranja-600" />
+        <span class="font-semibold">Agendar para</span>
+        <input type="datetime-local" data-quando class="rounded-lg border border-tinta/15 px-2 py-1" />
+        <span class="text-xs text-tinta-suave">horário de Brasília</span>
+        <button type="button" data-tirar-agenda class="ml-auto text-tinta-suave hover:text-tinta" aria-label="Enviar agora em vez de agendar"><Icone nome="fechar" class="size-4" /></button>
+      </div>
+      <div class="flex items-end gap-1.5">
+        <label class="wa-ico cursor-pointer" title={`Anexar (até ${LIMITE_MB} MB)`}>
+          <Icone nome="mais" class="size-5" />
+          <input type="file" data-arquivo hidden accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx" />
+        </label>
+        <button type="button" data-agendar class="wa-ico" title="Agendar"><Icone nome="relogio" class="size-5" /></button>
+        <textarea data-texto rows="1" placeholder="Digite uma mensagem" class="max-h-40 min-h-10 flex-1 resize-none rounded-xl bg-white px-3 py-2.5 text-[0.95rem] outline-none"></textarea>
+        <button data-enviar class="flex size-10 shrink-0 items-center justify-center rounded-full bg-green-600 text-white transition hover:bg-green-700 disabled:opacity-50" aria-label="Enviar"><Icone nome="enviar" class="size-[1.1rem]" /></button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<style>
+  :global(.wa-avatar) { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 9999px; font-size: 0.85rem; font-weight: 800; color: white; }
+  .wa-ico { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 9999px; color: #54656f; }
+  .wa-ico:hover { background: rgb(0 0 0 / 0.06); }
+  .wa-ico[aria-pressed='true'] { color: var(--color-laranja-600); background: white; }
+  /* Celular: mostra a lista ou a conversa, uma de cada vez */
+  @media (max-width: 1023px) {
+    [data-wa][data-aberto] .wa-lista { display: none; }
+    [data-wa]:not([data-aberto]) .wa-chat { display: none; }
+  }
+  :global(.wa-balao) { position: relative; max-width: min(85%, 34rem); width: fit-content; border-radius: 0.6rem; padding: 0.35rem 0.55rem 0.3rem; font-size: 0.92rem; line-height: 1.35; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); overflow-wrap: anywhere; }
+  :global(.wa-balao.eu) { margin-left: auto; background: #d9fdd3; }
+  :global(.wa-balao.ele) { background: white; }
+  :global(.wa-balao.agendada) { background: #fff7e8; border: 1px dashed var(--color-laranja-400); }
+  :global(.wa-hora) { float: right; margin: 0.35rem 0 -0.15rem 0.6rem; font-size: 0.68rem; color: #667781; white-space: nowrap; }
+  :global(.wa-dia) { margin: 0.75rem auto; width: fit-content; border-radius: 0.5rem; background: white; padding: 0.2rem 0.7rem; font-size: 0.72rem; font-weight: 600; color: #54656f; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); }
+  :global(.wa-item) { display: flex; width: 100%; align-items: center; gap: 0.75rem; padding: 0.65rem 0.9rem; text-align: left; }
+  :global(.wa-item:hover) { background: var(--color-creme); }
+  :global(.wa-item[aria-current='true']) { background: #f0f2f5; }
+</style>
+
+<script>
+  type Conversa = { jid: string; nome: string; quando: string | null; grupo: boolean };
+  type Msg = { id: string; deMim: boolean; texto: string; quando: string; tipo: string | null; autor: string | null };
+  type Agendada = { id: number; corpo: string; agendado_para: string; midia_tipo: string | null; midia_nome: string | null; total: number };
+
+  const raiz = document.querySelector<HTMLElement>('[data-wa]');
+  if (raiz) {
+    const $ = <T extends HTMLElement>(s: string) => raiz.querySelector<T>(s)!;
+    const API = '/api/admin/chat/';
+    const FUSO = 'America/Sao_Paulo';
+    const listaEl = $('[data-conversas]'), busca = $<HTMLInputElement>('[data-busca]');
+    const msgsEl = $('[data-msgs]'), form = $<HTMLFormElement>('[data-form]'), texto = $<HTMLTextAreaElement>('[data-texto]');
+    const arquivo = $<HTMLInputElement>('[data-arquivo]'), quando = $<HTMLInputElement>('[data-quando]');
+    const btAgendar = $<HTMLButtonElement>('[data-agendar]'), btEnviar = $<HTMLButtonElement>('[data-enviar]');
+
+    let aberta: Conversa | null = null;
+    let conversas: Conversa[] = [];
+    let assinatura = '';
+
+    // ---------- utilidades
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    const formatar = (s: string) => esc(s)
+      .replace(/```([\s\S]+?)```/g, '<code class="font-mono">$1</code>')
+      .replace(/(^|[\s(])\*(\S(?:.*?\S)?)\*(?=[\s).,!?:;]|$)/gm, '$1<b>$2</b>')
+      .replace(/(^|[\s(])_(\S(?:.*?\S)?)_(?=[\s).,!?:;]|$)/gm, '$1<i>$2</i>')
+      .replace(/(^|[\s(])~(\S(?:.*?\S)?)~(?=[\s).,!?:;]|$)/gm, '$1<s>$2</s>')
+      .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" class="text-[#027eb5] underline">$1</a>')
+      .replace(/\n/g, '<br>');
+    const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleString('pt-BR', { timeZone: FUSO, ...o });
+    const hora = (iso: string) => fmt(iso, { hour: '2-digit', minute: '2-digit' });
+    const dia = (iso: string) => fmt(iso, { year: 'numeric', month: '2-digit', day: '2-digit' });
+    const rotuloDia = (iso: string) => {
+      const d = dia(iso), hoje = dia(new Date().toISOString()), ontem = dia(new Date(Date.now() - 864e5).toISOString());
+      return d === hoje ? 'Hoje' : d === ontem ? 'Ontem' : d;
+    };
+    const quandoLista = (iso: string | null) => !iso ? '' : dia(iso) === dia(new Date().toISOString()) ? hora(iso) : rotuloDia(iso) === 'Ontem' ? 'Ontem' : fmt(iso, { day: '2-digit', month: '2-digit', year: '2-digit' });
+    const CORES = ['#e0712c', '#25a35a', '#2b7bd8', '#9b51e0', '#d9415a', '#0f9d9a', '#b7791f'];
+    const cor = (s: string) => CORES[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % CORES.length];
+    const iniciais = (n: string) => n.replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '#';
+    const avatar = (c: Conversa) => c.grupo
+      ? `<span class="wa-avatar" style="background:#8696a0"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>`
+      : `<span class="wa-avatar" style="background:${cor(c.jid)}">${esc(iniciais(c.nome))}</span>`;
+    const numero = (jid: string) => { const n = jid.split('@')[0]; return n.length >= 12 ? `+${n.slice(0, 2)} ${n.slice(2, 4)} ${n.slice(4, -4)}-${n.slice(-4)}` : n; };
+
+    // ---------- lista
+    function pintarLista() {
+      const q = busca.value.trim();
+      const digitos = q.replace(/\D/g, '');
+      const itens = conversas.map((c) => `
+        <li><button type="button" class="wa-item" data-jid="${esc(c.jid)}" aria-current="${aberta?.jid === c.jid}">
+          ${avatar(c)}
+          <span class="min-w-0 flex-1">
+            <span class="flex items-baseline gap-2"><b class="min-w-0 flex-1 truncate text-[0.95rem]">${esc(c.nome)}</b><span class="shrink-0 text-xs text-tinta-suave">${quandoLista(c.quando)}</span></span>
+            <span class="block truncate text-xs text-tinta-suave">${c.grupo ? 'Grupo' : numero(c.jid)}</span>
+          </span>
+        </button></li>`);
+      // Digitou um número que não está na lista: oferece começar a conversa
+      if (digitos.length >= 10 && !conversas.some((c) => c.jid.startsWith(digitos))) {
+        const tel = digitos.length <= 11 ? '55' + digitos : digitos;
+        itens.unshift(`<li><button type="button" class="wa-item" data-novo="${tel}"><span class="wa-avatar" style="background:#25a35a">+</span><span><b class="block text-[0.95rem]">Conversar com ${esc(numero(tel + '@'))}</b><span class="text-xs text-tinta-suave">Nova conversa</span></span></button></li>`);
+      }
+      listaEl.innerHTML = itens.join('') || `<li class="p-6 text-center text-sm text-tinta-suave">${q ? 'Nada encontrado.' : 'Nenhuma conversa ainda.'}</li>`;
+    }
+
+    let buscaVez = 0;
+    async function carregarLista() {
+      const vez = ++buscaVez;
+      try {
+        const r = await fetch(`${API}?acao=conversas&busca=${encodeURIComponent(busca.value.trim())}`).then((x) => x.json());
+        if (vez !== buscaVez) return;
+        if (r.erro) throw new Error(r.erro);
+        conversas = r.lista;
+        pintarLista();
+      } catch (e) {
+        if (vez === buscaVez) listaEl.innerHTML = `<li class="p-6 text-center text-sm text-red-700">Não foi possível carregar as conversas: ${esc((e as Error).message)}</li>`;
+      }
+    }
+    let espera: ReturnType<typeof setTimeout>;
+    busca.addEventListener('input', () => { clearTimeout(espera); pintarLista(); espera = setTimeout(carregarLista, 350); });
+
+    listaEl.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button');
+      if (!b) return;
+      if (b.dataset.novo) return abrir({ jid: `${b.dataset.novo}@s.whatsapp.net`, nome: numero(b.dataset.novo + '@'), quando: null, grupo: false });
+      const c = conversas.find((x) => x.jid === b.dataset.jid);
+      if (c) abrir(c);
+    });
+
+    // ---------- conversa
+    function abrir(c: Conversa) {
+      aberta = c; assinatura = '';
+      raiz!.setAttribute('data-aberto', '');
+      $('[data-vazio]').hidden = true;
+      $('[data-topo]').hidden = msgsEl.hidden = form.hidden = false;
+      $('[data-avatar]').outerHTML = avatar(c).replace('class="wa-avatar"', 'class="wa-avatar" data-avatar');
+      $('[data-nome]').textContent = c.nome;
+      $('[data-sub]').textContent = c.grupo ? 'Grupo' : numero(c.jid);
+      msgsEl.innerHTML = '<p class="wa-dia">Carregando mensagens…</p>';
+      pintarLista();
+      carregarMsgs(true);
+      if (matchMedia('(min-width: 1024px)').matches) texto.focus();
+      else raiz!.scrollIntoView({ block: 'start' }); // no celular a conversa ocupa a tela
+    }
+    $('[data-voltar]').addEventListener('click', () => { raiz.removeAttribute('data-aberto'); aberta = null; pintarLista(); });
+    $('[data-recarregar]').addEventListener('click', () => carregarMsgs(true));
+
+    const midiaUrl = (m: Msg) => `${API}?acao=midia&jid=${encodeURIComponent(aberta!.jid)}&msg=${encodeURIComponent(m.id)}`;
+    function blocoMidia(m: Msg) {
+      const t = m.tipo ?? '';
+      if (t === 'image' || t === 'sticker') return `<a href="${midiaUrl(m)}" target="_blank"><img src="${midiaUrl(m)}" alt="" loading="lazy" class="mb-1 max-h-80 rounded-md ${t === 'sticker' ? 'w-32' : ''}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'text-xs text-tinta-suave',textContent:'Imagem indisponível'}))"></a>`;
+      if (t === 'audio' || t === 'ptt') return `<audio controls preload="none" src="${midiaUrl(m)}" class="mb-1 max-w-64"></audio>`;
+      if (t === 'video') return `<video controls preload="none" src="${midiaUrl(m)}" class="mb-1 max-h-80 rounded-md"></video>`;
+      if (t) return `<a href="${midiaUrl(m)}" target="_blank" class="mb-1 flex items-center gap-2 rounded-md bg-black/5 px-3 py-2 text-sm font-semibold">Arquivo · abrir</a>`;
+      return '';
+    }
+
+    function pintarMsgs(lista: Msg[], agendadas: Agendada[], erro?: string) {
+      const perto = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120;
+      let ultimoDia = '';
+      const html: string[] = [];
+      if (erro) html.push(`<p class="wa-dia text-red-700">${esc(erro)}</p>`);
+      if (!lista.length && !erro) html.push('<p class="wa-dia">Nenhuma mensagem nesta conversa ainda.</p>');
+      for (const m of lista) {
+        const d = rotuloDia(m.quando);
+        if (d !== ultimoDia) { html.push(`<p class="wa-dia">${d}</p>`); ultimoDia = d; }
+        const autor = aberta!.grupo && !m.deMim && m.autor ? `<b class="block text-xs" style="color:${cor(m.autor)}">${esc(m.autor)}</b>` : '';
+        html.push(`<div class="wa-balao ${m.deMim ? 'eu' : 'ele'}">${autor}${blocoMidia(m)}${formatar(m.texto)}<span class="wa-hora">${hora(m.quando)}</span></div>`);
+      }
+      if (agendadas.length) html.push('<p class="wa-dia">Agendadas</p>');
+      for (const a of agendadas) {
+        const anexo = a.midia_tipo ? `<span class="mb-1 block text-xs font-semibold text-tinta-suave">Anexo: ${esc(a.midia_nome ?? a.midia_tipo)}</span>` : '';
+        const outros = a.total > 1 ? ` · para ${a.total} destinos` : '';
+        html.push(`<div class="wa-balao eu agendada">${anexo}${formatar(a.corpo ?? '')}
+          <span class="mt-1 flex items-center justify-end gap-2 text-[0.7rem] text-laranja-700"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          ${fmt(a.agendado_para, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${outros}
+          <button type="button" data-cancelar="${a.id}" class="font-bold underline">cancelar</button></span></div>`);
+      }
+      msgsEl.innerHTML = html.join('');
+      if (perto || !assinatura) msgsEl.scrollTop = msgsEl.scrollHeight;
+    }
+
+    let msgsVez = 0;
+    async function carregarMsgs(forcar = false) {
+      if (!aberta) return;
+      const vez = ++msgsVez, jid = aberta.jid;
+      try {
+        const r = await fetch(`${API}?acao=mensagens&jid=${encodeURIComponent(jid)}`).then((x) => x.json());
+        if (vez !== msgsVez || aberta?.jid !== jid) return;
+        const nova = JSON.stringify([r.mensagens?.map((m: Msg) => m.id), r.agendadas?.map((a: Agendada) => a.id), r.erro]);
+        if (!forcar && nova === assinatura) return;
+        if (forcar) assinatura = '';
+        pintarMsgs(r.mensagens ?? [], r.agendadas ?? [], r.erro);
+        assinatura = nova;
+      } catch (e) {
+        if (vez === msgsVez) msgsEl.innerHTML = `<p class="wa-dia text-red-700">Não foi possível carregar: ${esc((e as Error).message)}</p>`;
+      }
+    }
+
+    msgsEl.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cancelar]');
+      if (!b || !confirm('Cancelar esta mensagem agendada?')) return;
+      const f = new FormData(); f.set('acao', 'cancelar'); f.set('id', b.dataset.cancelar!);
+      await fetch('/admin/whatsapp/', { method: 'POST', body: f });
+      carregarMsgs(true);
+    });
+
+    // ---------- escrever e enviar
+    const ajustarAltura = () => { texto.style.height = 'auto'; texto.style.height = Math.min(texto.scrollHeight, 160) + 'px'; };
+    texto.addEventListener('input', ajustarAltura);
+    texto.addEventListener('keydown', (e) => {
+      // Enter envia; Shift+Enter quebra a linha (no celular, Enter só quebra a linha)
+      if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); form.requestSubmit(); }
+    });
+    arquivo.addEventListener('change', () => {
+      const f = arquivo.files?.[0];
+      $('[data-anexo]').hidden = !f;
+      $('[data-anexo-nome]').textContent = f ? `${f.name} (${(f.size / 1048576).toFixed(1)} MB)` : '';
+    });
+    $('[data-tirar-anexo]').addEventListener('click', () => { arquivo.value = ''; arquivo.dispatchEvent(new Event('change')); });
+
+    const agoraBr = (minutos = 0) => new Date(Date.now() + minutos * 60_000).toLocaleString('sv-SE', { timeZone: FUSO }).slice(0, 16).replace(' ', 'T');
+    const mostrarAgenda = (sim: boolean) => {
+      $('[data-agenda]').hidden = !sim;
+      btAgendar.setAttribute('aria-pressed', String(sim));
+      btEnviar.setAttribute('aria-label', sim ? 'Agendar' : 'Enviar');
+      if (sim) { quando.min = agoraBr(); if (!quando.value) quando.value = agoraBr(60); quando.focus(); }
+      else quando.value = '';
+    };
+    btAgendar.addEventListener('click', () => mostrarAgenda($('[data-agenda]').hidden));
+    $('[data-tirar-agenda]').addEventListener('click', () => mostrarAgenda(false));
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!aberta || btEnviar.disabled) return;
+      const f = arquivo.files?.[0];
+      if (!texto.value.trim() && !f) return texto.focus();
+      const dados = new FormData();
+      dados.set('jid', aberta.jid); dados.set('nome', aberta.nome); dados.set('texto', texto.value);
+      if (f) dados.set('midia', f);
+      if (!$('[data-agenda]').hidden && quando.value) dados.set('agendado_para', quando.value);
+      btEnviar.disabled = true;
+      // Mostra o balão na hora, enquanto envia
+      const prov = document.createElement('div');
+      prov.className = 'wa-balao eu opacity-60';
+      prov.innerHTML = `${f ? `<span class="mb-1 block text-xs font-semibold">Anexo: ${esc(f.name)}</span>` : ''}${formatar(texto.value)}<span class="wa-hora">${dados.has('agendado_para') ? 'agendando…' : 'enviando…'}</span>`;
+      msgsEl.append(prov); msgsEl.scrollTop = msgsEl.scrollHeight;
+      try {
+        const r = await fetch(API, { method: 'POST', body: dados }).then((x) => x.json());
+        if (r.erro) throw new Error(r.erro);
+        texto.value = ''; ajustarAltura(); arquivo.value = ''; arquivo.dispatchEvent(new Event('change')); mostrarAgenda(false);
+        // A mensagem leva um instante para aparecer no histórico do provedor
+        setTimeout(() => carregarMsgs(true), r.agendada ? 0 : 1500);
+      } catch (err) {
+        prov.classList.remove('opacity-60');
+        prov.querySelector('.wa-hora')!.textContent = 'não enviada';
+        prov.classList.add('ring-1', 'ring-red-400');
+        alert('Não foi possível enviar: ' + (err as Error).message);
+      } finally {
+        btEnviar.disabled = false;
+      }
+    });
+
+    // ---------- atualização automática
+    carregarLista();
+    setInterval(() => { if (document.visibilityState === 'visible') carregarMsgs(); }, 8000);
+    setInterval(() => { if (document.visibilityState === 'visible' && !busca.value) carregarLista(); }, 30000);
+  }
+</script>

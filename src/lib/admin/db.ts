@@ -95,11 +95,25 @@ export async function gravarConfig(chave: string, valor: string) {
   await executar('INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor', chave, valor);
 }
 
-// ---------- Datas: o painel trabalha no horário de Brasília (UTC-3, sem horário de verão).
-/** "2026-11-20T19:30" (Brasília, de um <input type=datetime-local>) -> ISO UTC */
-export const brParaUtc = (local: string) => new Date(`${local}:00-03:00`).toISOString();
-/** ISO UTC -> "2026-11-20T19:30" (Brasília) */
-export const utcParaBr = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3600_000).toISOString().slice(0, 16);
+// ---------- Datas: o painel trabalha no fuso America/Sao_Paulo (horário de Brasília).
+// O deslocamento vem do próprio fuso, então continua certo se o horário de verão voltar.
+export const FUSO = 'America/Sao_Paulo';
+const partesFuso = new Intl.DateTimeFormat('en-US', { timeZone: FUSO, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** Minutos entre o horário de São Paulo e o UTC naquele instante (ex.: -180). */
+function deslocamento(ms: number) {
+  const p = Object.fromEntries(partesFuso.formatToParts(new Date(ms)).map((x) => [x.type, Number(x.value)]));
+  return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(ms / 60_000) * 60_000) / 60_000;
+}
+/** "2026-11-20T19:30" (São Paulo, de um <input type=datetime-local>) -> ISO UTC */
+export const brParaUtc = (local: string) => {
+  const comoUtc = Date.parse(`${local.slice(0, 16)}:00Z`);
+  return new Date(comoUtc - deslocamento(comoUtc - deslocamento(comoUtc) * 60_000) * 60_000).toISOString();
+};
+/** ISO UTC -> "2026-11-20T19:30" (São Paulo) */
+export const utcParaBr = (iso: string) => {
+  const ms = new Date(iso).getTime();
+  return new Date(ms + deslocamento(ms) * 60_000).toISOString().slice(0, 16);
+};
 /** ISO UTC -> "20/11/2026 19:30" */
 export const fmtDataHora = (iso: string) => {
   const [d, h] = utcParaBr(iso).split('T');
