@@ -44,6 +44,10 @@ const MIGRACOES: string[] = [
      ('devocional', '/devocionais/', 'Devocionais', 'sol', 1, 4),
      ('biblia', '/biblia/', 'Bíblia online', 'livro', 1, 5),
      ('endereco', 'https://www.google.com/maps/search/?api=1&query=Av.%20Conde%20Francisco%20Matarazzo%2C%20557%20-%20Funda%C3%A7%C3%A3o%2C%20S%C3%A3o%20Caetano%20do%20Sul%20-%20SP', 'Como chegar', 'local', 1, 6);`,
+  // 7: notificações push — quem se inscreveu no site e os avisos enviados/agendados pelo painel
+  `CREATE TABLE push_inscricoes (id INTEGER PRIMARY KEY, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, dispositivo TEXT, criado_em TEXT DEFAULT (datetime('now')));
+   CREATE TABLE push_envios (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, corpo TEXT NOT NULL, url TEXT, agendado_para TEXT NOT NULL, status TEXT DEFAULT 'agendado', total INTEGER DEFAULT 0, enviados INTEGER DEFAULT 0, erros INTEGER DEFAULT 0, expiradas INTEGER DEFAULT 0, cursor INTEGER DEFAULT 0, criado_em TEXT DEFAULT (datetime('now')));
+   CREATE INDEX push_fila ON push_envios(status, agendado_para);`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição

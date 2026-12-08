@@ -1,0 +1,92 @@
+---
+// Botão "Receber avisos": inscreve o navegador nas notificações push da igreja (ou cancela).
+// No iPhone só funciona com o site adicionado à tela de início: nesse caso mostra o passo a passo.
+import Icone from './Icone.astro';
+
+interface Props { class?: string; escuro?: boolean }
+const { class: classe = '', escuro = true } = Astro.props;
+---
+<receber-avisos class:list={['block', classe]}>
+  <button type="button" data-botao
+    class:list={['btn w-full justify-center sm:w-auto', escuro ? 'border border-white/20 bg-white/10 text-white hover:bg-white/20' : 'btn-contorno']}>
+    <Icone nome="sino" class="size-4" /> <span data-rotulo>Receber avisos da igreja</span>
+  </button>
+  <p data-msg hidden class:list={['mt-2 text-xs leading-relaxed', escuro ? 'text-white/70' : 'text-tinta-suave']}></p>
+
+  <dialog data-ios class="m-auto w-[min(92vw,24rem)] rounded-3xl p-6 text-tinta backdrop:bg-tinta/70">
+    <p class="text-lg font-extrabold">Avisos no iPhone</p>
+    <p class="mt-1 text-sm text-tinta-suave">No iPhone, os avisos chegam pelo atalho da MART na tela de início:</p>
+    <ol class="mt-4 space-y-3 text-sm">
+      <li class="flex gap-3"><span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-laranja-500 text-xs font-extrabold">1</span><span>No Safari, toque em <b>Compartilhar</b> (o quadrado com a seta para cima).</span></li>
+      <li class="flex gap-3"><span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-laranja-500 text-xs font-extrabold">2</span><span>Escolha <b>Adicionar à Tela de Início</b>.</span></li>
+      <li class="flex gap-3"><span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-laranja-500 text-xs font-extrabold">3</span><span>Abra a MART pelo novo ícone e toque em <b>Receber avisos da igreja</b>.</span></li>
+    </ol>
+    <form method="dialog" class="mt-5 text-right"><button class="btn btn-primario">Entendi</button></form>
+  </dialog>
+</receber-avisos>
+
+<script>
+  const ehIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instalado = () => matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+  const suporta = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const b64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
+
+  async function inscricaoAtual() {
+    if (!suporta()) return null;
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    return (await reg?.pushManager.getSubscription()) ?? null;
+  }
+
+  class ReceberAvisos extends HTMLElement {
+    connectedCallback() {
+      const botao = this.querySelector<HTMLButtonElement>('[data-botao]')!;
+      const rotulo = this.querySelector<HTMLElement>('[data-rotulo]')!;
+      const msg = this.querySelector<HTMLElement>('[data-msg]')!;
+      const aviso = (t: string) => { msg.textContent = t; msg.hidden = !t; };
+      let ativo = false;
+      const pintar = (sim: boolean) => {
+        ativo = sim;
+        rotulo.textContent = sim ? 'Avisos ativados' : 'Receber avisos da igreja';
+        botao.title = sim ? 'Toque para parar de receber' : '';
+      };
+      inscricaoAtual().then((s) => pintar(!!s)).catch(() => {});
+      // Outros botões da mesma página acompanham a mudança
+      document.addEventListener('avisos-mudou', (e) => pintar((e as CustomEvent<boolean>).detail));
+
+      botao.addEventListener('click', async () => {
+        aviso('');
+        if (ehIos() && !instalado()) return this.querySelector<HTMLDialogElement>('[data-ios]')!.showModal();
+        if (!suporta()) return aviso('Este navegador não aceita notificações. Tente pelo Chrome, Edge, Firefox ou Safari atualizado.');
+        botao.disabled = true;
+        try {
+          if (ativo) {
+            if (!confirm('Parar de receber os avisos da igreja neste aparelho?')) return;
+            const s = await inscricaoAtual();
+            if (s) {
+              await fetch('/api/push/', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: s.endpoint }) }).catch(() => {});
+              await s.unsubscribe();
+            }
+            document.dispatchEvent(new CustomEvent('avisos-mudou', { detail: false }));
+            return aviso('Pronto, você não vai mais receber os avisos neste aparelho.');
+          }
+          const permissao = await Notification.requestPermission();
+          if (permissao !== 'granted') return aviso('As notificações estão bloqueadas. Para receber, libere as notificações deste site nas configurações do navegador.');
+          const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+          await navigator.serviceWorker.ready;
+          const { chave } = await fetch('/api/push/').then((r) => r.json());
+          const s = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(chave) }));
+          const r = await fetch('/api/push/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s.toJSON()) });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro ?? 'erro ao salvar');
+          document.dispatchEvent(new CustomEvent('avisos-mudou', { detail: true }));
+          aviso('Tudo certo! Você vai receber os avisos da igreja neste aparelho.');
+        } catch (e) {
+          aviso('Não foi possível ativar agora. Tente de novo em instantes.');
+          console.error(e);
+        } finally {
+          botao.disabled = false;
+        }
+      });
+    }
+  }
+  customElements.define('receber-avisos', ReceberAvisos);
+</script>

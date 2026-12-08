@@ -3,6 +3,7 @@
 // Quem segue recebe os cultos e eventos no celular e vê as mudanças sozinho.
 import { SITE } from '../config/site';
 import Icone from './Icone.astro';
+import ReceberAvisos from './ReceberAvisos.astro';
 
 const id = SITE.agendaGoogle;
 const google = `https://calendar.google.com/calendar/u/0?cid=${btoa(id).replace(/=+$/, '')}`;
@@ -27,6 +28,10 @@ const vantagens = ['Cultos e eventos especiais', 'Mudanças aparecem sozinhas', 
         <div data-botoes class="mt-7 flex flex-wrap gap-3">
           <a data-google href={google} target="_blank" rel="noopener" class="btn btn-primario"><Icone nome="calendario" class="size-4" /> Adicionar no Google Agenda</a>
           <a data-apple href={apple} class="btn border border-white/30 bg-white/10 text-white hover:bg-white/20">Adicionar no iPhone</a>
+        </div>
+        <div class="mt-6 border-t border-white/10 pt-5">
+          <p class="mb-3 text-sm text-white/75">Quer receber os avisos da igreja como notificação no celular?</p>
+          <ReceberAvisos />
         </div>
       </div>
         <ol class="hidden gap-3 lg:grid">

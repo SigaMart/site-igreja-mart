@@ -1,0 +1,169 @@
+---
+// Notificações push: escrever um aviso e mandar na hora ou agendar (fuso de São Paulo).
+// Quem recebe: todo mundo que tocou em "Receber avisos da igreja" no site.
+export const prerender = false;
+import Admin from '../../layouts/Admin.astro';
+import Icone from '../../components/Icone.astro';
+import { todos, um, executar, brParaUtc, utcParaBr, fmtDataHora } from '../../lib/admin/db';
+import { processarPush } from '../../lib/admin/push';
+
+const aqui = '/admin/notificacoes/';
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const t = (k: string) => String(f.get(k) ?? '').trim();
+  const voltar = (msg: string, tipo = 'ok') => Astro.redirect(`${aqui}?${tipo}=${encodeURIComponent(msg)}`);
+  try {
+    switch (t('acao')) {
+      case 'criar': {
+        const titulo = t('titulo').slice(0, 80), corpo = t('corpo').slice(0, 300);
+        if (!titulo || !corpo) throw new Error('Preencha o título e a mensagem.');
+        let url = t('url') || '/';
+        if (!/^(\/|https:\/\/)/.test(url)) url = '/' + url.replace(/^\/+/, '');
+        const agendar = t('quando') === 'agendar';
+        if (agendar && !t('agendado_para')) throw new Error('Escolha a data e a hora do envio.');
+        const quando = agendar ? brParaUtc(t('agendado_para')) : new Date().toISOString();
+        if (agendar && Date.parse(quando) < Date.now() - 60_000) throw new Error('Escolha uma data e hora no futuro.');
+        await executar('INSERT INTO push_envios (titulo, corpo, url, agendado_para) VALUES (?, ?, ?, ?)', titulo, corpo, url, quando);
+        if (!agendar) {
+          await processarPush();
+          return voltar('Aviso enviado. Se houver muitos inscritos, o restante sai no próximo minuto.');
+        }
+        return voltar(`Aviso agendado para ${fmtDataHora(quando)}.`);
+      }
+      case 'cancelar':
+        await executar("UPDATE push_envios SET status = 'cancelado' WHERE id = ? AND status = 'agendado'", Number(t('id')));
+        return voltar('Aviso cancelado.');
+      case 'excluir':
+        await executar("DELETE FROM push_envios WHERE id = ? AND status != 'enviando'", Number(t('id')));
+        return voltar('Aviso excluído do histórico.');
+    }
+  } catch (e) {
+    return voltar((e as Error).message, 'erro');
+  }
+}
+
+type Envio = { id: number; titulo: string; corpo: string; url: string; agendado_para: string; status: string; total: number; enviados: number; erros: number; expiradas: number };
+const envios = await todos<Envio>("SELECT * FROM push_envios ORDER BY CASE WHEN status IN ('agendado','enviando') THEN 0 ELSE 1 END, agendado_para DESC LIMIT 100");
+const porAparelho = await todos<{ dispositivo: string; n: number }>('SELECT COALESCE(dispositivo, ?) dispositivo, COUNT(*) n FROM push_inscricoes GROUP BY 1 ORDER BY n DESC', 'Outro');
+const inscritos = porAparelho.reduce((s, d) => s + d.n, 0);
+const novos = (await um<{ n: number }>("SELECT COUNT(*) n FROM push_inscricoes WHERE criado_em >= datetime('now', '-7 days')"))?.n ?? 0;
+const STATUS: Record<string, [string, string]> = {
+  agendado: ['Agendado', 'bg-blue-50 text-blue-700'],
+  enviando: ['Enviando', 'bg-amber-50 text-amber-700'],
+  enviado: ['Enviado', 'bg-green-50 text-green-700'],
+  cancelado: ['Cancelado', 'bg-tinta/5 text-tinta-suave'],
+};
+const daquiUmaHora = utcParaBr(new Date(Date.now() + 3600_000).toISOString());
+const PAGINAS = [['/', 'Página inicial'], ['/cultos/', 'Cultos'], ['/devocionais/', 'Devocionais'], ['/blog/', 'Blog'], ['/oracao/', 'Pedido de oração'], ['/bio/', 'Link bio']];
+---
+<Admin titulo="Notificações">
+  <div class="grid gap-4 sm:grid-cols-3">
+    <div class="adm-card"><p class="text-sm text-tinta-suave">Pessoas inscritas</p><p class="mt-1 text-3xl font-extrabold">{inscritos}</p><p class="text-xs text-tinta-suave">{novos} nos últimos 7 dias</p></div>
+    <div class="adm-card sm:col-span-2">
+      <p class="text-sm text-tinta-suave">Por aparelho</p>
+      {porAparelho.length ? (
+        <div class="mt-2 flex flex-wrap gap-2">{porAparelho.map((d) => <span class="adm-selo bg-creme text-tinta">{d.dispositivo}: <b>{d.n}</b></span>)}</div>
+      ) : <p class="mt-2 text-sm">Ninguém inscrito ainda. O botão <b>Receber avisos da igreja</b> está no rodapé do site, na página de cultos, na home e no <a href="/bio/" target="_blank" class="font-bold text-laranja-700">/bio</a>.</p>}
+    </div>
+  </div>
+
+  <form method="post" class="adm-card mt-6 grid gap-6 lg:grid-cols-[1fr_20rem]" data-form>
+    <input type="hidden" name="acao" value="criar" />
+    <div class="grid content-start gap-4">
+      <h2 class="text-lg font-extrabold">Novo aviso</h2>
+      <label class="adm-rotulo">Título<input name="titulo" required maxlength="80" class="adm-campo" placeholder="Ex.: Culto de Santa Ceia hoje" data-titulo /></label>
+      <label class="adm-rotulo">Mensagem<textarea name="corpo" required maxlength="300" rows="3" class="adm-campo" placeholder="Ex.: Às 19h. Venha com a família!" data-corpo></textarea>
+        <span class="adm-dica">Curta e direta: o celular mostra só as primeiras linhas.</span></label>
+      <label class="adm-rotulo">Ao tocar, abrir
+        <select class="adm-campo" data-pagina>
+          {PAGINAS.map(([v, r]) => <option value={v}>{r}</option>)}
+          <option value="">Outro endereço…</option>
+        </select>
+      </label>
+      <label class="adm-rotulo" data-outro hidden>Endereço<input name="url" value="/" class="adm-campo" placeholder="/blog/nome-do-post/ ou https://…" data-url /></label>
+      <fieldset class="grid gap-3 rounded-2xl border border-tinta/10 p-4 sm:grid-cols-[auto_1fr] sm:items-end">
+        <legend class="px-1 text-sm font-bold">Quando</legend>
+        <div class="flex gap-4 text-sm">
+          <label class="flex items-center gap-2"><input type="radio" name="quando" value="agora" checked class="accent-laranja-500" /> Agora</label>
+          <label class="flex items-center gap-2"><input type="radio" name="quando" value="agendar" class="accent-laranja-500" data-agendar /> Agendar</label>
+        </div>
+        <label class="adm-rotulo">Data e hora (horário de Brasília)<input type="datetime-local" name="agendado_para" class="adm-campo" value={daquiUmaHora} data-data /></label>
+      </fieldset>
+      <div><button class="btn btn-primario" data-enviar><Icone nome="sino" class="size-4" /> <span data-rotulo>Enviar agora</span></button></div>
+    </div>
+    <div>
+      <span class="adm-rotulo">Prévia</span>
+      <div class="mt-1.5 rounded-3xl bg-gradient-to-b from-[#3a3f4b] to-[#20232b] p-4">
+        <div class="flex gap-3 rounded-2xl bg-white/90 p-3 shadow-lg backdrop-blur">
+          <img src="/icone-192.png" alt="" class="size-9 shrink-0 rounded-lg" />
+          <div class="min-w-0 flex-1 text-[0.8rem] leading-snug">
+            <div class="flex justify-between gap-2 text-[0.7rem] text-tinta-suave"><span>Igreja MART · igrejamart.com.br</span><span>agora</span></div>
+            <b class="block truncate" data-p-titulo>Título do aviso</b>
+            <span class="line-clamp-3 text-tinta-suave" data-p-corpo>A mensagem aparece aqui.</span>
+          </div>
+        </div>
+      </div>
+      <p class="mt-2 text-xs text-tinta-suave">A aparência muda um pouco em cada celular.</p>
+    </div>
+  </form>
+
+  <h2 class="mt-8 mb-3 text-lg font-extrabold">Histórico</h2>
+  {envios.length ? (
+    <div class="adm-card overflow-x-auto p-0 sm:p-0">
+      <table class="adm-tabela">
+        <thead><tr><th>Aviso</th><th>Quando</th><th>Entregues</th><th></th></tr></thead>
+        <tbody>
+          {envios.map((e) => (
+            <tr>
+              <td class="max-w-md">
+                <span class={`adm-selo ${STATUS[e.status]?.[1] ?? ''}`}>{STATUS[e.status]?.[0] ?? e.status}</span>
+                <b class="mt-1 block">{e.titulo}</b>
+                <span class="line-clamp-2 text-xs text-tinta-suave">{e.corpo}</span>
+                <span class="text-xs text-tinta-suave">Abre: {e.url}</span>
+              </td>
+              <td class="whitespace-nowrap">{fmtDataHora(e.agendado_para)}</td>
+              <td class="text-sm whitespace-nowrap">{e.status === 'agendado' ? '—' : <>{e.enviados}/{e.total}{e.erros > 0 && <b class="block text-xs text-red-700">{e.erros} erro(s)</b>}{e.expiradas > 0 && <span class="block text-xs text-tinta-suave">{e.expiradas} saíram</span>}</>}</td>
+              <td class="text-right whitespace-nowrap">
+                <form method="post" class="inline-flex gap-1">
+                  <input type="hidden" name="id" value={e.id} />
+                  {e.status === 'agendado' && <button name="acao" value="cancelar" class="btn btn-contorno adm-btn-p" data-confirmar="Cancelar este aviso?">Cancelar</button>}
+                  {e.status !== 'enviando' && <button name="acao" value="excluir" class="btn btn-contorno adm-btn-p text-red-700" data-confirmar="Excluir do histórico?">Excluir</button>}
+                </form>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : <p class="adm-vazio">Nenhum aviso enviado ainda.</p>}
+</Admin>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-form]')!;
+  const q = <T extends HTMLElement>(s: string) => form.querySelector<T>(s)!;
+  const titulo = q<HTMLInputElement>('[data-titulo]'), corpo = q<HTMLTextAreaElement>('[data-corpo]');
+  const previa = () => {
+    q('[data-p-titulo]').textContent = titulo.value.trim() || 'Título do aviso';
+    q('[data-p-corpo]').textContent = corpo.value.trim() || 'A mensagem aparece aqui.';
+  };
+  titulo.addEventListener('input', previa); corpo.addEventListener('input', previa);
+
+  const pagina = q<HTMLSelectElement>('[data-pagina]'), url = q<HTMLInputElement>('[data-url]');
+  pagina.addEventListener('change', () => {
+    q('[data-outro]').hidden = pagina.value !== '';
+    url.value = pagina.value || '';
+    if (!pagina.value) url.focus();
+  });
+
+  const data = q<HTMLInputElement>('[data-data]');
+  const atualizar = () => {
+    const ag = q<HTMLInputElement>('[data-agendar]').checked;
+    q('[data-rotulo]').textContent = ag ? 'Agendar aviso' : 'Enviar agora';
+  };
+  form.querySelectorAll('[name="quando"]').forEach((r) => r.addEventListener('change', atualizar));
+  data.addEventListener('focus', () => { q<HTMLInputElement>('[data-agendar]').checked = true; atualizar(); });
+  atualizar();
+  form.addEventListener('submit', (e) => {
+    if (!q<HTMLInputElement>('[data-agendar]').checked && !confirm('Enviar este aviso agora para todos os inscritos?')) e.preventDefault();
+  });
+</script>
