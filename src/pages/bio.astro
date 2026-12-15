@@ -1,19 +1,56 @@
 ---
-// Link bio (/bio/; o antigo /links/ redireciona para cá): página única para colocar na bio do Instagram. Os botões vêm do painel (Link bio)
-// e passam pelo encurtador, então cada toque fica registrado nas métricas do link.
+// Link bio (/bio/; o antigo /links/ redireciona para cá): página única para colocar na bio do Instagram.
+// Topo com a foto de perfil e os destaques em stories (Cultos, Avisos e os stories do painel).
+// Os botões vêm do painel (Link bio) e passam pelo encurtador, então cada toque fica nas métricas do link.
 export const prerender = false;
 import '../styles/global.css';
+import '../styles/stories.css';
 import Icone from '../components/Icone.astro';
 import ReceberAvisos from '../components/ReceberAvisos.astro';
-import { SITE, fmtHora } from '../config/site';
+import { SITE } from '../config/site';
 import { todos, lerConfig } from '../lib/admin/db';
+import { lerAsset } from '../lib/admin/midia';
 import type { Link } from '../lib/admin/links';
+import type { Story } from '../scripts/stories/tipos';
+import perfil from '../assets/fotos/mart/perfil.jpg';
 
 const botoes = await todos<Pick<Link, 'codigo' | 'titulo' | 'icone'>>(
   'SELECT codigo, titulo, icone FROM links WHERE bio = 1 AND ativo = 1 ORDER BY bio_ordem, id');
 const descricao = await lerConfig('bio_descricao', 'Ministério Apostólico Restauração do Templo. Um lugar de acolhimento para conhecer a Deus, fazer amigos e recomeçar.');
 const destaque = await lerConfig('bio_destaque', '');
-const cultos = SITE.cultos;
+
+// ---------- Stories: os do painel (globais ou marcados para /bio/), com Cultos e Avisos sempre presentes
+const naBio = (paginas: string[]) => !paginas.length || paginas.some((p) => p === '/bio/' || (p.endsWith('*') && '/bio/'.startsWith(p.slice(0, -1))));
+const doPainel: Story[] = (await todos<{ chave: string; titulo: string; capa: string; slides: string; paginas: string | null }>(
+  'SELECT chave, titulo, capa, slides, paginas FROM stories WHERE ativo = 1 ORDER BY ordem, id'))
+  .map((s) => ({ id: s.chave, titulo: s.titulo, capa: s.capa, slides: JSON.parse(s.slides), paginas: (s.paginas ?? '').split('\n').filter(Boolean) }))
+  .filter((s) => s.slides.length && naBio(s.paginas));
+let padrao: Story[] = [];
+try { padrao = await lerAsset<Story[]>(Astro.url, '/dados/stories-padrao.json'); } catch { /* sem padrão */ }
+const base = doPainel.length ? doPainel : padrao;
+const cultos = base.find((s) => s.id === 'cultos') ?? padrao.find((s) => s.id === 'cultos');
+
+const LARANJA = 'linear-gradient(160deg, #ffb347 0%, #fb8300 55%, #c25a00 100%)';
+const avisos: Story = {
+  id: 'avisos',
+  titulo: 'Avisos',
+  capa: LARANJA,
+  slides: [
+    { fundo: LARANJA, cor: '#2a1d16', vpos: 'center', eyebrow: 'Avisos da igreja', titulo: 'Fique por dentro.', texto: 'Receba no celular os lembretes de culto, os eventos e os recados da MART.' },
+    {
+      fundo: 'linear-gradient(160deg, #fff6ea 0%, #ffe2bd 100%)', cor: '#2a1d16', vpos: 'center', duracao: 10,
+      eyebrow: 'Um toque e pronto', titulo: 'Sem cadastro e sem telefone.', texto: 'Você escolhe receber e pode desativar quando quiser.',
+      botao: { rotulo: 'Receber avisos', href: '#receber-avisos' },
+    },
+  ],
+};
+const stories: Story[] = [
+  ...(cultos ? [{ ...cultos, titulo: 'Cultos' }] : []),
+  avisos,
+  ...base.filter((s) => s.id !== 'cultos' && s.id !== 'avisos'),
+];
+const fundoCapa = (c: string) => (/^(linear-gradient|#|rgb)/.test(c) ? c : `center / cover no-repeat url("${c.replace(/"/g, '')}")`);
+
 const redes = [
   { href: SITE.redes.instagram, icone: 'instagram', rotulo: 'Instagram' },
   { href: SITE.redes.facebook, icone: 'facebook', rotulo: 'Facebook' },
@@ -23,7 +60,7 @@ const redes = [
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60');
 const imagem = new URL('/og-padrao.jpg', SITE.urlPublica).href;
-// Prévia dentro do painel: botões sem clique e sem contar visita
+// Prévia dentro do painel: sem cliques e sem contar visita
 const previa = Astro.url.searchParams.has('previa');
 ---
 <!doctype html>
@@ -34,9 +71,10 @@ const previa = Astro.url.searchParams.has('previa');
     <title>{SITE.nome} · Links</title>
     <meta name="description" content={descricao} />
     <link rel="canonical" href={new URL('/bio/', SITE.url).href} />
-    <meta name="theme-color" content="#2a1d16" />
+    <meta name="theme-color" content="#fffaf4" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:title" content={`${SITE.nome} · Links`} />
@@ -44,59 +82,115 @@ const previa = Astro.url.searchParams.has('previa');
     <meta property="og:image" content={imagem} />
     <meta name="twitter:card" content="summary_large_image" />
   </head>
-  <body class="min-h-dvh bg-tinta font-sans text-white antialiased">
-    <div class="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(251,131,0,0.28),transparent_60%)]"></div>
-    <main class="relative mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-12 pb-8">
+  <body class="min-h-dvh bg-creme font-sans text-tinta antialiased">
+    <div class="pointer-events-none fixed inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_at_top,rgba(251,131,0,0.18),transparent_70%)]"></div>
+    <main class="relative mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-10 pb-8" data-bio data-stories={JSON.stringify(stories)} data-previa={previa ? '1' : undefined}>
       <header class="text-center">
-        <span class="mx-auto flex size-24 items-center justify-center rounded-full bg-white p-3 shadow-lg shadow-black/30">
-          <img src="/marca/logo.png" alt="Logo da Igreja MART" class="h-full w-auto object-contain" width="96" height="96" />
-        </span>
+        <button type="button" data-story="0" class="bio-anel mx-auto block rounded-full p-[3px]" aria-label="Ver os stories da Igreja MART">
+          <span class="block rounded-full bg-creme p-[3px]">
+            <img src={perfil.src} alt="Igreja MART" width="112" height="112" class="size-28 rounded-full object-cover" />
+          </span>
+        </button>
         <h1 class="mt-4 text-2xl font-extrabold tracking-tight">{SITE.nome}</h1>
-        <p class="mt-1 text-sm text-white/70">{SITE.instagramUsuario}</p>
-        <p class="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-white/85">{descricao}</p>
+        <a href={SITE.redes.instagram} target="_blank" rel="noopener" class="mt-0.5 inline-block text-sm font-semibold text-laranja-700">{SITE.instagramUsuario}</a>
+        <p class="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-tinta-suave">{descricao}</p>
       </header>
 
-      {destaque && (
-        <p class="mt-6 rounded-2xl bg-laranja-500 px-4 py-3 text-center text-sm font-bold text-tinta">{destaque}</p>
+      {stories.length > 0 && (
+        <section aria-label="Destaques" class="-mx-5 mt-6">
+          <ul class:list={['flex gap-4 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', stories.length <= 4 && 'justify-center']}>
+            {stories.map((s, i) => (
+              <li class="shrink-0">
+                <button type="button" data-story={i} data-id={s.id} class="group flex w-[4.5rem] flex-col items-center gap-1.5">
+                  <span class="bio-anel rounded-full p-[2.5px]">
+                    <span class="block rounded-full bg-creme p-[2.5px]">
+                      <span class="relative flex size-[3.75rem] items-center justify-center overflow-hidden rounded-full transition group-hover:scale-105" style={`background:${fundoCapa(s.capa)}`}>
+                        {s.id === 'avisos' && <Icone nome="sino" class="size-6 text-tinta" />}
+                      </span>
+                    </span>
+                  </span>
+                  <span class="w-full truncate text-center text-xs font-semibold">{s.titulo}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      <nav class="mt-6 space-y-3" aria-label="Links da Igreja MART">
+      {destaque && (
+        <p class="mt-6 rounded-2xl bg-laranja-500 px-4 py-3 text-center text-sm font-bold text-tinta shadow-sm shadow-laranja-500/30">{destaque}</p>
+      )}
+
+      <div class="mt-3 [&_[data-botao]]:hidden [&_p]:rounded-xl [&_p]:bg-white [&_p]:px-3 [&_p]:py-2 [&_p]:text-center" id="receber-avisos">
+        <ReceberAvisos escuro={false} />
+      </div>
+
+      <nav class="mt-3 space-y-3" aria-label="Links da Igreja MART">
         {botoes.map((b) => (
-          <a href={`/l/${b.codigo}/`} tabindex={previa ? -1 : undefined} class:list={['group flex items-center gap-3 rounded-2xl bg-white/[0.07] px-4 py-3.5 font-bold ring-1 ring-white/10 transition hover:bg-laranja-500 hover:text-tinta hover:ring-laranja-500', previa && 'pointer-events-none']}>
-            <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-laranja-300 transition group-hover:bg-tinta/10 group-hover:text-tinta"><Icone nome={b.icone} class="size-5" /></span>
+          <a href={`/l/${b.codigo}/`} tabindex={previa ? -1 : undefined} class:list={['group flex items-center gap-3 rounded-2xl bg-white px-4 py-3 font-bold shadow-sm ring-1 shadow-tinta/5 ring-tinta/8 transition hover:-translate-y-0.5 hover:ring-laranja-400', previa && 'pointer-events-none']}>
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-laranja-50 text-laranja-700 transition group-hover:bg-laranja-500 group-hover:text-tinta"><Icone nome={b.icone} class="size-5" /></span>
             <span class="flex-1">{b.titulo}</span>
-            <Icone nome="seta" class="size-4 opacity-50 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
+            <Icone nome="seta" class="size-4 text-tinta-suave opacity-60 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
           </a>
         ))}
       </nav>
 
-      {!previa && <ReceberAvisos class="mt-3 [&_button]:w-full [&_button]:rounded-2xl [&_button]:py-3.5 [&_p]:text-center" />}
-
-      <section class="mt-8 rounded-2xl bg-white/[0.04] p-4 ring-1 ring-white/10">
-        <h2 class="flex items-center gap-2 text-sm font-extrabold"><Icone nome="relogio" class="size-4 text-laranja-300" /> Nossos cultos</h2>
-        <ul class="mt-2 divide-y divide-white/10 text-sm">
-          {cultos.map((c) => (
-            <li class="flex items-baseline justify-between gap-3 py-2">
-              <span><b>{c.diaNome}</b> <span class="text-white/60">· {c.nome}</span></span>
-              <span class="shrink-0 font-bold text-laranja-300">{fmtHora(c.inicio)}</span>
-            </li>
-          ))}
-        </ul>
-        <p class="mt-2 flex items-start gap-2 text-xs text-white/60"><Icone nome="local" class="mt-0.5 size-3.5 shrink-0" /> {SITE.endereco.rua} · {SITE.endereco.bairro}, {SITE.endereco.cidade}</p>
-      </section>
-
       {redes.length > 0 && (
         <div class="mt-8 flex justify-center gap-3">
           {redes.map((r) => (
-            <a href={r.href} target="_blank" rel="noopener" aria-label={r.rotulo} class="flex size-11 items-center justify-center rounded-full bg-white/10 transition hover:bg-laranja-500 hover:text-tinta"><Icone nome={r.icone} /></a>
+            <a href={r.href} target="_blank" rel="noopener" aria-label={r.rotulo} class="flex size-11 items-center justify-center rounded-full bg-white text-tinta shadow-sm ring-1 ring-tinta/8 transition hover:bg-laranja-500"><Icone nome={r.icone} /></a>
           ))}
         </div>
       )}
 
-      <footer class="mt-auto pt-10 text-center text-xs text-white/40">
-        <a href="/" class="hover:text-white/70">igrejamart.com.br</a>
+      <footer class="mt-auto pt-10 text-center text-xs text-tinta-suave">
+        <p>{SITE.endereco.rua} · {SITE.endereco.bairro}, {SITE.endereco.cidade}</p>
+        <a href="/" class="mt-1 inline-block font-semibold hover:text-tinta">igrejamart.com.br</a>
       </footer>
     </main>
+
+    <style>
+      .bio-anel { background: conic-gradient(from 200deg, #ffb347, #fb8300, #c25a00, #fb8300, #ffb347); }
+      .bio-anel.visto { background: rgb(42 29 22 / 0.15); }
+    </style>
+
+    <script>
+      import { abrirPlayer, storiesVistos } from '../scripts/stories/player';
+      import type { Story } from '../scripts/stories/tipos';
+
+      const raiz = document.querySelector<HTMLElement>('[data-bio]')!;
+      const stories = JSON.parse(raiz.dataset.stories || '[]') as Story[];
+      const previa = !!raiz.dataset.previa;
+
+      // Anel cinza nos destaques já vistos; o anel da foto fica cinza quando todos foram vistos
+      const pintar = () => {
+        const vistos = storiesVistos();
+        raiz.querySelectorAll<HTMLElement>('[data-id]').forEach((b) => b.querySelector('.bio-anel')?.classList.toggle('visto', vistos.includes(b.dataset.id!)));
+        raiz.querySelector('header .bio-anel')?.classList.toggle('visto', stories.every((s) => vistos.includes(s.id)));
+      };
+      pintar();
+
+      raiz.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('[data-story]');
+        if (!b || previa || !stories.length) return;
+        let inicio = Number(b.dataset.story);
+        // Foto de perfil: começa pelo primeiro story ainda não visto
+        if (!b.dataset.id) {
+          const vistos = storiesVistos();
+          inicio = Math.max(0, stories.findIndex((s) => !vistos.includes(s.id)));
+        }
+        abrirPlayer(stories, inicio, pintar);
+      });
+
+      // Botão "Receber avisos" do story: aciona a inscrição nas notificações
+      const pedirAvisos = () => {
+        if (location.hash !== '#receber-avisos') return;
+        history.replaceState(null, '', location.pathname + location.search);
+        document.querySelector<HTMLButtonElement>('#receber-avisos [data-botao]')?.click();
+      };
+      // Só pelo toque no story: o navegador exige um toque para pedir permissão de notificação
+      addEventListener('hashchange', pedirAvisos);
+    </script>
     {!previa && (
       <script>
         import { registrar } from '../scripts/estatisticas';
