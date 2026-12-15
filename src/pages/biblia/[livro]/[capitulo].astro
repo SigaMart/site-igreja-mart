@@ -67,14 +67,25 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
   const lista = document.getElementById('versos');
   const barra = document.getElementById('barra');
   const sel = new Set();
+  // Junta números em faixas: [1,2,3,5] -> "1-3,5"
+  const faixas = (nums) => {
+    const partes = [];
+    for (let i = 0; i < nums.length; i++) {
+      let j = i;
+      while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++;
+      partes.push(j > i ? `${nums[i]}-${nums[j]}` : `${nums[i]}`);
+      i = j;
+    }
+    return partes.join(',');
+  };
   const atualizar = () => {
     lista.querySelectorAll('li').forEach((li) => li.setAttribute('aria-selected', sel.has(+li.dataset.v) ? 'true' : 'false'));
     if (!sel.size) { barra.hidden = true; return; }
     const nums = [...sel].sort((a, b) => a - b);
-    const faixa = nums.length > 1 && nums[nums.length - 1] - nums[0] === nums.length - 1 ? `${nums[0]}-${nums[nums.length - 1]}` : nums.join(',');
+    const faixa = faixas(nums);
     const ref = `${nomeLivro} ${cap}:${faixa}`;
     const texto = nums.map((n) => document.getElementById('v' + n).lastChild.textContent.trim()).join(' ');
-    const msg = `“${texto}”\n${ref}\n\n${location.origin}${location.pathname}#v${nums[0]}`;
+    const msg = `“${texto}”\n${ref}\n\n${location.origin}${location.pathname}#v${faixa}`;
     document.getElementById('barra-ref').textContent = ref;
     document.getElementById('b-whats').href = 'https://wa.me/?text=' + encodeURIComponent('📖 ' + msg);
     document.getElementById('b-stories').onclick = () => document.querySelector('criar-story[data-nome=biblia]').abrirCom(texto, ref);
@@ -90,7 +101,16 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
     sel.has(v) ? sel.delete(v) : sel.add(v);
     atualizar();
   });
-  // Destaca o versículo vindo de um link (#v16)
-  const m = location.hash.match(/^#v(\d+)$/);
-  if (m) { sel.add(+m[1]); atualizar(); }
+  // Destaca os versículos vindos de um link (#v16, #v1-5 ou #v1-3,7)
+  const m = location.hash.match(/^#v(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)$/);
+  if (m) {
+    for (const p of m[1].split(",")) {
+      const [a, b = a] = p.split("-").map(Number);
+      for (let v = Math.min(a, b); v <= Math.max(a, b); v++) if (document.getElementById("v" + v)) sel.add(v);
+    }
+    if (sel.size) {
+      atualizar();
+      document.getElementById("v" + Math.min(...sel))?.scrollIntoView({ block: "start" });
+    }
+  }
 </script>

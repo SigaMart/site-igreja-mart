@@ -7,8 +7,8 @@ import type { Story } from '../scripts/stories/tipos';
 import adoracao from '../assets/fotos/mart/adoracao.jpg';
 import reunidos from '../assets/fotos/mart/reunidos.jpg';
 import congregacao from '../assets/fotos/mart/congregacao.jpg';
-import louvor from '../assets/fotos/mart/louvor.jpg';
 import cultoAtual from '../assets/fotos/mart/culto-atual.jpg';
+import louvorCulto from '../assets/fotos/mart/louvor-culto.jpg';
 import pregacao from '../assets/fotos/mart/pregacao.jpg';
 import adoracao2 from '../assets/fotos/mart/adoracao2.jpg';
 import natureza1 from '../assets/fotos/natureza/paisagem-1.jpg';
@@ -23,7 +23,7 @@ const verso = (ref: string, limpar?: RegExp) => {
   return { texto: limpar ? p.texto.replace(limpar, '') : p.texto, referencia: p.referencia };
 };
 
-const fotosCultos = [congregacao, louvor, cultoAtual];
+const fotosCultos = [congregacao, louvorCulto, cultoAtual];
 
 let memoria: Promise<Story[]> | undefined;
 export const storiesPadrao = () => (memoria ??= montar());
