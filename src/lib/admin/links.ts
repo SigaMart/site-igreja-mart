@@ -9,6 +9,9 @@ export type Link = {
   bio: number; bio_ordem: number; ativo: number; criado_em: string;
 };
 
+/** Apresentação padrão do link bio (explica o nome da igreja). */
+export const BIO_DESCRICAO = 'Ministério Apostólico Restauração do Templo. Somos um só corpo, templo do Espírito Santo, unidos para adorar a Deus e fazer a Sua vontade.';
+
 /** Ícones que fazem sentido em botões de link. */
 export const ICONES_LINK: [NomeIcone, string][] = [
   ['link', 'Link'], ['casa', 'Site'], ['calendario', 'Agenda'], ['maos', 'Oração'], ['sol', 'Devocional'],

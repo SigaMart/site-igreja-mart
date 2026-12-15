@@ -10,13 +10,13 @@ import ReceberAvisos from '../components/ReceberAvisos.astro';
 import { SITE } from '../config/site';
 import { todos, lerConfig } from '../lib/admin/db';
 import { lerAsset } from '../lib/admin/midia';
-import type { Link } from '../lib/admin/links';
+import { BIO_DESCRICAO, type Link } from '../lib/admin/links';
 import type { Story } from '../scripts/stories/tipos';
 import perfil from '../assets/fotos/mart/perfil.jpg';
 
 const botoes = await todos<Pick<Link, 'codigo' | 'titulo' | 'icone'>>(
   'SELECT codigo, titulo, icone FROM links WHERE bio = 1 AND ativo = 1 ORDER BY bio_ordem, id');
-const descricao = await lerConfig('bio_descricao', 'Ministério Apostólico Restauração do Templo. Um lugar de acolhimento para conhecer a Deus, fazer amigos e recomeçar.');
+const descricao = await lerConfig('bio_descricao', BIO_DESCRICAO);
 const destaque = await lerConfig('bio_destaque', '');
 
 // ---------- Stories: os do painel (globais ou marcados para /bio/), com Cultos e Avisos sempre presentes

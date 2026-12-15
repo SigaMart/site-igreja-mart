@@ -48,6 +48,9 @@ const MIGRACOES: string[] = [
   `CREATE TABLE push_inscricoes (id INTEGER PRIMARY KEY, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, dispositivo TEXT, criado_em TEXT DEFAULT (datetime('now')));
    CREATE TABLE push_envios (id INTEGER PRIMARY KEY, titulo TEXT NOT NULL, corpo TEXT NOT NULL, url TEXT, agendado_para TEXT NOT NULL, status TEXT DEFAULT 'agendado', total INTEGER DEFAULT 0, enviados INTEGER DEFAULT 0, erros INTEGER DEFAULT 0, expiradas INTEGER DEFAULT 0, cursor INTEGER DEFAULT 0, criado_em TEXT DEFAULT (datetime('now')));
    CREATE INDEX push_fila ON push_envios(status, agendado_para);`,
+  // 8: apresentação do link bio passa a explicar o nome (somos o templo do Espírito Santo); só troca se ainda era o texto antigo
+  `UPDATE config SET valor = 'Ministério Apostólico Restauração do Templo. Somos um só corpo, templo do Espírito Santo, unidos para adorar a Deus e fazer a Sua vontade.'
+   WHERE chave = 'bio_descricao' AND valor IN ('Ministério Apostólico Restauração do Templo. Somos templo do Espírito Santo, e você também. Aqui é a sua casa: um lugar para ser acolhido, cuidado e restaurado pela presença de Deus.','Ministério Apostólico Restauração do Templo. Um lugar de acolhimento para conhecer a Deus, fazer amigos e recomeçar.', 'Ministério Apostólico Restauração do Templo. Somos o templo do Espírito Santo (1 Coríntios 6:19), e nossa missão é ver cada vida restaurada como morada de Deus.');`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição

@@ -5,7 +5,7 @@ export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
 import Icone from '../../components/Icone.astro';
 import { todos, um, executar, lerConfig, gravarConfig, utcParaBr } from '../../lib/admin/db';
-import { ICONES_LINK, gerarCodigo, limparDestino, type Link } from '../../lib/admin/links';
+import { BIO_DESCRICAO, ICONES_LINK, gerarCodigo, limparDestino, type Link } from '../../lib/admin/links';
 
 const volta = (msg: string, chave = 'ok') => Astro.redirect(`/admin/link-bio/?${chave}=${encodeURIComponent(msg)}`);
 
@@ -48,7 +48,7 @@ const botoes = await todos<Link & { total: number; semana: number }>(
    WHERE l.bio = 1 GROUP BY l.id ORDER BY l.bio_ordem, l.id`,
   new Date(Date.parse(`${utcParaBr(new Date().toISOString()).slice(0, 10)}T12:00:00Z`) - 6 * 86400_000).toISOString().slice(0, 10));
 const visitas = (await um<{ n: number }>("SELECT COUNT(*) n FROM visitas WHERE caminho IN ('/bio/', '/links/') AND dia >= date('now', '-30 days')"))?.n ?? 0;
-const descricao = await lerConfig('bio_descricao', 'Ministério Apostólico Restauração do Templo. Um lugar de acolhimento para conhecer a Deus, fazer amigos e recomeçar.');
+const descricao = await lerConfig('bio_descricao', BIO_DESCRICAO);
 const destaque = await lerConfig('bio_destaque', '');
 const enderecoBio = `${Astro.url.origin}/bio/`;
 const fmt = (n: number | null) => (n ?? 0).toLocaleString('pt-BR');
