@@ -60,8 +60,8 @@ const { agendados = 0 } = Astro.props;
         <Icone nome="imagem" class="size-4 text-[#54656f]" /><span class="min-w-0 flex-1 truncate">Anexo atual: <b data-anexo-atual-nome></b></span>
         <button type="button" data-tirar-anexo-atual class="text-[#54656f] hover:text-[#111b21]" aria-label="Tirar o anexo atual"><Icone nome="fechar" class="size-4" /></button>
       </div>
-      <div data-anexo hidden class="mb-2 flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
-        <Icone nome="imagem" class="size-4 text-[#54656f]" /><span data-anexo-nome class="min-w-0 flex-1 truncate"></span>
+      <div data-anexo hidden class="mb-2 flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm">
+        <span data-anexo-previa class="flex shrink-0 items-center"><Icone nome="imagem" class="size-4 text-[#54656f]" /></span><span data-anexo-nome class="min-w-0 flex-1 truncate"></span>
         <button type="button" data-tirar-anexo class="text-[#54656f] hover:text-[#111b21]" aria-label="Remover anexo"><Icone nome="fechar" class="size-4" /></button>
       </div>
       <div data-agenda hidden class="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
@@ -426,10 +426,18 @@ const { agendados = 0 } = Astro.props;
       // Enter envia; Shift+Enter quebra a linha (no celular, Enter só quebra a linha)
       if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) { e.preventDefault(); form.requestSubmit(); }
     });
+    // Prévia do anexo: miniatura da imagem ou do vídeo antes de enviar
+    const ICONE_ANEXO = $('[data-anexo-previa]').innerHTML;
+    let urlAnexo = '';
+    const miniatura = (f: File, url: string, classe: string) => f.type.startsWith('image/') ? `<img src="${url}" alt="" class="${classe} object-cover">`
+      : f.type.startsWith('video/') ? `<video src="${url}" muted preload="metadata" class="${classe} object-cover"></video>` : '';
     arquivo.addEventListener('change', () => {
       const f = arquivo.files?.[0];
       $('[data-anexo]').hidden = !f;
       $('[data-anexo-nome]').textContent = f ? `${f.name} (${(f.size / 1048576).toFixed(1)} MB)` : '';
+      if (urlAnexo) URL.revokeObjectURL(urlAnexo);
+      urlAnexo = f && /^(image|video)\//.test(f.type) ? URL.createObjectURL(f) : '';
+      $('[data-anexo-previa]').innerHTML = f && urlAnexo ? miniatura(f, urlAnexo, 'h-24 max-w-40 rounded-md') : ICONE_ANEXO;
     });
     $('[data-tirar-anexo]').addEventListener('click', () => { arquivo.value = ''; arquivo.dispatchEvent(new Event('change')); });
 
@@ -522,7 +530,8 @@ const { agendados = 0 } = Astro.props;
       // Balão provisório; a caixa de texto já fica livre
       const prov = document.createElement('div');
       prov.className = 'wa-balao eu cauda opacity-70';
-      prov.innerHTML = `${f ? `<span class="mb-1 block text-xs font-semibold">Anexo: ${esc(f.name)}</span>` : ''}<span${attrLink(txt, !!f)}>${formatar(txt)}</span><span class="wa-hora" data-estado>${agendada ? 'agendando…' : 'enviando…'}</span>`;
+      const urlProv = f && /^(image|video)\//.test(f.type) ? URL.createObjectURL(f) : '';
+      prov.innerHTML = `${f ? (urlProv ? miniatura(f, urlProv, 'mb-1 block max-h-64 rounded-md') : `<span class="mb-1 block text-xs font-semibold">Anexo: ${esc(f.name)}</span>`) : ''}<span${attrLink(txt, !!f)}>${formatar(txt)}</span><span class="wa-hora" data-estado>${agendada ? 'agendando…' : 'enviando…'}</span>`;
       msgsEl.append(prov); msgsEl.scrollTop = msgsEl.scrollHeight;
       provisorios.set(prov, conversa.jid);
       pintarCapas(prov);
