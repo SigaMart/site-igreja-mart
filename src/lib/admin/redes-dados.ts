@@ -38,6 +38,8 @@ export async function carregar(dias: number) {
   }
   return {
     hoje, desde, antes, perfis, historico,
+    /** Todas as carregadas, da mais nova para a mais antiga (para a prévia dos perfis) */
+    recentes: posts,
     atuais: posts.filter((p) => p.dia >= desde),
     anteriores: posts.filter((p) => p.dia >= antes && p.dia < desde),
     /** As publicações coletadas deste perfil alcançam essa data? (alcance = último dia já buscado) */

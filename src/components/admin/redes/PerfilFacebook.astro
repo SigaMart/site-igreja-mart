@@ -1,0 +1,61 @@
+---
+// Perfil com a cara do Facebook: capa, foto sobre a capa, apresentação e as publicações em formato de feed.
+import Icone from '../../Icone.astro';
+import { linkPerfil, type Perfil } from '../../../lib/admin/redes';
+import { dataCheia, fmt, type PostMetrica } from '../../../lib/admin/redes-dados';
+interface Props { perfil: Perfil; posts: PostMetrica[]; verTodas: string; quantos?: number }
+const { perfil: p, posts, verTodas, quantos = 3 } = Astro.props;
+/** "5 min", "3 h", "2 d" e, depois de uma semana, a data */
+const quando = (x: PostMetrica) => {
+  const min = Math.max(1, Math.round((Date.now() - Date.parse(x.publicado_em)) / 60_000));
+  return min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : min < 10080 ? `${Math.floor(min / 1440)} d` : dataCheia(x.dia);
+};
+---
+<section class="plataforma @container min-w-0 overflow-hidden rounded-2xl border border-[#dadde1] bg-[#f0f2f5] text-[#080809]">
+  <div class="bg-white shadow-sm">
+    <div class="h-32 bg-gradient-to-br from-[#0866ff] to-[#7db4ff] @lg:h-52">
+      {p.capa && <img src={`/midia/${p.capa}/`} alt="" class="size-full object-cover" />}
+    </div>
+    <div class="px-5 pb-5">
+      <div class="-mt-9 flex flex-wrap items-end gap-x-4 gap-y-3">
+        {p.foto ? <img src={`/midia/${p.foto}/`} alt="" class="size-24 rounded-full bg-white object-cover ring-4 ring-white @lg:size-36" /> : <span class="block size-24 rounded-full bg-[#e4e6eb] ring-4 ring-white @lg:size-36"></span>}
+        <div class="min-w-0 flex-1 basis-32 pb-1">
+          <h2 class="truncate text-2xl font-bold @lg:text-3xl">{p.nome ?? p.usuario}</h2>
+          {p.seguidores !== null && <p class="text-[0.95rem] text-[#65686c]"><b class="font-semibold">{fmt(p.seguidores)}</b> seguidores</p>}
+        </div>
+        <a href={linkPerfil(p)} target="_blank" rel="noopener" class="mb-1.5 flex items-center gap-1.5 rounded-lg bg-[#0866ff] px-4 py-2 text-sm font-semibold text-white hover:bg-[#075ce5]"><Icone nome="facebook" class="size-4" /> Ver no Facebook</a>
+      </div>
+      {p.bio && <p class="mt-4 border-t border-[#dadde1] pt-3 text-center text-[0.95rem] whitespace-pre-line">{p.bio}</p>}
+    </div>
+  </div>
+  <div class="mx-auto max-w-[36rem] space-y-3 p-3 @lg:py-4">
+    <div class="flex items-center justify-between px-1"><h3 class="text-lg font-bold">Publicações</h3><a href={verTodas} class="text-sm text-[#0064d1] hover:underline">Ver todas</a></div>
+    {posts.slice(0, quantos).map((x) => (
+      <article class="overflow-hidden rounded-xl bg-white shadow-sm">
+        <div class="flex items-center gap-2.5 px-4 pt-3.5">
+          {p.foto ? <img src={`/midia/${p.foto}/`} alt="" class="size-10 rounded-full object-cover" /> : <span class="block size-10 rounded-full bg-[#e4e6eb]"></span>}
+          <span class="min-w-0 leading-tight"><b class="block truncate text-[0.95rem] font-semibold">{p.nome ?? p.usuario}</b><a href={x.url} target="_blank" rel="noopener" title={dataCheia(x.dia)} class="flex items-center gap-1 text-xs text-[#65686c] hover:underline">{quando(x)} · <Icone nome="globo" class="size-3" /></a></span>
+        </div>
+        {x.legenda && <p class="mx-4 mt-2.5 line-clamp-4 text-[0.95rem] leading-snug whitespace-pre-line">{x.legenda}</p>}
+        {x.miniatura && (
+          <a href={x.url} target="_blank" rel="noopener" class="relative mt-3 block bg-black" aria-label="Abrir a publicação no Facebook">
+            <img src={`/midia/${x.miniatura}/`} alt="" loading="lazy" class="mx-auto max-h-[26rem] w-full object-contain" />
+            {(x.tipo === 'reel' || x.tipo === 'video') && <span class="absolute inset-0 flex items-center justify-center"><span class="flex size-14 items-center justify-center rounded-full bg-black/55 pl-1 text-white ring-2 ring-white"><Icone nome="play" class="size-6 fill-white" /></span></span>}
+          </a>
+        )}
+        <div class="flex items-center justify-between gap-3 px-4 py-3 text-sm text-[#65686c]">
+          <span class="flex items-center gap-1.5">
+            <span class="flex -space-x-1"><i class="z-1 flex size-5 items-center justify-center rounded-full bg-[#0866ff] text-white ring-2 ring-white"><svg class="size-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 10h4v11H2zM8 21h9.5a2.5 2.5 0 0 0 2.4-1.8l2-7A2.5 2.5 0 0 0 19.500 9H15l.8-4.200A2.300 2.300 0 0 0 11.600 3.200L8 10z" /></svg></i><i class="flex size-5 items-center justify-center rounded-full bg-[#f3425f] text-white ring-2 ring-white"><Icone nome="coracao" class="size-3 fill-white" /></i></span>
+            {x.curtidas === null ? 'Reações ocultas' : fmt(x.curtidas)}
+          </span>
+          <span class="text-right">{[x.comentarios !== null && `${fmt(x.comentarios)} ${x.comentarios === 1 ? 'comentário' : 'comentários'}`, x.visualizacoes !== null && `${fmt(x.visualizacoes)} visualizações`].filter(Boolean).join(' · ')}</span>
+        </div>
+      </article>
+    ))}
+    {!posts.length && <p class="rounded-xl bg-white p-8 text-center text-sm text-[#65686c]">Nenhuma publicação recente. Clique em Atualizar agora para buscar.</p>}
+  </div>
+</section>
+
+<style>
+  .plataforma { font-family: 'Segoe UI Historic', 'Segoe UI', Helvetica, Arial, sans-serif; letter-spacing: normal; }
+</style>

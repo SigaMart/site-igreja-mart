@@ -321,11 +321,13 @@ export async function atualizarRedesAutomatico() {
   if (Number(utcParaBr(new Date().toISOString()).slice(11, 13)) < 6) return;
   const freq = await lerConfig('redes_frequencia', 'diaria');
   if (freq === 'manual' || !(await lerConfig('redes_scrape_chave'))) return;
-  // Histórico incompleto continua no minuto seguinte. Se deu erro (ou foi cortado), só tenta de novo depois de 6 horas
+  // Histórico incompleto continua no minuto seguinte. Se foi cortado no meio, retoma em 15 minutos;
+  // se deu erro, só tenta de novo depois de 6 horas
   const p = await um<{ id: number }>(
     `SELECT id FROM redes_perfis WHERE (atualizado_dia IS NULL OR atualizado_dia <= ?) AND (ocupado_em IS NULL OR ocupado_em < ?)
-       AND (tentado_em IS NULL OR tentado_em < ? OR (historico = 0 AND erro IS NULL)) ORDER BY proprio DESC, id LIMIT 1`,
-    somarDias(hojeBr(), freq === 'semanal' ? -7 : -1), new Date(Date.now() - 5 * 60_000).toISOString(), new Date(Date.now() - 6 * 3600_000).toISOString());
+       AND (tentado_em IS NULL OR tentado_em < ? OR (historico = 0 AND (erro IS NULL OR (erro = ? AND tentado_em < ?)))) ORDER BY proprio DESC, id LIMIT 1`,
+    somarDias(hojeBr(), freq === 'semanal' ? -7 : -1), new Date(Date.now() - 5 * 60_000).toISOString(), new Date(Date.now() - 6 * 3600_000).toISOString(),
+    INTERROMPIDA, new Date(Date.now() - 15 * 60_000).toISOString());
   if (p) await atualizarPerfil(p.id);
 }
 

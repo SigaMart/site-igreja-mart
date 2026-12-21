@@ -6,12 +6,14 @@ import Icone from '../../../components/Icone.astro';
 import CartaoPost from '../../../components/admin/redes/CartaoPost.astro';
 import Miniatura from '../../../components/admin/redes/Miniatura.astro';
 import GraficoSeguidores from '../../../components/admin/redes/GraficoSeguidores.astro';
-import GraficoInteracoes from '../../../components/admin/redes/GraficoInteracoes.astro';
+import SecaoInteracoes from '../../../components/admin/redes/SecaoInteracoes.astro';
+import PerfilInstagram from '../../../components/admin/redes/PerfilInstagram.astro';
+import PerfilFacebook from '../../../components/admin/redes/PerfilFacebook.astro';
 import BarrasMedia from '../../../components/admin/redes/BarrasMedia.astro';
 import { fmtDataHora, lerConfig } from '../../../lib/admin/db';
 import { linkPerfil, ocupado, REDES, TIPOS, type Rede } from '../../../lib/admin/redes';
 import {
-  carregar, crescimento, CRITERIOS, curto, dataCheia, faixas, fmt, pct, porFormato, porHashtag, porHorario, porSemana, ranquear, sinal, somar, taxaMedia, valorTexto, type Criterio,
+  carregar, crescimento, CRITERIOS, curto, dataCheia, fmt, pct, porFormato, porHashtag, porHorario, porSemana, ranquear, sinal, somar, taxaMedia, valorTexto, type Criterio,
 } from '../../../lib/admin/redes-dados';
 
 const q = Astro.url.searchParams;
@@ -154,38 +156,40 @@ const maxSeg = Math.max(1, ...rankPerfis.map((r) => r.p.seguidores!));
             ))}
           </div>
 
-          <div class:list={['grid gap-5', meus.length > 1 && 'lg:grid-cols-2']}>
+          {/* Perfis com a cara de cada rede; com uma rede só, os gráficos ficam ao lado */}
+          <div class="grid items-start gap-5 lg:grid-cols-2">
             {meus.map((p) => {
-              const c = cresc.get(p.id)!;
-              return (
-                <section class="adm-card min-w-0">
-                  <div class="flex items-center gap-3">
-                    <span class="relative shrink-0">
-                      {p.foto ? <img src={`/midia/${p.foto}/`} alt="" class="size-12 rounded-full object-cover ring-1 ring-tinta/10" /> : <span class="block size-12 rounded-full bg-areia"></span>}
-                      <span class="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-md text-white ring-2 ring-white" style={`background:${REDES[p.rede].cor}`}><Icone nome={p.rede} class="size-3" /></span>
-                    </span>
-                    <span class="min-w-0 flex-1 leading-tight">
-                      <h2 class="font-extrabold">Seguidores no {REDES[p.rede].nome}</h2>
-                      <a href={linkPerfil(p)} target="_blank" rel="noopener" class="block truncate text-xs text-tinta-suave hover:underline">{p.rede === 'instagram' ? `@${p.usuario}` : p.nome ?? p.usuario}</a>
-                    </span>
-                    <span class="text-right leading-tight">
-                      <b class="block text-2xl font-extrabold tracking-tight">{p.seguidores === null ? '–' : fmt(p.seguidores)}</b>
-                      {c.ganho !== null && <span class="text-xs whitespace-nowrap text-tinta-suave" title={`Desde ${dataCheia(c.base!)}`}><b class:list={[c.ganho > 0 && 'text-green-700', c.ganho < 0 && 'text-red-700']}>{sinal(c.ganho)}</b>{c.perc !== null && ` (${pct(c.perc)})`}</span>}
-                    </span>
-                  </div>
-                  <GraficoSeguidores pontos={c.serie} cor={REDES[p.rede].cor} nome={REDES[p.rede].nome} />
-                </section>
-              );
+              const dele = d.recentes.filter((x) => x.perfil_id === p.id), todas = link({ aba: 'publicacoes', rede: p.rede });
+              return p.rede === 'instagram' ? <PerfilInstagram perfil={p} posts={dele} verTodas={todas} /> : <PerfilFacebook perfil={p} posts={dele} verTodas={todas} quantos={meus.length > 1 ? 2 : 3} />;
             })}
+            <div class:list={['grid gap-5', meus.length > 1 && 'lg:col-span-2 lg:grid-cols-2']}>
+              {meus.map((p) => {
+                const c = cresc.get(p.id)!;
+                return (
+                  <section class="adm-card min-w-0">
+                    <div class="flex items-center gap-3">
+                      <span class="relative shrink-0">
+                        {p.foto ? <img src={`/midia/${p.foto}/`} alt="" class="size-12 rounded-full object-cover ring-1 ring-tinta/10" /> : <span class="block size-12 rounded-full bg-areia"></span>}
+                        <span class="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-md text-white ring-2 ring-white" style={`background:${REDES[p.rede].cor}`}><Icone nome={p.rede} class="size-3" /></span>
+                      </span>
+                      <span class="min-w-0 flex-1 leading-tight">
+                        <h2 class="font-extrabold">Seguidores no {REDES[p.rede].nome}</h2>
+                        <a href={linkPerfil(p)} target="_blank" rel="noopener" class="block truncate text-xs text-tinta-suave hover:underline">{p.rede === 'instagram' ? `@${p.usuario}` : p.nome ?? p.usuario}</a>
+                      </span>
+                      <span class="text-right leading-tight">
+                        <b class="block text-2xl font-extrabold tracking-tight">{p.seguidores === null ? '–' : fmt(p.seguidores)}</b>
+                        {c.ganho !== null && <span class="text-xs whitespace-nowrap text-tinta-suave" title={`Desde ${dataCheia(c.base!)}`}><b class:list={[c.ganho > 0 && 'text-green-700', c.ganho < 0 && 'text-red-700']}>{sinal(c.ganho)}</b>{c.perc !== null && ` (${pct(c.perc)})`}</span>}
+                      </span>
+                    </div>
+                    <GraficoSeguidores pontos={c.serie} cor={REDES[p.rede].cor} nome={REDES[p.rede].nome} />
+                  </section>
+                );
+              })}
+              {meus.length === 1 && <SecaoInteracoes posts={posts} redes={redes} desde={d.desde} hoje={d.hoje} dias={dias} />}
+            </div>
           </div>
 
-          <section class="adm-card">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div><h2 class="font-extrabold">Interações por {dias <= 30 ? 'dia' : dias <= 90 ? 'semana' : 'mês'}</h2><p class="text-xs text-tinta-suave">Curtidas, reações e comentários, pela data da publicação</p></div>
-              {redes.length > 1 && <span class="flex gap-4 text-xs font-semibold text-tinta-suave">{redes.map((r) => <span class="flex items-center gap-1.5"><i class="size-2.5 rounded-sm" style={`background:${REDES[r].cor}`}></i>{REDES[r].nome}</span>)}</span>}
-            </div>
-            {posts.length ? <GraficoInteracoes dados={faixas(posts, d.desde, d.hoje, dias)} redes={redes} /> : <p class="mt-4 rounded-xl bg-creme p-8 text-center text-sm text-tinta-suave">Nenhuma publicação neste período.</p>}
-          </section>
+          {meus.length > 1 && <SecaoInteracoes posts={posts} redes={redes} desde={d.desde} hoje={d.hoje} dias={dias} />}
 
           {posts.length > 0 && (
             <section>
