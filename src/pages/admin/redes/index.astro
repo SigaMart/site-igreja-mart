@@ -9,7 +9,7 @@ import GraficoSeguidores from '../../../components/admin/redes/GraficoSeguidores
 import GraficoInteracoes from '../../../components/admin/redes/GraficoInteracoes.astro';
 import BarrasMedia from '../../../components/admin/redes/BarrasMedia.astro';
 import { fmtDataHora, lerConfig } from '../../../lib/admin/db';
-import { linkPerfil, REDES, TIPOS, type Rede } from '../../../lib/admin/redes';
+import { linkPerfil, ocupado, REDES, TIPOS, type Rede } from '../../../lib/admin/redes';
 import {
   carregar, crescimento, CRITERIOS, curto, dataCheia, faixas, fmt, pct, porFormato, porHashtag, porHorario, porSemana, ranquear, sinal, somar, taxaMedia, valorTexto, type Criterio,
 } from '../../../lib/admin/redes-dados';
@@ -42,9 +42,9 @@ const ids = new Set(meus.map((p) => p.id));
 const posts = d.atuais.filter((p) => ids.has(p.perfil_id));
 const antes = d.anteriores.filter((p) => ids.has(p.perfil_id));
 const redes = [...new Set(meus.map((p) => p.rede))];
-const temDados = d.perfis.some((p) => p.historico);
+const temDados = d.perfis.some((p) => p.seguidores !== null);
 const ultima = d.perfis.map((p) => p.atualizado_em).filter(Boolean).sort().at(-1);
-const comErro = d.perfis.filter((p) => p.erro);
+const comErro = d.perfis.filter((p) => p.erro && !ocupado(p));
 const nomePeriodo = PERIODOS.find(([n]) => n === dias)![1];
 
 // Visão geral
@@ -63,7 +63,7 @@ const kpis = [
   { rotulo: 'Visualizações de vídeo', valor: posts.some((p) => p.visualizacoes !== null) ? curto(views) : '–', dica: 'Visualizações dos reels e vídeos publicados no período', dif: variacao(views, somar(antes, (p) => p.visualizacoes)) },
   { rotulo: 'Publicações', valor: fmt(posts.length), dica: 'Publicações feitas no período', dif: variacao(posts.length, antes.length) },
 ];
-const incompletos = meus.filter((p) => p.historico && p.cursor && !d.cobre(p, d.desde));
+const incompletos = meus.filter((p) => p.cursor && !d.cobre(p, d.desde));
 
 // Publicações
 const normal = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -125,7 +125,7 @@ const maxSeg = Math.max(1, ...rankPerfis.map((r) => r.p.seguidores!));
 
       {incompletos.length > 0 && (
         <div class="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-tinta/8 bg-white px-5 py-3.5 text-sm">
-          <span class="min-w-0 flex-1 basis-72 text-tinta-suave">As publicações buscadas ainda não cobrem todo este período ({incompletos.map((p) => `${REDES[p.rede].nome} desde ${d.primeiroPost.has(p.id) ? dataCheia(d.primeiroPost.get(p.id)!) : 'hoje'}`).join(', ')}).</span>
+          <span class="min-w-0 flex-1 basis-72 text-tinta-suave">As publicações buscadas ainda não cobrem todo este período ({incompletos.map((p) => `${REDES[p.rede].nome} desde ${p.alcance ? dataCheia(p.alcance) : 'hoje'}`).join(', ')}).</span>
           {temChave && <button type="button" data-antigas={incompletos.map((p) => p.id).join(',')} class="btn btn-contorno adm-btn-p">Buscar mais antigas</button>}
         </div>
       )}
@@ -308,8 +308,12 @@ const maxSeg = Math.max(1, ...rankPerfis.map((r) => r.p.seguidores!));
     const erros: string[] = [];
     for (const [i, id] of ids.entries()) {
       const nome = perfis.find((p) => p.id === id)?.nome ?? '';
-      painel.textContent = `Buscando ${nome}… (${i + 1} de ${ids.length}). Pode levar até um minuto; não feche esta página.`;
-      const r = await fetch('/api/admin/redes/', { method: 'POST', body: JSON.stringify({ acao, perfil: id }) }).then((x) => x.json()).catch(() => ({ erro: 'A conexão caiu.' }));
+      // O histórico vem em etapas: repete enquanto o servidor avisar que ainda falta
+      let r: { erro?: string; continua?: boolean } = {};
+      for (let etapa = 1; etapa === 1 || (r.continua && etapa <= 30); etapa++) {
+      painel.textContent = `Buscando ${nome}… (${i + 1} de ${ids.length})${etapa > 1 ? `, publicações dos últimos 3 meses, etapa ${etapa}` : ''}. Pode levar alguns minutos; não feche esta página.`;
+      r = await fetch('/api/admin/redes/', { method: 'POST', body: JSON.stringify({ acao, perfil: id }) }).then((x) => x.json()).catch(() => ({ erro: 'A conexão caiu.' }));
+      }
       if (r.erro) erros.push(`${nome}: ${r.erro}`);
     }
     if (!erros.length) { painel.textContent = 'Pronto! Carregando os números…'; location.reload(); return; }

@@ -60,6 +60,11 @@ const MIGRACOES: string[] = [
    CREATE TABLE redes_posts (id INTEGER PRIMARY KEY, perfil_id INTEGER NOT NULL, externo_id TEXT NOT NULL, url TEXT, legenda TEXT DEFAULT '', tipo TEXT, publicado_em TEXT NOT NULL, curtidas INTEGER, comentarios INTEGER, visualizacoes INTEGER, miniatura TEXT, UNIQUE(perfil_id, externo_id));
    CREATE INDEX redes_posts_data ON redes_posts(publicado_em);
    INSERT INTO redes_perfis (rede, usuario, proprio) VALUES ('instagram', 'sigamart', 1), ('facebook', 'sigamart', 1);`,
+  // 11: redes sociais — até que dia as publicações já foram buscadas (alcance) e a capa do perfil
+  `ALTER TABLE redes_perfis ADD COLUMN alcance TEXT;
+   ALTER TABLE redes_perfis ADD COLUMN bio TEXT;
+   ALTER TABLE redes_perfis ADD COLUMN capa TEXT;
+   UPDATE redes_perfis SET alcance = (SELECT substr(MIN(publicado_em), 1, 10) FROM redes_posts WHERE perfil_id = redes_perfis.id) WHERE historico = 1;`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição

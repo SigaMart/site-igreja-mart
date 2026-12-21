@@ -20,6 +20,7 @@ export default {
     ctx.waitUntil(processarFila(env));
     ctx.waitUntil(publicarAgendados().catch((e) => console.error('publicação agendada', e)));
     ctx.waitUntil(processarPush().catch((e) => console.error('push', e)));
-    ctx.waitUntil(atualizarRedesAutomatico().catch((e) => console.error('redes sociais', e)));
+    // Aqui é preciso esperar: o Facebook responde devagar, e uma tarefa solta no waitUntil é cortada no meio.
+    await atualizarRedesAutomatico().catch((e) => console.error('redes sociais', e));
   },
 } satisfies ExportedHandler<Env>;

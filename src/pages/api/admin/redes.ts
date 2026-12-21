@@ -9,8 +9,7 @@ export const POST: APIRoute = async ({ request }) => {
     const { acao, perfil } = (await request.json()) as { acao: string; perfil?: number };
     if (acao === 'saldo') return Response.json({ saldo: await consultarSaldo() });
     if (acao === 'atualizar' || acao === 'antigas') {
-      await atualizarPerfil(Number(perfil), acao === 'antigas');
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, continua: await atualizarPerfil(Number(perfil), acao === 'antigas') });
     }
     return Response.json({ erro: 'Ação desconhecida.' }, { status: 400 });
   } catch (e) {

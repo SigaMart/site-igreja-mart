@@ -36,15 +36,12 @@ export async function carregar(dias: number) {
   for (const h of await todos<{ perfil_id: number } & Ponto>('SELECT perfil_id, dia, seguidores FROM redes_historico ORDER BY dia')) {
     historico.set(h.perfil_id, [...(historico.get(h.perfil_id) ?? []), h]);
   }
-  const primeiroPost = new Map((await todos<{ perfil_id: number; em: string; n: number }>('SELECT perfil_id, MIN(publicado_em) em, COUNT(*) n FROM redes_posts GROUP BY perfil_id'))
-    .map((x) => [x.perfil_id, utcParaBr(x.em).slice(0, 10)]));
   return {
     hoje, desde, antes, perfis, historico,
     atuais: posts.filter((p) => p.dia >= desde),
     anteriores: posts.filter((p) => p.dia >= antes && p.dia < desde),
-    /** As publicações coletadas deste perfil alcançam essa data? (sem mais páginas = histórico completo) */
-    cobre: (p: Perfil, dia: string) => !!p.historico && (!p.cursor || (primeiroPost.get(p.id) ?? '9999') <= dia),
-    primeiroPost,
+    /** As publicações coletadas deste perfil alcançam essa data? (alcance = último dia já buscado) */
+    cobre: (p: Perfil, dia: string) => (!!p.historico && !p.cursor) || (!!p.alcance && p.alcance <= dia),
   };
 }
 

@@ -8,7 +8,7 @@ import { todos, um, executar, lerConfig, gravarConfig } from '../../lib/admin/db
 import { gerarHash, conferirSenha } from '../../lib/admin/auth';
 import { criarInstancia, type Canal } from '../../lib/admin/whatsapp';
 import { modelosSalvos } from '../../lib/admin/ia';
-import { adicionarPerfil, consultarSaldo, custoRotina, excluirPerfil, linkPerfil, FREQUENCIAS, REDES, type Perfil, type Rede } from '../../lib/admin/redes';
+import { adicionarPerfil, consultarSaldo, custoRotina, excluirPerfil, linkPerfil, ocupado, FREQUENCIAS, REDES, type Perfil, type Rede } from '../../lib/admin/redes';
 
 const eu = Astro.locals.usuario!;
 // Cada ação volta para a aba de onde veio
@@ -247,7 +247,7 @@ const creditosPorVez = perfisRedes.reduce((n, p) => n + custoRotina(p.rede), 0);
             <span class="min-w-0 flex-1 leading-tight">
               <a href={linkPerfil(p)} target="_blank" rel="noopener" class="font-bold hover:underline">{p.nome || p.usuario}</a>
               <span class="block truncate text-xs text-tinta-suave">{REDES[p.rede].nome} · {p.usuario}</span>
-              {p.erro && <span class="mt-0.5 block text-xs text-red-700">{p.erro}</span>}
+              {p.erro && !ocupado(p) && <span class="mt-0.5 block text-xs text-red-700">{p.erro}</span>}
             </span>
             <span class:list={['adm-selo', p.proprio ? 'bg-laranja-50 text-laranja-700' : 'bg-tinta/5 text-tinta-suave']}>{p.proprio ? 'da igreja' : 'comparação'}</span>
             <form method="post"><input type="hidden" name="acao" value="excluir-perfil-rede" /><input type="hidden" name="id" value={p.id} />
