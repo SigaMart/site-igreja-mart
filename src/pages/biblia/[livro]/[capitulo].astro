@@ -5,6 +5,7 @@ import CriarStory from '../../../components/CriarStory.astro';
 import { livros, urlCapitulo } from '../../../lib/referencia';
 import { capitulo } from '../../../lib/biblia';
 import { CREDITO_BIBLIA } from '../../../config/site';
+import palavrasJesus from '../../../data/palavras-jesus.json';
 
 export function getStaticPaths() {
   return livros.flatMap((l, li) =>
@@ -19,6 +20,18 @@ export function getStaticPaths() {
 const { l, cap, ant, prox } = Astro.props;
 const versos = capitulo(l.slug, cap);
 const titulo = `${l.nome} ${cap}`;
+// Falas de Jesus em vermelho: divide cada versículo em trechos [texto, éJesus]
+const vermelhos = (palavrasJesus as Record<string, Record<string, Record<string, number[][]>>>)[l.slug]?.[cap] ?? {};
+const partes = (t: string, v: number): [string, boolean][] => {
+  const r = vermelhos[v];
+  if (!r) return [[t, false]];
+  const out: [string, boolean][] = [];
+  let p = 0;
+  for (const [a, b] of r) { if (a > p) out.push([t.slice(p, a), false]); out.push([t.slice(a, b), true]); p = b; }
+  if (p < t.length) out.push([t.slice(p), false]);
+  return out;
+};
+const temVermelho = Object.keys(vermelhos).length > 0;
 const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/biblia/${l.slug}/` }, { nome: titulo, url: urlCapitulo(l.slug, cap) }];
 ---
 <Base
@@ -43,7 +56,7 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
     <ol class="mt-10 space-y-1 text-lg leading-relaxed" id="versos">
       {versos.map((t, i) => (
         <li id={`v${i + 1}`} data-v={i + 1} class="group -mx-3 scroll-mt-28 cursor-pointer rounded-xl px-3 py-1.5 transition hover:bg-laranja-50 aria-selected:bg-laranja-100">
-          <sup class="mr-1.5 font-sans text-sm font-bold text-laranja-700">{i + 1}</sup>{t}
+          <sup class="mr-1.5 font-sans text-sm font-bold text-laranja-700">{i + 1}</sup><span data-texto>{partes(t, i + 1).map(([x, j]) => j ? <span class="jesus">{x}</span> : x)}</span>
         </li>
       ))}
     </ol>
@@ -52,7 +65,8 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
       {ant ? <a href={urlCapitulo(ant.slug, ant.cap)} class="card group p-5"><span class="flex items-center gap-1 text-sm font-semibold text-tinta-suave"><Icone nome="setaEsq" class="size-3" /> Anterior</span><span class="mt-1 block font-bold group-hover:text-laranja-700">{ant.nome} {ant.cap}</span></a> : <span />}
       {prox && <a href={urlCapitulo(prox.slug, prox.cap)} class="card group p-5 text-right"><span class="flex items-center justify-end gap-1 text-sm font-semibold text-tinta-suave">Próximo <Icone nome="seta" class="size-3" /></span><span class="mt-1 block font-bold group-hover:text-laranja-700">{prox.nome} {prox.cap}</span></a>}
     </nav>
-    <p class="mt-10 text-sm text-tinta-suave">{CREDITO_BIBLIA}</p>
+    {temVermelho && <p class="mt-10 text-sm text-tinta-suave"><span class="jesus font-semibold">Em vermelho</span>: palavras de Jesus.</p>}
+    <p class={temVermelho ? 'mt-2 text-sm text-tinta-suave' : 'mt-10 text-sm text-tinta-suave'}>{CREDITO_BIBLIA}</p>
   </article>
 
   <div id="barra" hidden class="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl bg-tinta p-3 pl-4 text-white shadow-2xl lg:bottom-4">
@@ -96,7 +110,7 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
     const nums = [...sel].sort((a, b) => a - b);
     const faixa = faixas(nums);
     const ref = `${nomeLivro} ${cap}:${faixa}`;
-    const texto = nums.map((n) => document.getElementById('v' + n).lastChild.textContent.trim()).join(' ');
+    const texto = nums.map((n) => document.querySelector(`#v${n} [data-texto]`).textContent.trim()).join(' ');
     const msg = `“${texto}”\n${ref}\n\n${location.origin}${location.pathname}#v${faixa}`;
     document.getElementById('barra-ref').textContent = ref;
     document.getElementById('b-whats').href = 'https://wa.me/?text=' + encodeURIComponent('📖 ' + msg);
@@ -139,6 +153,7 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
 
 <style is:global>
   #versos li.narrando { background: var(--color-laranja-50); }
-  #versos .lida { font-weight: 700; color: var(--color-tinta); }
+  .jesus { color: #c0262d; }
+  #versos .lida { font-weight: 700; }
   body[data-narrando] #barra { display: none; }
 </style>

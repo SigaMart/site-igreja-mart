@@ -23,10 +23,17 @@ if (lista && barra && botaoOuvir && fala && 'SpeechSynthesisUtterance' in window
   let relogio: number | undefined;
   let voz: SpeechSynthesisVoice | undefined;
 
+  // Prefere voz masculina e natural (neural). Os nomes variam por sistema:
+  // Edge/Windows 11 "Antonio Online (Natural)", Windows "Daniel", Apple "Felipe".
+  const MASCULINAS = /antonio|donato|fabio|f[aá]bio|humberto|julio|j[uú]lio|nicolau|valerio|val[eé]rio|daniel|felipe|ricardo|male|masculin/i;
+  const NATURAL = /natural|online|neural|premium|enhanced|aprimorad/i;
+  const FEMININAS = /maria|francisca|luciana|thalita|leila|elza|manuela|yara|brenda|giovanna|leticia|let[ií]cia|female|feminin/i;
   const escolherVoz = () => {
-    const vozes = fala.getVoices().filter((v) => /^pt[-_]BR/i.test(v.lang));
-    const todasPt = vozes.length ? vozes : fala.getVoices().filter((v) => /^pt/i.test(v.lang));
-    voz = todasPt.find((v) => /natural|online|google|luciana|francisca|thalita/i.test(v.name)) ?? todasPt.find((v) => v.localService) ?? todasPt[0];
+    const br = fala.getVoices().filter((v) => /^pt[-_]BR/i.test(v.lang));
+    const pt = br.length ? br : fala.getVoices().filter((v) => /^pt/i.test(v.lang));
+    const nota = (v: SpeechSynthesisVoice) =>
+      (MASCULINAS.test(v.name) ? 10 : FEMININAS.test(v.name) ? 0 : 3) + (NATURAL.test(v.name) ? 5 : 0) + (/antonio/i.test(v.name) ? 2 : 0);
+    voz = [...pt].sort((x, y) => nota(y) - nota(x))[0];
   };
   escolherVoz();
   fala.addEventListener?.('voiceschanged', escolherVoz);
@@ -37,26 +44,29 @@ if (lista && barra && botaoOuvir && fala && 'SpeechSynthesisUtterance' in window
   const li = (n: number) => document.getElementById('v' + n) as HTMLLIElement | null;
 
   // Quebra o texto do versículo em palavras (uma vez só), guardando onde cada uma começa.
+  // Mantém os trechos em vermelho (falas de Jesus), quebrando cada nó de texto separadamente.
   const palavras = (el: HTMLLIElement) => {
-    let caixa = el.querySelector<HTMLElement>('[data-texto]');
-    if (!caixa) {
-      const no = el.lastChild!;
-      const texto = (no.textContent ?? '').trim();
-      caixa = document.createElement('span');
-      caixa.dataset.texto = '';
+    const caixa = el.querySelector<HTMLElement>('[data-texto]')!;
+    if (!caixa.querySelector('[data-i]')) {
+      const nos: Text[] = [];
+      const w = document.createTreeWalker(caixa, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) nos.push(w.currentNode as Text);
       let i = 0;
-      for (const parte of texto.split(/(\s+)/)) {
-        if (!parte) continue;
-        if (/^\s+$/.test(parte)) caixa.append(parte);
-        else {
-          const s = document.createElement('span');
-          s.dataset.i = String(i);
-          s.textContent = parte;
-          caixa.append(s);
+      for (const no of nos) {
+        const frag = document.createDocumentFragment();
+        for (const parte of (no.textContent ?? '').split(/(\s+)/)) {
+          if (!parte) continue;
+          if (/^\s+$/.test(parte)) frag.append(parte);
+          else {
+            const s = document.createElement('span');
+            s.dataset.i = String(i);
+            s.textContent = parte;
+            frag.append(s);
+          }
+          i += parte.length;
         }
-        i += parte.length;
+        no.replaceWith(frag);
       }
-      no.replaceWith(caixa);
     }
     return { texto: caixa.textContent ?? '', spans: [...caixa.querySelectorAll<HTMLElement>('[data-i]')] };
   };
@@ -97,7 +107,7 @@ if (lista && barra && botaoOuvir && fala && 'SpeechSynthesisUtterance' in window
     mostrarNaTela(el);
     atualizarBarra();
 
-    const u = new SpeechSynthesisUtterance(texto.replace(/[[\]]/g, ''));
+    const u = new SpeechSynthesisUtterance(texto.replace(/[[\]]/g, ' '));
     u.lang = voz?.lang ?? 'pt-BR';
     if (voz) u.voice = voz;
     u.rate = vel;

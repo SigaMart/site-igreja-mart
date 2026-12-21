@@ -10,7 +10,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "biblia": "node scripts/gerar-biblia.mjs"
+    "biblia": "node scripts/gerar-biblia.mjs",
+    "palavras-jesus": "node scripts/gerar-palavras-jesus.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.9",
