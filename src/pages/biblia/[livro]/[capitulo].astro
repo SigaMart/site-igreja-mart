@@ -53,7 +53,7 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
     </div>
     <p class="mt-2 text-sm text-tinta-suave">Bíblia Livre · Toque em um versículo para copiar, compartilhar ou ouvir.</p>
 
-    <ol class="mt-10 space-y-1 text-lg leading-relaxed" id="versos">
+    <ol class="mt-10 space-y-1 text-lg leading-relaxed" id="versos" data-livro={l.slug} data-cap={cap} data-nome={l.nome}>
       {versos.map((t, i) => (
         <li id={`v${i + 1}`} data-v={i + 1} class="group -mx-3 scroll-mt-28 cursor-pointer rounded-xl px-3 py-1.5 transition hover:bg-laranja-50 aria-selected:bg-laranja-100">
           <sup class="mr-1.5 font-sans text-sm font-bold text-laranja-700">{i + 1}</sup><span data-texto>{partes(t, i + 1).map(([x, j]) => j ? <span class="jesus">{x}</span> : x)}</span>

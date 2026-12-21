@@ -28,3 +28,6 @@ pnpm-debug.log*
 
 # Segredos locais do Worker
 .dev.vars
+
+# Bíblia narrada (áudios gerados no Colab, enviados ao R2 por scripts/enviar-audio.mjs)
+audio-biblia/
