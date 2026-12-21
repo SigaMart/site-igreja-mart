@@ -107,6 +107,7 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
         <div class="mt-1.5 rounded-2xl bg-[#efeae2] p-3">
           <div class="ml-auto max-w-full rounded-xl rounded-tr-sm bg-[#d9fdd3] p-2 text-[0.9rem] leading-snug shadow-sm">
             <div data-previa-midia>{midiaAtual && <p class="mb-1.5 text-xs font-semibold text-tinta-suave">Anexo: {midiaAtual}</p>}</div>
+            <div data-previa-capa></div>
             <div data-previa class="break-words whitespace-pre-wrap"></div>
           </div>
         </div>
@@ -196,7 +197,26 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
       .replace(/(^|[\s(])_(\S(?:.*?\S)?)_(?=[\s).,!?:;]|$)/gm, '$1<i>$2</i>')
       .replace(/(^|[\s(])~(\S(?:.*?\S)?)~(?=[\s).,!?:;]|$)/gm, '$1<s>$2</s>')
       .replace(/\{nome\}/g, '<span class="rounded bg-white/70 px-1">Maria</span>');
-    const atualizar = () => { previa.innerHTML = formatar(corpo.value) || '<span class="text-tinta-suave">A mensagem aparece aqui.</span>'; };
+    // Capa do link (sai assim no WhatsApp quando a mensagem não tem anexo)
+    const capaEl = $('[data-previa-capa]');
+    const capas = new Map<string, Promise<any>>();
+    let capaVez = 0, capaEspera: ReturnType<typeof setTimeout>;
+    const linkDe = (t: string) => t.match(/https?:\/\/[^\s<>"]+/)?.[0].replace(/[.,;:!?)\]}*_~]+$/, '') ?? null;
+    function atualizarCapa() {
+      const temAnexo = !!$<HTMLInputElement>('[data-midia]').files?.length || (!!raiz.dataset.midiaAtual && !raiz.querySelector<HTMLInputElement>('[name="remover_midia"]')?.checked);
+      const link = !temAnexo && linkDe(corpo.value);
+      const vez = ++capaVez;
+      if (!link) { capaEl.replaceChildren(); return; }
+      clearTimeout(capaEspera);
+      capaEspera = setTimeout(async () => {
+        if (!capas.has(link)) capas.set(link, fetch(`/api/admin/chat/?acao=previa&url=${encodeURIComponent(link)}`).then((r) => r.json()).catch(() => null));
+        const p = await capas.get(link);
+        if (vez !== capaVez) return;
+        if (!p || (!p.titulo && !p.imagem)) { capaEl.innerHTML = `<p class="mb-1.5 text-xs text-tinta-suave">Sem capa: a página do link não informa título nem imagem.</p>`; return; }
+        capaEl.innerHTML = `<a href="${esc(link)}" target="_blank" rel="noopener" class="mb-1.5 block overflow-hidden rounded-lg bg-black/5">${p.imagem ? `<img src="${esc(p.imagem)}" alt="" class="max-h-48 w-full object-cover" onerror="this.remove()">` : ''}<span class="block px-2.5 py-1.5 text-xs leading-snug"><b class="line-clamp-2 block text-[0.85rem]">${esc(p.titulo)}</b>${p.descricao ? `<span class="line-clamp-2 block text-tinta-suave">${esc(p.descricao)}</span>` : ''}<span class="block text-tinta-suave/80">${esc(p.site)}</span></span></a>`;
+      }, 600);
+    }
+    const atualizar = () => { previa.innerHTML = formatar(corpo.value) || '<span class="text-tinta-suave">A mensagem aparece aqui.</span>'; atualizarCapa(); };
     corpo.addEventListener('input', atualizar);
     atualizar();
     raiz.querySelectorAll<HTMLButtonElement>('[data-marca]').forEach((b) => b.addEventListener('click', () => {
@@ -212,6 +232,7 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
     midia.addEventListener('change', () => {
       const f = midia.files?.[0];
       pm.replaceChildren();
+      atualizarCapa();
       if (!f) return;
       const url = URL.createObjectURL(f);
       const el = f.type.startsWith('image/') ? Object.assign(document.createElement('img'), { src: url })

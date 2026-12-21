@@ -17,6 +17,7 @@
 //   GET  /app/logout       desconecta
 //   GET  /user/my/groups   grupos
 //   POST /send/message     texto
+//   POST /send/link        texto com link: a GoWA lê a página e manda com a "capa" (título, descrição e imagem)
 //   POST /send/image | /send/video | /send/audio | /send/file   mídia (URL)
 //   POST /message/{id}/revoke  apagar para todos (Evolution: DELETE /chat/deleteMessageForEveryone/{instancia})
 
@@ -141,7 +142,7 @@ export async function enviar(c: Canal, para: string, texto: string, midia?: Midi
   const d = destino(c, para);
   if (c.provedor === 'evolution') {
     const i = inst(c);
-    if (!midia) return chamar(c, 'POST', `/message/sendText/${i}`, { number: d, text: texto });
+    if (!midia) return chamar(c, 'POST', `/message/sendText/${i}`, { number: d, text: texto, linkPreview: true });
     if (midia.tipo === 'audio') {
       await chamar(c, 'POST', `/message/sendWhatsAppAudio/${i}`, { number: d, audio: midia.url });
       // Áudio não tem legenda: o texto vai em seguida
@@ -152,11 +153,30 @@ export async function enviar(c: Canal, para: string, texto: string, midia?: Midi
     return chamar(c, 'POST', `/message/sendMedia/${i}`, { number: d, mediatype, mimetype: midia.mime, caption: texto, media: midia.url, fileName: midia.nome });
   }
   // GoWA
-  if (!midia) return chamar(c, 'POST', '/send/message', { phone: d, message: texto });
+  if (!midia) {
+    // Com link: vai pela rota de link, que monta a capa da página. Ela põe o link numa linha
+    // abaixo do texto, então o link sai do meio do texto para não aparecer duas vezes.
+    const link = primeiroLink(texto);
+    if (link) {
+      const legenda = texto.replace(new RegExp(link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[.,;:!?]*'), '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/[ \t]{2,}/g, ' ').trim();
+      try {
+        return await chamar(c, 'POST', '/send/link', { phone: d, link, caption: legenda });
+      } catch (e) {
+        // Recusado antes de sair (rota ausente, página fora do ar…): manda como texto simples
+        if (!/^(400|404|405|422|500):/.test(String((e as Error).message))) throw e;
+      }
+    }
+    return chamar(c, 'POST', '/send/message', { phone: d, message: texto });
+  }
   const rota = { imagem: 'image', video: 'video', audio: 'audio', documento: 'file' }[midia.tipo];
   const campo = { imagem: 'image_url', video: 'video_url', audio: 'audio_url', documento: 'file_url' }[midia.tipo];
   await chamar(c, 'POST', `/send/${rota}`, { phone: d, caption: texto, [campo]: midia.url });
   if (midia.tipo === 'audio' && texto.trim()) await chamar(c, 'POST', '/send/message', { phone: d, message: texto });
+}
+
+/** Primeiro link (http/https) do texto, sem a pontuação colada no fim. */
+export function primeiroLink(texto: string) {
+  return texto.match(/https?:\/\/[^\s<>"]+/)?.[0].replace(/[.,;:!?)\]}*_~]+$/, '') ?? null;
 }
 
 /** O WhatsApp só deixa apagar para todos até cerca de 2 dias e meio depois do envio. */

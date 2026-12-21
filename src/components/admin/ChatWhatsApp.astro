@@ -51,6 +51,15 @@ const { agendados = 0 } = Astro.props;
     <div data-msgs hidden class="wa-fundo wa-rolagem min-h-0 flex-1 overflow-y-auto px-[4%] py-3 lg:px-[7%]"></div>
 
     <form data-form hidden class="shrink-0 bg-[#f0f2f5] px-3 py-2.5 lg:px-4">
+      <div data-editando hidden class="mb-2 flex items-center gap-3 rounded-lg border-l-4 border-laranja-500 bg-white px-3 py-2 text-sm">
+        <Icone nome="lapis" class="size-4 shrink-0 text-laranja-600" />
+        <span class="min-w-0 flex-1 leading-tight"><b class="block text-laranja-700">Editando mensagem agendada</b><span data-editando-info class="block truncate text-xs text-[#667781]"></span></span>
+        <button type="button" data-sair-edicao class="text-[#54656f] hover:text-[#111b21]" aria-label="Sair da edição sem salvar" title="Sair sem salvar"><Icone nome="fechar" class="size-4" /></button>
+      </div>
+      <div data-anexo-atual hidden class="mb-2 flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+        <Icone nome="imagem" class="size-4 text-[#54656f]" /><span class="min-w-0 flex-1 truncate">Anexo atual: <b data-anexo-atual-nome></b></span>
+        <button type="button" data-tirar-anexo-atual class="text-[#54656f] hover:text-[#111b21]" aria-label="Tirar o anexo atual"><Icone nome="fechar" class="size-4" /></button>
+      </div>
       <div data-anexo hidden class="mb-2 flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
         <Icone nome="imagem" class="size-4 text-[#54656f]" /><span data-anexo-nome class="min-w-0 flex-1 truncate"></span>
         <button type="button" data-tirar-anexo class="text-[#54656f] hover:text-[#111b21]" aria-label="Remover anexo"><Icone nome="fechar" class="size-4" /></button>
@@ -108,6 +117,12 @@ const { agendados = 0 } = Astro.props;
   :global(.wa-menu) { position: absolute; top: 1.6rem; right: 0.2rem; z-index: 20; min-width: 12rem; border-radius: 0.6rem; background: white; padding: 0.4rem 0; box-shadow: 0 2px 5px rgb(11 20 26 / 0.26), 0 2px 10px rgb(11 20 26 / 0.16); }
   :global(.wa-menu button) { display: flex; width: 100%; align-items: center; gap: 0.6rem; padding: 0.55rem 1rem; font-size: 0.9rem; color: #3b4a54; text-align: left; }
   :global(.wa-menu button:hover) { background: #f5f6f6; }
+  :global(.wa-capa) { display: block; margin: 0 0 0.3rem; overflow: hidden; border-radius: 0.4rem; background: rgb(0 0 0 / 0.05); color: inherit; text-decoration: none; }
+  :global(.wa-capa img) { display: block; width: 100%; max-height: 14rem; object-fit: cover; }
+  :global(.wa-capa span) { display: block; padding: 0.35rem 0.6rem; font-size: 0.8rem; line-height: 1.3; }
+  :global(.wa-capa b) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.85rem; }
+  :global(.wa-capa i) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-style: normal; color: #667781; }
+  :global(.wa-capa small) { display: block; color: #8696a0; }
   :global(.wa-apagada) { font-style: italic; color: #667781; }
   :global(.wa-hora) { float: right; margin: 0.4rem 0 -0.2rem 0.75rem; font-size: 0.68rem; color: #667781; white-space: nowrap; }
   :global(.wa-dia) { margin: 0.75rem auto 0.4rem; width: fit-content; border-radius: 0.5rem; background: white; padding: 0.3rem 0.75rem; font-size: 0.75rem; color: #54656f; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); text-transform: uppercase; }
@@ -207,6 +222,7 @@ const { agendados = 0 } = Astro.props;
 
     // ---------- conversa
     function abrir(c: Conversa) {
+      if (edicao) sairEdicao();
       aberta = c; assinatura = '';
       raiz!.setAttribute('data-aberto', '');
       $('[data-vazio]').hidden = true;
@@ -254,6 +270,24 @@ const { agendados = 0 } = Astro.props;
       return `<a href="${url}" target="_blank" class="mb-1 flex items-center gap-2 rounded-md bg-black/5 px-3 py-2 text-sm font-semibold">${esc(a.midia_nome ?? 'Arquivo')}</a>`;
     }
 
+    // Capa dos links (título, descrição e imagem da página), como o WhatsApp mostra
+    type Previa = { url: string; titulo: string; descricao: string; imagem: string; site: string };
+    const previas = new Map<string, Promise<Previa | null>>();
+    const linkDe = (t: string) => t.match(/https?:\/\/[^\s<>"]+/)?.[0].replace(/[.,;:!?)\]}*_~]+$/, '') ?? null;
+    const buscarPrevia = (url: string) => {
+      if (!previas.has(url)) previas.set(url, fetch(`${API}?acao=previa&url=${encodeURIComponent(url)}`).then((x) => x.json()).then((p) => (p.titulo || p.imagem ? p : null)).catch(() => null));
+      return previas.get(url)!;
+    };
+    const htmlCapa = (p: Previa) => `<a class="wa-capa" href="${esc(p.url)}" target="_blank" rel="noopener">${p.imagem ? `<img src="${esc(p.imagem)}" alt="" loading="lazy" onerror="this.remove()">` : ''}<span><b>${esc(p.titulo)}</b>${p.descricao ? `<i>${esc(p.descricao)}</i>` : ''}<small>${esc(p.site)}</small></span></a>`;
+    /** Põe a capa nos balões com link que ainda não têm (data-link). */
+    function pintarCapas(dentro: ParentNode = msgsEl) {
+      dentro.querySelectorAll<HTMLElement>('[data-link]:not([data-capa])').forEach((el) => {
+        el.dataset.capa = '';
+        buscarPrevia(el.dataset.link!).then((p) => { if (p && el.isConnected) el.insertAdjacentHTML('afterbegin', htmlCapa(p)); });
+      });
+    }
+    const attrLink = (texto: string, temMidia: boolean) => { const l = !temMidia && linkDe(texto); return l ? ` data-link="${esc(l)}"` : ''; };
+
     // Balões ainda saindo (com "Desfazer"): continuam na tela quando a conversa se atualiza sozinha
     const provisorios = new Map<HTMLElement, string>();
 
@@ -278,7 +312,7 @@ const { agendados = 0 } = Astro.props;
         }
         const podeApagar = m.deMim && m.id && Date.now() - Date.parse(m.quando) < PRAZO_APAGAR;
         const seta = podeApagar ? `<button type="button" class="wa-seta" data-menu="${esc(m.id)}" aria-label="Opções da mensagem" aria-expanded="false">${SETA}</button>` : '';
-        html.push(`<div class="wa-balao ${m.deMim ? 'eu' : 'ele'}${cauda}" data-msg="${esc(m.id)}">${seta}${autor}${blocoMidia(m)}${formatar(m.texto)}<span class="wa-hora">${hora(m.quando)}</span></div>`);
+        html.push(`<div class="wa-balao ${m.deMim ? 'eu' : 'ele'}${cauda}" data-msg="${esc(m.id)}">${seta}${autor}${blocoMidia(m)}<span${attrLink(m.texto, !!m.tipo)}>${formatar(m.texto)}</span><span class="wa-hora">${hora(m.quando)}</span></div>`);
       }
 
       // Agendadas: com prévia (texto e anexo); dá para esconder pelo relógio do topo
@@ -292,15 +326,17 @@ const { agendados = 0 } = Astro.props;
         html.push('<p class="wa-dia">Agendadas</p>');
         for (const a of agendadas) {
           const outros = a.total > 1 ? ` · para ${a.total} destinos` : '';
-          html.push(`<div class="wa-balao eu agendada${a === agendadas[0] ? ' cauda' : ''}">${previaAgendada(a)}${formatar(a.corpo ?? '')}
+          const editando = edicao?.id === a.id ? ' ring-2 ring-laranja-400' : '';
+          html.push(`<div class="wa-balao eu agendada${a === agendadas[0] ? ' cauda' : ''}${editando}">${previaAgendada(a)}<span${attrLink(a.corpo ?? '', !!a.midia_chave)}>${formatar(a.corpo ?? '')}</span>
             <span class="mt-1 flex flex-wrap items-center justify-end gap-x-2 text-[0.7rem] text-laranja-700"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
             ${fmt(a.agendado_para, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${outros}
-            <a href="/admin/whatsapp/novo/?id=${a.id}" class="font-bold underline">editar</a>
+            <button type="button" data-editar="${a.id}" class="font-bold underline">editar</button>
             <button type="button" data-cancelar="${a.id}" class="font-bold underline">cancelar</button></span></div>`);
         }
       }
       msgsEl.innerHTML = html.join('');
       provisorios.forEach((jid, el) => { if (jid === aberta?.jid) msgsEl.append(el); });
+      pintarCapas();
       if (perto || !assinatura) msgsEl.scrollTop = msgsEl.scrollHeight;
     }
     const repintar = () => pintarMsgs(ultimo.lista, ultimo.agendadas, ultimo.erro);
@@ -368,6 +404,13 @@ const { agendados = 0 } = Astro.props;
         return;
       }
 
+      const ed = alvo.closest<HTMLButtonElement>('[data-editar]');
+      if (ed) {
+        const a = ultimo.agendadas.find((x) => x.id === Number(ed.dataset.editar));
+        if (a) entrarEdicao(a);
+        return;
+      }
+
       const b = alvo.closest<HTMLButtonElement>('[data-cancelar]');
       if (!b || !confirm('Cancelar esta mensagem agendada?')) return;
       const f = new FormData(); f.set('acao', 'cancelar');
@@ -398,14 +441,72 @@ const { agendados = 0 } = Astro.props;
       if (sim) { quando.min = agoraBr(); if (!quando.value) quando.value = agoraBr(60); quando.focus(); }
       else quando.value = '';
     };
-    btAgendar.addEventListener('click', () => mostrarAgenda($('[data-agenda]').hidden));
+    btAgendar.addEventListener('click', () => { if (!edicao) mostrarAgenda($('[data-agenda]').hidden); else quando.focus(); });
     $('[data-tirar-agenda]').addEventListener('click', () => mostrarAgenda(false));
+
+    // ---------- editar uma agendada sem sair da conversa
+    let edicao: { id: number; tirarAnexo: boolean; texto: string } | null = null;
+    const utcParaLocal = (iso: string) => new Date(iso).toLocaleString('sv-SE', { timeZone: FUSO }).slice(0, 16).replace(' ', 'T');
+    function entrarEdicao(a: Agendada) {
+      edicao = { id: a.id, tirarAnexo: false, texto: texto.value };
+      $('[data-editando]').hidden = false;
+      $('[data-editando-info]').textContent = a.total > 1 ? `A mudança vale para os ${a.total} destinatários deste envio.` : 'Mude o texto, o horário ou o anexo e salve.';
+      texto.value = a.corpo ?? ''; ajustarAltura();
+      arquivo.value = ''; arquivo.dispatchEvent(new Event('change'));
+      $('[data-anexo-atual]').hidden = !a.midia_chave;
+      $('[data-anexo-atual-nome]').textContent = a.midia_nome ?? 'arquivo';
+      mostrarAgenda(true);
+      quando.value = utcParaLocal(a.agendado_para);
+      $('[data-tirar-agenda]').hidden = true; // agendada continua agendada
+      btEnviar.title = btEnviar.ariaLabel = 'Salvar alterações';
+      repintar();
+      texto.focus();
+    }
+    function sairEdicao(devolverTexto = true) {
+      if (!edicao) return;
+      if (devolverTexto) { texto.value = edicao.texto; ajustarAltura(); }
+      edicao = null;
+      $('[data-editando]').hidden = $('[data-anexo-atual]').hidden = true;
+      $('[data-tirar-agenda]').hidden = false;
+      arquivo.value = ''; arquivo.dispatchEvent(new Event('change'));
+      mostrarAgenda(false);
+      btEnviar.title = 'Enviar';
+      repintar();
+    }
+    $('[data-sair-edicao]').addEventListener('click', () => sairEdicao());
+    $('[data-tirar-anexo-atual]').addEventListener('click', () => { if (edicao) edicao.tirarAnexo = true; $('[data-anexo-atual]').hidden = true; });
+    texto.addEventListener('keydown', (e) => { if (e.key === 'Escape' && edicao) sairEdicao(); });
+    // Trocar o anexo substitui o atual
+    arquivo.addEventListener('change', () => { if (edicao && arquivo.files?.length) $('[data-anexo-atual]').hidden = true; });
+
+    async function salvarEdicao() {
+      if (!edicao) return;
+      if (!quando.value) { quando.focus(); return; }
+      const f = arquivo.files?.[0];
+      const dados = new FormData();
+      dados.set('acao', 'editar'); dados.set('id', String(edicao.id)); dados.set('texto', texto.value); dados.set('agendado_para', quando.value);
+      if (f) dados.set('midia', f);
+      if (edicao.tirarAnexo) dados.set('remover_midia', '1');
+      btEnviar.disabled = true;
+      try {
+        const r = await fetch(API, { method: 'POST', body: dados }).then((x) => x.json());
+        if (r.erro) throw new Error(r.erro);
+        sairEdicao(false);
+        texto.value = ''; ajustarAltura();
+        await carregarMsgs(true);
+      } catch (err) {
+        alert('Não foi possível salvar: ' + (err as Error).message);
+      } finally {
+        btEnviar.disabled = false;
+      }
+    }
 
     // Enviar agora espera alguns segundos com "Desfazer" (para pegar mensagem errada antes de sair)
     const ESPERA_ENVIO = 5;
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!aberta || btEnviar.disabled) return;
+      if (edicao) return salvarEdicao();
       const f = arquivo.files?.[0];
       const txt = texto.value;
       if (!txt.trim() && !f) return texto.focus();
@@ -421,9 +522,10 @@ const { agendados = 0 } = Astro.props;
       // Balão provisório; a caixa de texto já fica livre
       const prov = document.createElement('div');
       prov.className = 'wa-balao eu cauda opacity-70';
-      prov.innerHTML = `${f ? `<span class="mb-1 block text-xs font-semibold">Anexo: ${esc(f.name)}</span>` : ''}${formatar(txt)}<span class="wa-hora" data-estado>${agendada ? 'agendando…' : 'enviando…'}</span>`;
+      prov.innerHTML = `${f ? `<span class="mb-1 block text-xs font-semibold">Anexo: ${esc(f.name)}</span>` : ''}<span${attrLink(txt, !!f)}>${formatar(txt)}</span><span class="wa-hora" data-estado>${agendada ? 'agendando…' : 'enviando…'}</span>`;
       msgsEl.append(prov); msgsEl.scrollTop = msgsEl.scrollHeight;
       provisorios.set(prov, conversa.jid);
+      pintarCapas(prov);
       texto.value = ''; ajustarAltura(); arquivo.value = ''; arquivo.dispatchEvent(new Event('change')); mostrarAgenda(false);
       const estado = prov.querySelector<HTMLElement>('[data-estado]')!;
 

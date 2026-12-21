@@ -3,11 +3,13 @@
 //   GET  ?acao=mensagens&jid=             mensagens da conversa + envios agendados para ela
 //   GET  ?acao=midia&jid=&msg=            arquivo de uma mensagem (imagem, áudio…)
 //   GET  ?acao=contatos                   grupos e contatos do celular (para escolher destinatários)
+//   GET  ?acao=previa&url=                capa de um link (título, descrição, imagem), como o WhatsApp mostra
 //   POST (form) jid, nome, texto, midia?, agendado_para?, token   envia agora ou agenda
 //   POST (form) acao=apagar, jid, id      apaga para todos uma mensagem enviada por este número
+//   POST (form) acao=editar, id, texto, agendado_para, midia?, remover_midia?   edita uma agendada sem sair da conversa
 import type { APIRoute } from 'astro';
 import { um, todos, executar, banco, brParaUtc } from '../../../lib/admin/db';
-import { guardarMidia, linkMidia } from '../../../lib/admin/midia';
+import { guardarMidia, apagarMidia, linkMidia } from '../../../lib/admin/midia';
 import { urlPublica } from '../../../lib/admin/fila';
 import { conversas, mensagens, midiaDaMensagem, contatosDoWhatsApp, grupos, enviar, tipoDaMidia, apagarParaTodos, type Canal } from '../../../lib/admin/whatsapp';
 import { env } from 'cloudflare:workers';
@@ -20,7 +22,32 @@ const canalAtual = () => um<Canal>('SELECT * FROM canais ORDER BY id LIMIT 1');
 /** Nos envios, contatos ficam só com o número; grupos com o JID completo. */
 const destinoDoJid = (jid: string) => (jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0] : jid);
 
+/** Capa de um link (og:title, og:description, og:image), guardada 1 dia no KV. */
+async function previaLink(link: string) {
+  const chave = `previa-link:${link.slice(0, 400)}`;
+  const salvo = await env.MIDIA.get(chave, 'json');
+  if (salvo) return salvo;
+  const r = await fetch(link, { headers: { 'User-Agent': 'WhatsApp/2.23 (link preview)', Accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
+  const html = (await r.text()).slice(0, 300_000);
+  const meta = (nome: string) => {
+    const m = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${nome}["'][^>]*>`, 'i'))?.[0];
+    return m?.match(/content=["']([^"']*)["']/i)?.[1]?.trim() || '';
+  };
+  const decodificar = (t: string) => t.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  const titulo = decodificar(meta('og:title') || html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim() || '');
+  let imagem = meta('og:image') || meta('twitter:image');
+  if (imagem) imagem = new URL(decodificar(imagem), r.url).href;
+  const dados = { url: link, titulo, descricao: decodificar(meta('og:description') || meta('description')), imagem, site: new URL(r.url).hostname.replace(/^www\./, '') };
+  await env.MIDIA.put(chave, JSON.stringify(dados), { expirationTtl: 86400 });
+  return dados;
+}
+
 export const GET: APIRoute = async ({ url }) => {
+  if (url.searchParams.get('acao') === 'previa') {
+    const link = url.searchParams.get('url') ?? '';
+    if (!/^https?:\/\//.test(link)) return json({ erro: 'Link inválido' }, 400);
+    try { return json(await previaLink(link)); } catch { return json({ url: link, titulo: '', descricao: '', imagem: '', site: '' }); }
+  }
   const c = await canalAtual();
   if (!c) return json({ erro: 'Nenhum número cadastrado. Cadastre em Configurações.' }, 404);
   const p = url.searchParams;
@@ -58,6 +85,39 @@ export const POST: APIRoute = async ({ request }) => {
   const f = await request.formData();
   const t = (k: string) => String(f.get(k) ?? '').trim();
   const jid = t('jid'), texto = t('texto');
+
+  // Editar uma agendada dentro da conversa (vale para todos os destinatários daquele envio)
+  if (t('acao') === 'editar') {
+    const id = Number(t('id'));
+    const atual = await um<{ status: string; enviados: number; erros: number; midia_chave: string | null }>('SELECT status, enviados, erros, midia_chave FROM envios WHERE id = ?', id);
+    if (!atual) return json({ erro: 'Agendamento não encontrado.' }, 404);
+    if (atual.status !== 'agendado' || atual.enviados || atual.erros) return json({ erro: 'Esta mensagem já começou a sair e não pode mais ser editada.' }, 409);
+    if (!t('agendado_para')) return json({ erro: 'Escolha a data e a hora.' }, 400);
+    const quando = brParaUtc(t('agendado_para'));
+    if (Date.parse(quando) < Date.now() - 60_000) return json({ erro: 'Escolha uma data e hora no futuro.' }, 400);
+    const arq = f.get('midia');
+    const nova = arq instanceof File && arq.size > 0 ? await guardarMidia(arq) : null;
+    const tirar = !!nova || t('remover_midia') === '1';
+    if (!texto && !nova && (tirar || !atual.midia_chave)) {
+      if (nova) await apagarMidia(nova.chave);
+      return json({ erro: 'Escreva a mensagem ou anexe um arquivo.' }, 400);
+    }
+    const sets = ['corpo = ?', 'agendado_para = ?'];
+    const vals: unknown[] = [texto, quando];
+    if (tirar) {
+      sets.push('midia_chave = ?', 'midia_tipo = ?', 'midia_nome = ?', 'midia_mime = ?');
+      vals.push(nova?.chave ?? null, nova ? tipoDaMidia(nova.mime) : null, nova?.nome ?? null, nova?.mime ?? null);
+    }
+    // Só grava se ainda estiver agendado (a fila pode ter começado neste instante)
+    const r = await executar(`UPDATE envios SET ${sets.join(', ')} WHERE id = ? AND status = 'agendado' AND enviados = 0`, ...vals, id);
+    if (!r.meta.changes) {
+      if (nova) await apagarMidia(nova.chave);
+      return json({ erro: 'Esta mensagem acabou de começar a sair e não pode mais ser editada.' }, 409);
+    }
+    if (tirar) await apagarMidia(atual.midia_chave);
+    return json({ ok: true, agendada: quando });
+  }
+
   if (!jid) return json({ erro: 'Escolha a conversa.' }, 400);
 
   if (t('acao') === 'apagar') {
