@@ -1,0 +1,42 @@
+---
+// Colunas empilhadas: interações das publicações de cada dia, semana ou mês, por rede.
+import { REDES, type Rede } from '../../../lib/admin/redes';
+import { curto, fmt, type faixas } from '../../../lib/admin/redes-dados';
+interface Props { dados: ReturnType<typeof faixas>; redes: Rede[] }
+const { dados, redes } = Astro.props;
+const total = (d: (typeof dados)[number]) => d.instagram + d.facebook;
+const max = Math.max(1, ...dados.map(total)), pot = 10 ** Math.floor(Math.log10(max));
+const topo = [1, 2, 4, 5, 10].map((m) => m * pot).find((v) => v >= max)!;
+const marcas = topo >= 2 ? [0, topo / 2, topo] : [0, topo];
+// No máximo uns 8 rótulos embaixo
+const salto = Math.ceil(dados.length / 8);
+---
+<div class="mt-5 flex gap-2">
+  <div class="relative h-52 w-11 shrink-0 text-right text-[0.65rem] text-tinta-suave tabular-nums">
+    {marcas.map((m) => <span class="absolute right-0 translate-y-1/2" style={`bottom:${(m / topo) * 100}%`}>{curto(m)}</span>)}
+  </div>
+  <div class="min-w-0 flex-1">
+    <div class="relative h-52">
+      {marcas.map((m) => <i class="absolute inset-x-0 h-px bg-tinta/8" style={`bottom:${(m / topo) * 100}%`}></i>)}
+      <div class="absolute inset-0 flex">
+        {dados.map((d) => {
+          const partes = redes.filter((r) => d[r] > 0);
+          return (
+            <div class="group/c flex h-full flex-1 flex-col-reverse items-center gap-0.5 rounded-t-md px-px hover:bg-tinta/4"
+              data-dica={JSON.stringify({ titulo: d.titulo, linhas: [...redes.map((r) => ({ cor: REDES[r].cor, valor: fmt(d[r]), nome: REDES[r].nome })), { valor: fmt(d.posts), nome: d.posts === 1 ? 'publicação' : 'publicações' }] })}>
+              {partes.map((r, i) => <i class:list={['block min-h-0.5 w-full max-w-6 shrink-0 transition group-hover/c:brightness-110', i === partes.length - 1 && 'rounded-t']} style={`height:calc(${(d[r] / topo) * 100}% - ${i ? 2 : 0}px);background:${REDES[r].cor}`}></i>)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+    <div class="mt-2 flex text-[0.65rem] text-tinta-suave tabular-nums">
+      {dados.map((d, i) => <span class="flex min-w-0 flex-1 justify-center whitespace-nowrap">{i % salto === 0 ? d.rotulo : ''}</span>)}
+    </div>
+  </div>
+</div>
+<details class="mt-3 text-xs">
+  <summary class="cursor-pointer font-semibold text-tinta-suave hover:text-tinta">Ver em tabela</summary>
+  <div class="mt-2 max-h-64 overflow-y-auto"><table class="adm-tabela"><thead><tr><th>Período</th>{redes.map((r) => <th class="text-right">{REDES[r].nome}</th>)}<th class="text-right">Publicações</th></tr></thead>
+    <tbody>{dados.map((d) => <tr><td>{d.titulo}</td>{redes.map((r) => <td class="text-right tabular-nums">{fmt(d[r])}</td>)}<td class="text-right tabular-nums">{d.posts}</td></tr>)}</tbody></table></div>
+</details>

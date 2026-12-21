@@ -1,0 +1,60 @@
+---
+// Linha de seguidores de um perfil. Cada rede tem o seu gráfico e a sua escala (os tamanhos são diferentes).
+import { dataCheia, diaMes, fmt, sinal, type Ponto } from '../../../lib/admin/redes-dados';
+interface Props { pontos: Ponto[]; cor: string; nome: string }
+const { pontos, cor, nome } = Astro.props;
+const t = (d: string) => Date.parse(`${d}T12:00:00Z`);
+const temLinha = pontos.length > 1;
+// Escala com números redondos, com folga em cima e embaixo
+const valores = pontos.map((p) => p.seguidores);
+const min = Math.min(...valores), max = Math.max(...valores);
+const bruto = Math.max(1, (max - min || 4) / 2), pot = 10 ** Math.floor(Math.log10(bruto));
+const passo = [1, 2, 5, 10].map((m) => m * pot).find((x) => x >= bruto)!;
+const base = Math.max(0, Math.floor((min - (max === min ? passo : 0)) / passo) * passo), topo = Math.max(base + passo, Math.ceil(max / passo) * passo);
+const marcas: number[] = [];
+for (let v = base; v <= topo; v += passo) marcas.push(v);
+const x = (d: string) => ((t(d) - t(pontos[0].dia)) / (t(pontos.at(-1)!.dia) - t(pontos[0].dia))) * 100;
+const y = (v: number) => 100 - ((v - base) / (topo - base)) * 100;
+const pts = temLinha ? pontos.map((p) => ({ ...p, x: x(p.dia), y: y(p.seguidores) })) : [];
+const linha = pts.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+const zona = (i: number) => {
+  const a = i ? (pts[i - 1].x + pts[i].x) / 2 : 0, b = i < pts.length - 1 ? (pts[i].x + pts[i + 1].x) / 2 : 100;
+  return { a, l: b - a, meio: b > a ? ((pts[i].x - a) / (b - a)) * 100 : 50 };
+};
+---
+{temLinha ? (
+  <div class="mt-4">
+    <div class="flex h-44 gap-2" role="img" aria-label={`Seguidores no ${nome}: de ${fmt(pontos[0].seguidores)} em ${dataCheia(pontos[0].dia)} para ${fmt(pontos.at(-1)!.seguidores)} em ${dataCheia(pontos.at(-1)!.dia)}`}>
+      <div class="relative w-11 shrink-0 text-right text-[0.65rem] text-tinta-suave tabular-nums">
+        {marcas.map((m) => <span class="absolute right-0 -translate-y-1/2" style={`top:${y(m)}%`}>{fmt(m)}</span>)}
+      </div>
+      <div class="relative min-w-0 flex-1">
+        {marcas.map((m) => <i class="absolute inset-x-0 h-px bg-tinta/8" style={`top:${y(m)}%`}></i>)}
+        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polygon points={`0,100 ${linha} 100,100`} fill={cor} opacity="0.1" />
+          <polyline points={linha} fill="none" stroke={cor} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+        </svg>
+        <i class="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white" style={`left:100%;top:${pts.at(-1)!.y}%;background:${cor}`}></i>
+        {pts.map((p, i) => {
+          const z = zona(i), dif = i ? p.seguidores - pts[i - 1].seguidores : null;
+          return (
+            <div class="group/z absolute inset-y-0" style={`left:${z.a}%;width:${z.l}%`} data-dica={JSON.stringify({ titulo: dataCheia(p.dia), linhas: [{ cor, valor: fmt(p.seguidores), nome: 'seguidores' }, ...(dif === null ? [] : [{ valor: sinal(dif), nome: `desde ${diaMes(pts[i - 1].dia)}` }])] })}>
+              <i class="absolute inset-y-0 w-px bg-tinta/25 opacity-0 group-hover/z:opacity-100" style={`left:${z.meio}%`}></i>
+              <i class="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 ring-2 ring-white group-hover/z:opacity-100" style={`left:${z.meio}%;top:${p.y}%;background:${cor}`}></i>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+    <div class="mt-2 flex justify-between pl-13 text-[0.65rem] text-tinta-suave tabular-nums"><span>{diaMes(pontos[0].dia)}</span><span>{diaMes(pontos.at(-1)!.dia)}</span></div>
+    <details class="mt-2 text-xs">
+      <summary class="cursor-pointer font-semibold text-tinta-suave hover:text-tinta">Ver em tabela</summary>
+      <div class="mt-2 max-h-56 overflow-y-auto"><table class="adm-tabela"><thead><tr><th>Dia</th><th class="text-right">Seguidores</th></tr></thead>
+        <tbody>{[...pontos].reverse().map((p) => <tr><td>{dataCheia(p.dia)}</td><td class="text-right tabular-nums">{fmt(p.seguidores)}</td></tr>)}</tbody></table></div>
+    </details>
+  </div>
+) : (
+  <p class="mt-4 flex h-44 items-center justify-center rounded-xl bg-creme px-6 text-center text-sm text-tinta-suave">
+    {pontos.length ? 'Primeiro registro feito. A linha de crescimento aparece a partir da próxima atualização, em outro dia.' : 'O crescimento começa a ser registrado na primeira atualização.'}
+  </p>
+)}

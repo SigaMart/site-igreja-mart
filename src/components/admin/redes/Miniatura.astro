@@ -1,0 +1,24 @@
+---
+// Imagem de uma publicação (cópia guardada no painel). Sem imagem, mostra um cartão com a cor da rede.
+import Icone from '../../Icone.astro';
+import { REDES, TIPOS } from '../../../lib/admin/redes';
+import type { PostMetrica } from '../../../lib/admin/redes-dados';
+interface Props { post: PostMetrica; class?: string; mini?: boolean }
+const { post, class: classe = '', mini = false } = Astro.props;
+const cor = REDES[post.rede].cor;
+---
+<span class:list={['relative block overflow-hidden bg-areia', classe]}>
+  {post.miniatura ? (
+    <img src={`/midia/${post.miniatura}/`} alt="" loading="lazy" class="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-105" />
+  ) : (
+    <span class="absolute inset-0 flex items-center justify-center p-4 text-center" style={`background:color-mix(in srgb, ${cor} 9%, white)`}>
+      {!mini && post.legenda ? <span class="line-clamp-5 text-sm leading-snug font-semibold text-tinta">{post.legenda}</span> : <span style={`color:${cor}`}><Icone nome={post.rede} class="size-5" /></span>}
+    </span>
+  )}
+  {!mini && (
+    <>
+      <span class="absolute top-3 right-3 flex size-7 items-center justify-center rounded-lg text-white shadow-sm" style={`background:${cor}`} title={REDES[post.rede].nome}><Icone nome={post.rede} class="size-4" /></span>
+      <span class="absolute bottom-3 left-3 rounded-full bg-tinta/75 px-2.5 py-0.5 text-[0.7rem] font-bold text-white">{TIPOS[post.tipo]}</span>
+    </>
+  )}
+</span>

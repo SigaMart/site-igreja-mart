@@ -1,5 +1,5 @@
 ---
-// Configurações, em abas: canal de WhatsApp (Evolution/GoWA), publicação do site (GitHub), IA e usuários.
+// Configurações, em abas: canal de WhatsApp (Evolution/GoWA), publicação do site (GitHub), IA, redes sociais (ScrapeCreators) e usuários.
 export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
 import Icone from '../../components/Icone.astro';
@@ -8,10 +8,11 @@ import { todos, um, executar, lerConfig, gravarConfig } from '../../lib/admin/db
 import { gerarHash, conferirSenha } from '../../lib/admin/auth';
 import { criarInstancia, type Canal } from '../../lib/admin/whatsapp';
 import { modelosSalvos } from '../../lib/admin/ia';
+import { adicionarPerfil, consultarSaldo, custoRotina, excluirPerfil, linkPerfil, FREQUENCIAS, REDES, type Perfil, type Rede } from '../../lib/admin/redes';
 
 const eu = Astro.locals.usuario!;
 // Cada ação volta para a aba de onde veio
-const ABA: Record<string, string> = { canal: 'whatsapp', 'excluir-canal': 'whatsapp', github: 'site', ia: 'ia', usuario: 'usuarios', 'excluir-usuario': 'usuarios', senha: 'usuarios' };
+const ABA: Record<string, string> = { canal: 'whatsapp', 'excluir-canal': 'whatsapp', github: 'site', ia: 'ia', redes: 'redes', 'perfil-rede': 'redes', 'excluir-perfil-rede': 'redes', usuario: 'usuarios', 'excluir-usuario': 'usuarios', senha: 'usuarios' };
 let aba = 'whatsapp';
 const voltar = (msg: string, tipo = 'ok') => Astro.redirect(`/admin/configuracoes/?${tipo}=${encodeURIComponent(msg)}#${aba}`);
 
@@ -56,6 +57,22 @@ if (Astro.request.method === 'POST') {
         if (t('ia_chave')) await gravarConfig('ia_openai_chave', t('ia_chave'));
         if (t('ia_modelo')) await gravarConfig('ia_openai_modelo', t('ia_modelo'));
         return voltar('Inteligência artificial salva.');
+      case 'redes': {
+        if (t('redes_frequencia') in FREQUENCIAS) await gravarConfig('redes_frequencia', t('redes_frequencia'));
+        if (!t('redes_chave')) return voltar('Redes sociais salvas.');
+        // Testa a chave antes de guardar (a consulta de saldo não gasta créditos)
+        const saldo = await consultarSaldo(t('redes_chave'));
+        await gravarConfig('redes_scrape_chave', t('redes_chave'));
+        return voltar(`API key conferida e salva. Saldo: ${saldo.toLocaleString('pt-BR')} créditos.`);
+      }
+      case 'perfil-rede': {
+        if (!(t('rede') in REDES)) return voltar('Escolha a rede social.', 'erro');
+        await adicionarPerfil(t('rede') as Rede, t('usuario'), t('tipo') === 'igreja');
+        return voltar('Perfil salvo. Os dados chegam na próxima atualização.');
+      }
+      case 'excluir-perfil-rede':
+        await excluirPerfil(Number(t('id')));
+        return voltar('Perfil removido.');
       case 'usuario': {
         if (t('senha').length < 8) return voltar('A senha precisa ter pelo menos 8 caracteres.', 'erro');
         await executar('INSERT INTO usuarios (nome, email, senha) VALUES (?, ?, ?)', t('nome'), t('email').toLowerCase(), await gerarHash(t('senha')));
@@ -88,6 +105,11 @@ const urlPub = await lerConfig('url_publica', SITE.urlPublica);
 const temChaveIa = !!(await lerConfig('ia_openai_chave'));
 const modeloIa = await lerConfig('ia_openai_modelo', 'gpt-4o-mini');
 const modelosIa = await modelosSalvos();
+const temChaveRedes = !!(await lerConfig('redes_scrape_chave'));
+const creditos = await lerConfig('redes_creditos');
+const freqRedes = await lerConfig('redes_frequencia', 'diaria');
+const perfisRedes = await todos<Perfil>('SELECT * FROM redes_perfis ORDER BY proprio DESC, rede DESC, id');
+const creditosPorVez = perfisRedes.reduce((n, p) => n + custoRotina(p.rede), 0);
 ---
 <Admin titulo="Configurações">
   <div class="space-y-5">
@@ -95,6 +117,7 @@ const modelosIa = await modelosSalvos();
       <button type="button" role="tab" data-aba="whatsapp" class="aba">WhatsApp</button>
       <button type="button" role="tab" data-aba="site" class="aba">Publicação do site</button>
       <button type="button" role="tab" data-aba="ia" class="aba">Inteligência artificial</button>
+      <button type="button" role="tab" data-aba="redes" class="aba">Redes sociais</button>
       <button type="button" role="tab" data-aba="usuarios" class="aba">Usuários</button>
     </div>
 
@@ -188,6 +211,57 @@ const modelosIa = await modelosSalvos();
           <span class="adm-dica" data-aviso>{modelosIa.length ? `${modelosIa.length} modelos disponíveis na sua conta.` : 'Clique em “Atualizar lista” para buscar os modelos da sua conta.'}</span>
         </label>
         <div class="sm:col-span-2"><button class="btn btn-escuro">Salvar</button></div>
+      </form>
+    </section>
+
+    <!-- REDES SOCIAIS -->
+    <section class="adm-card" data-painel="redes" hidden>
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold">Redes sociais</h2>
+          <p class="mt-1 max-w-xl text-sm text-tinta-suave">Os números do Instagram e do Facebook vêm do ScrapeCreators. Não é preciso informar a senha das redes: ele lê apenas o que é público.</p>
+        </div>
+        {temChaveRedes && (
+          <button type="button" data-saldo class="btn btn-contorno adm-btn-p" title="Consultar o saldo agora (não gasta créditos)">
+            <Icone nome="restaurar" class="size-3.5" /> <span data-saldo-texto>{creditos ? `${Number(creditos).toLocaleString('pt-BR')} créditos` : 'Ver saldo'}</span>
+          </button>
+        )}
+      </div>
+      <form method="post" class="mt-5 grid gap-4 sm:grid-cols-2" data-aguardar="Conferindo…">
+        <input type="hidden" name="acao" value="redes" />
+        <label class="adm-rotulo">API key do ScrapeCreators<input name="redes_chave" type="password" class="adm-campo" autocomplete="new-password" data-1p-ignore data-lpignore="true" placeholder={temChaveRedes ? '•••••• (já configurada; preencha só para trocar)' : 'Cole a chave aqui'} />
+          <span class="adm-dica">Copie em app.scrapecreators.com. A chave é conferida antes de salvar.</span></label>
+        <label class="adm-rotulo">Atualização automática
+          <select name="redes_frequencia" class="adm-campo">
+            {Object.entries(FREQUENCIAS).map(([v, r]) => <option value={v} selected={v === freqRedes}>{r}</option>)}
+          </select>
+          <span class="adm-dica">Cada atualização usa cerca de {creditosPorVez} créditos. A diária deixa o gráfico de crescimento mais preciso.</span></label>
+        <div class="sm:col-span-2"><button class="btn btn-escuro">Salvar</button></div>
+      </form>
+
+      <h3 class="mt-8 font-extrabold">Perfis acompanhados</h3>
+      <ul class="mt-2 divide-y divide-tinta/8">
+        {perfisRedes.map((p) => (
+          <li class="flex flex-wrap items-center gap-3 py-3 text-sm">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-xl text-white" style={`background:${REDES[p.rede].cor}`}><Icone nome={p.rede} class="size-4" /></span>
+            <span class="min-w-0 flex-1 leading-tight">
+              <a href={linkPerfil(p)} target="_blank" rel="noopener" class="font-bold hover:underline">{p.nome || p.usuario}</a>
+              <span class="block truncate text-xs text-tinta-suave">{REDES[p.rede].nome} · {p.usuario}</span>
+              {p.erro && <span class="mt-0.5 block text-xs text-red-700">{p.erro}</span>}
+            </span>
+            <span class:list={['adm-selo', p.proprio ? 'bg-laranja-50 text-laranja-700' : 'bg-tinta/5 text-tinta-suave']}>{p.proprio ? 'da igreja' : 'comparação'}</span>
+            <form method="post"><input type="hidden" name="acao" value="excluir-perfil-rede" /><input type="hidden" name="id" value={p.id} />
+              <button class="btn btn-contorno adm-btn-p text-red-700" data-confirmar={`Remover ${p.usuario} (${REDES[p.rede].nome})? Todo o histórico dele será apagado.`}>Remover</button></form>
+          </li>
+        ))}
+      </ul>
+      <form method="post" class="mt-4 grid items-end gap-3 rounded-2xl bg-creme p-5 lg:grid-cols-[10rem_1fr_13rem_auto]">
+        <input type="hidden" name="acao" value="perfil-rede" />
+        <label class="adm-rotulo">Rede<select name="rede" class="adm-campo">{Object.entries(REDES).map(([v, r]) => <option value={v}>{r.nome}</option>)}</select></label>
+        <label class="adm-rotulo">Usuário ou link<input name="usuario" required class="adm-campo" placeholder="@usuario" autocomplete="off" data-1p-ignore data-lpignore="true" /></label>
+        <label class="adm-rotulo">Tipo<select name="tipo" class="adm-campo"><option value="comparacao">Comparação</option><option value="igreja">Perfil da igreja</option></select></label>
+        <button class="btn btn-escuro">Adicionar</button>
+        <p class="adm-dica mt-0 lg:col-span-4">Perfis de comparação (outras igrejas, por exemplo) aparecem só no ranking de perfis. Cada rede tem um perfil da igreja.</p>
       </form>
     </section>
 
@@ -310,6 +384,14 @@ const modelosIa = await modelosSalvos();
   abas.forEach((a) => a.addEventListener('click', () => abrirAba(a.dataset.aba!)));
   abrirAba(location.hash.slice(1));
   addEventListener('hashchange', () => abrirAba(location.hash.slice(1)));
+
+  // Saldo de créditos do ScrapeCreators
+  document.querySelector<HTMLButtonElement>('[data-saldo]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement, txt = b.querySelector<HTMLElement>('[data-saldo-texto]')!;
+    b.disabled = true; txt.textContent = 'Consultando…';
+    const r = await fetch('/api/admin/redes/', { method: 'POST', body: JSON.stringify({ acao: 'saldo' }) }).then((x) => x.json()).catch(() => ({ erro: 'Sem resposta' }));
+    b.disabled = false; txt.textContent = r.erro ?? `${r.saldo.toLocaleString('pt-BR')} créditos`;
+  });
 
   // Lista de modelos da OpenAI
   const formIa = document.querySelector<HTMLFormElement>('[data-ia]')!;

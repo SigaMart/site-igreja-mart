@@ -1,8 +1,9 @@
-// Ponto de entrada do Worker: o site (Astro) e o agendador (WhatsApp, notificações push e publicações agendadas).
+// Ponto de entrada do Worker: o site (Astro) e o agendador (WhatsApp, notificações push, publicações agendadas e métricas das redes sociais).
 import { handle } from '@astrojs/cloudflare/handler';
 import { processarFila } from './lib/admin/fila';
 import { publicarAgendados } from './lib/admin/publicacoes';
 import { processarPush } from './lib/admin/push';
+import { atualizarRedesAutomatico } from './lib/admin/redes';
 
 export default {
   fetch(request, env, ctx) {
@@ -19,5 +20,6 @@ export default {
     ctx.waitUntil(processarFila(env));
     ctx.waitUntil(publicarAgendados().catch((e) => console.error('publicação agendada', e)));
     ctx.waitUntil(processarPush().catch((e) => console.error('push', e)));
+    ctx.waitUntil(atualizarRedesAutomatico().catch((e) => console.error('redes sociais', e)));
   },
 } satisfies ExportedHandler<Env>;

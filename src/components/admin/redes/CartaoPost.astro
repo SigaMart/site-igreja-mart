@@ -1,0 +1,27 @@
+---
+// Cartão de uma publicação com os números; `posicao` mostra a medalha (pódio e destaques).
+import Icone from '../../Icone.astro';
+import Miniatura from './Miniatura.astro';
+import { CRITERIOS, curto, dataCheia, fmt, pct, valorTexto, type Criterio, type PostMetrica } from '../../../lib/admin/redes-dados';
+interface Props { post: PostMetrica; posicao?: number; criterio?: Criterio }
+const { post: p, posicao, criterio = 'interacoes' } = Astro.props;
+const valor = CRITERIOS[criterio].valor(p);
+const MEDALHA = ['', 'bg-[#f5c542]', 'bg-[#cfd4da]', 'bg-[#dba06d]'];
+const numeros = [
+  ['coracao', 'curtidas', p.curtidas], ['chat', 'comentários', p.comentarios], ['olho', 'visualizações', p.visualizacoes],
+] as const;
+---
+<a href={p.url} target="_blank" rel="noopener" class="group flex flex-col overflow-hidden rounded-2xl border border-tinta/8 bg-white shadow-sm shadow-tinta/5 transition hover:-translate-y-0.5 hover:shadow-lg">
+  <span class="relative block">
+    <Miniatura post={p} class="aspect-[4/5]" />
+    {posicao && <span class:list={['absolute top-3 left-3 flex size-9 items-center justify-center rounded-full text-sm font-extrabold text-tinta shadow-md ring-2 ring-white', MEDALHA[posicao] ?? 'bg-white']}>{posicao}º</span>}
+  </span>
+  <span class="flex flex-1 flex-col p-4">
+    <span class="flex items-baseline gap-1.5"><b class="text-2xl font-extrabold tracking-tight">{valor === null ? '–' : valorTexto(criterio, valor)}</b><span class="text-xs text-tinta-suave">{CRITERIOS[criterio].unidade}</span></span>
+    <span class="mt-1.5 line-clamp-2 min-h-10 text-sm leading-snug text-tinta-suave">{p.legenda || 'Sem legenda'}</span>
+    <span class="mt-auto flex flex-wrap gap-x-3.5 gap-y-1 pt-3 text-xs font-semibold">
+      {numeros.filter(([, , n]) => n !== null).map(([i, r, n]) => <span class="flex items-center gap-1" title={`${fmt(n!)} ${r}`}><Icone nome={i} class="size-3.5 text-tinta-suave" />{curto(n!)}</span>)}
+    </span>
+    <span class="mt-2 flex justify-between text-xs text-tinta-suave"><span>{dataCheia(p.dia)}</span>{p.taxa !== null && <span title="Interações divididas pelos seguidores">{pct(p.taxa, 2)} engaj.</span>}</span>
+  </span>
+</a>

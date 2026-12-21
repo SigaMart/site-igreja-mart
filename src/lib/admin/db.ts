@@ -54,6 +54,12 @@ const MIGRACOES: string[] = [
   // 9: envios com um código único por formulário enviado (clicar duas vezes ou repetir o envio não duplica)
   `ALTER TABLE envios ADD COLUMN token TEXT;
    CREATE UNIQUE INDEX envios_token ON envios(token);`,
+  // 10: redes sociais — perfis acompanhados, seguidores por dia e publicações com as métricas
+  `CREATE TABLE redes_perfis (id INTEGER PRIMARY KEY, rede TEXT NOT NULL, usuario TEXT NOT NULL, proprio INTEGER DEFAULT 0, nome TEXT, foto TEXT, seguidores INTEGER, seguindo INTEGER, publicacoes INTEGER, cursor TEXT, historico INTEGER DEFAULT 0, atualizado_em TEXT, atualizado_dia TEXT, tentado_em TEXT, ocupado_em TEXT, erro TEXT, criado_em TEXT DEFAULT (datetime('now')), UNIQUE(rede, usuario));
+   CREATE TABLE redes_historico (perfil_id INTEGER NOT NULL, dia TEXT NOT NULL, seguidores INTEGER NOT NULL, PRIMARY KEY (perfil_id, dia));
+   CREATE TABLE redes_posts (id INTEGER PRIMARY KEY, perfil_id INTEGER NOT NULL, externo_id TEXT NOT NULL, url TEXT, legenda TEXT DEFAULT '', tipo TEXT, publicado_em TEXT NOT NULL, curtidas INTEGER, comentarios INTEGER, visualizacoes INTEGER, miniatura TEXT, UNIQUE(perfil_id, externo_id));
+   CREATE INDEX redes_posts_data ON redes_posts(publicado_em);
+   INSERT INTO redes_perfis (rede, usuario, proprio) VALUES ('instagram', 'sigamart', 1), ('facebook', 'sigamart', 1);`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição
