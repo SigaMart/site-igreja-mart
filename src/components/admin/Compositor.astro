@@ -3,7 +3,6 @@
 // Usado em "Novo agendamento" (também para editar) e nos lembretes do calendário.
 // Precisa estar dentro de um <form enctype="multipart/form-data">. Horários sempre no fuso de Brasília.
 import { todos } from '../../lib/admin/db';
-import { listaEtiquetas } from '../../lib/admin/contatos';
 import { LIMITE_MB } from '../../lib/admin/midia';
 import Icone from '../Icone.astro';
 
@@ -22,7 +21,6 @@ interface Props {
 }
 const { corpo = '', quando = '', titulo = '', mostrarTitulo = true, canalId, intervalo = 8, destinos = [], midiaAtual = null } = Astro.props;
 const canais = await todos<{ id: number; nome: string }>('SELECT id, nome FROM canais ORDER BY id');
-const etiquetas = await listaEtiquetas();
 const cadastro = await todos<{ id: number; nome: string; telefone: string }>("SELECT id, nome, telefone FROM contatos WHERE aceita_whatsapp = 1 AND telefone != '' ORDER BY nome LIMIT 3000");
 const agendar = !!quando;
 const [dataIni, horaIni] = quando.trim() ? quando.trim().split('T') : ['', ''];
@@ -74,22 +72,6 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
     <div data-chips class="mt-3 flex flex-wrap gap-1.5"></div>
     <p data-sem-chips class="mt-3 rounded-xl bg-creme px-3 py-2 text-sm text-tinta-suave">Ninguém escolhido ainda.</p>
 
-    <details class="mt-4 rounded-xl bg-creme/70 px-3 py-2 text-sm" data-massa>
-      <summary class="cursor-pointer font-bold text-tinta">Enviar para muitos contatos de uma vez <span data-massa-resumo class="font-semibold text-laranja-700"></span></summary>
-      <div class="mt-3 space-y-2 pb-1">
-        <p class="text-xs text-tinta-suave">Soma-se a quem foi escolhido acima. Só entram contatos do painel que aceitam mensagens.</p>
-        <label class="flex items-center gap-2"><input type="radio" name="contatos_modo" value="" checked class="accent-laranja-500" /> Ninguém a mais</label>
-        <label class="flex items-center gap-2"><input type="radio" name="contatos_modo" value="todos" class="accent-laranja-500" /> Todos os contatos que aceitam mensagens ({cadastro.length})</label>
-        <label class="flex items-center gap-2"><input type="radio" name="contatos_modo" value="etiquetas" class="accent-laranja-500" /> Contatos com as etiquetas:</label>
-        <div class="flex flex-wrap gap-2 pl-6">
-          {etiquetas.length ? etiquetas.map((e) => (
-            <label class="adm-selo cursor-pointer border border-tinta/10 bg-white has-checked:border-laranja-400 has-checked:bg-laranja-50">
-              <input type="checkbox" name="etiquetas" value={e.nome} class="accent-laranja-500" data-etiqueta /> {e.nome} ({e.n})
-            </label>
-          )) : <span class="text-xs text-tinta-suave">Nenhuma etiqueta ainda. Crie em Contatos.</span>}
-        </div>
-      </div>
-    </details>
   </section>
 
   {/* 3. Mensagem */}
@@ -142,8 +124,8 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
       </label>
     </div>
     <div class="mt-4 grid gap-4 sm:grid-cols-2" data-agendar-campos hidden={!agendar}>
-      <label class="adm-rotulo">Dia<input type="date" name="data" value={dataIni} class="adm-campo" data-data /></label>
-      <label class="adm-rotulo">Horário<input type="time" name="hora" value={horaIni} step="300" class="adm-campo" data-hora /></label>
+      <label class="adm-rotulo">Dia<input type="date" name="data" value={dataIni} disabled={!agendar} class="adm-campo" data-data /></label>
+      <label class="adm-rotulo">Horário<input type="time" name="hora" value={horaIni} disabled={!agendar} class="adm-campo" data-hora /></label>
       <p class="text-xs text-tinta-suave sm:col-span-2"><Icone nome="relogio" class="mr-1 inline size-3.5 -translate-y-px" /> Horário de Brasília (America/Sao_Paulo). Agora em Brasília: <b data-agora-br></b> <span data-quando-resumo></span></p>
     </div>
     <div class="mt-4 grid gap-4 sm:grid-cols-3">
@@ -230,11 +212,7 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
     const resumir = () => {
       const n = escolhidos.size;
       semChips.hidden = n > 0;
-      const modo = raiz.querySelector<HTMLInputElement>('[name="contatos_modo"]:checked')?.value;
-      const ets = [...raiz.querySelectorAll<HTMLInputElement>('[data-etiqueta]:checked')].map((e) => e.value);
-      const massa = modo === 'todos' ? 'todos os contatos' : modo === 'etiquetas' && ets.length ? `etiquetas: ${ets.join(', ')}` : '';
-      $('[data-massa-resumo]').textContent = massa ? `(${massa})` : '';
-      resumo.textContent = [n ? `${n} escolhido${n > 1 ? 's' : ''}` : '', massa && `+ ${massa}`].filter(Boolean).join(' ');
+      resumo.textContent = n ? `${n} escolhido${n > 1 ? "s" : ""}` : "";
     };
     const escolher = (it: Item) => {
       if (escolhidos.has(it.id)) return;
@@ -324,11 +302,6 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
       for (const p of partes) { const d = tel(p); if (d.length >= 12) escolher(itens.get(d) ?? { id: d, nome: fmtTel(d), tipo: 'numero', sub: fmtTel(d), fonte: '', busca: '' }); }
       busca.value = ''; mostrar();
     });
-    raiz.addEventListener('change', (e) => {
-      const alvo = e.target as HTMLInputElement;
-      if (alvo.dataset.etiqueta !== undefined && alvo.checked) raiz.querySelector<HTMLInputElement>('[name="contatos_modo"][value="etiquetas"]')!.checked = true;
-      resumir();
-    });
     resumir();
 
     // Grupos e contatos do WhatsApp do número escolhido
@@ -360,7 +333,6 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
     const relogio = () => {
       const a = agoraBr();
       agoraEl.textContent = `${a.slice(8, 10)}/${a.slice(5, 7)} ${a.slice(11)}`;
-      data.min = a.slice(0, 10);
       const v = data.value && hora.value ? `${data.value}T${hora.value}` : '';
       quandoResumo.className = v && v < a ? 'font-bold text-red-700' : '';
       quandoResumo.textContent = v && v < a ? '· Esse horário já passou.' : '';
@@ -368,6 +340,8 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
     raiz.querySelectorAll<HTMLInputElement>('[data-quando]').forEach((r) => r.addEventListener('change', () => {
       const ag = r.value === 'agendar' && r.checked;
       campos.hidden = !ag;
+      // Escondidos ("Enviar agora") não podem travar o envio do formulário
+      data.disabled = hora.disabled = !ag;
       if (ag && !data.value) {
         // Sugestão: daqui a 1 hora, em hora cheia
         const [d, h] = agoraBr().split('T');
