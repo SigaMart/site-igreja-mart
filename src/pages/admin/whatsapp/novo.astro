@@ -20,8 +20,11 @@ if (Astro.request.method === 'POST') {
   try {
     if (acao === 'salvar') {
       const r = await salvarEnvio(f, { id: id || undefined });
-      const quando = new Date(r.quando).getTime() <= Date.now() + 60_000 ? 'começa em até 1 minuto' : `agendado para ${fmtDataHora(r.quando)} (Brasília)`;
-      return Astro.redirect(`${voltar(r.quando)}&ok=${encodeURIComponent(`${id ? 'Agendamento atualizado' : 'Envio salvo'}: ${r.total} destino(s), ${quando}.`)}`);
+      const quando = new Date(r.quando).getTime() <= Date.now() + 90_000 ? 'sai em cerca de 1 minuto' : `agendado para ${fmtDataHora(r.quando)} (Brasília)`;
+      const texto = r.repetido ? 'Este envio já tinha sido salvo (o formulário foi enviado duas vezes); nada foi duplicado.'
+        : `${id ? 'Agendamento atualizado' : 'Envio salvo'}: ${r.total} destino(s), ${quando}.`;
+      // desfazer: a agenda mostra um botão para cancelar enquanto ainda não saiu
+      return Astro.redirect(`${voltar(r.quando)}&ok=${encodeURIComponent(texto)}&desfazer=${r.id}`);
     }
     // Ações vindas da visão de dia voltam para ela
     const volta = String(f.get('volta') ?? '');
@@ -101,6 +104,7 @@ const pct = envio?.total ? ((envio.enviados + envio.erros) / envio.total) * 100 
         canalId={envio?.canal_id}
         intervalo={envio?.intervalo ?? 8}
         destinos={destinos.map((d) => ({ id: d.destino, nome: d.nome ?? d.destino }))}
+        envioId={!copia ? envio?.id : undefined}
         midiaAtual={!copia ? envio?.midia_nome ?? (envio?.midia_chave ? 'arquivo' : null) : null}
       />
       {copia && envio?.midia_chave && <p class="adm-dica mt-3">O anexo do envio original não é copiado: anexe de novo se precisar.</p>}

@@ -77,8 +77,14 @@ const formatar = (t: string) => escapar(t)
   .replace(/(^|[\s(])_(\S(?:.*?\S)?)_(?=[\s).,!?:;]|$)/gm, '$1<i>$2</i>')
   .replace(/(^|[\s(])~(\S(?:.*?\S)?)~(?=[\s).,!?:;]|$)/gm, '$1<s>$2</s>')
   .replace(/\{nome\}/g, '<span class="rounded bg-white/70 px-1">nome</span>');
-const semAviso = new URLSearchParams(p); semAviso.delete('ok'); semAviso.delete('erro');
+const semAviso = new URLSearchParams(p); semAviso.delete('ok'); semAviso.delete('erro'); semAviso.delete('desfazer');
 const voltaAqui = `/admin/whatsapp/?${semAviso}`;
+
+// Logo depois de salvar: oferece desfazer enquanto a mensagem ainda não saiu
+const desfazerId = Number(p.get('desfazer')) || 0;
+const desfazer = desfazerId && aba === 'agendamentos'
+  ? await um<{ id: number; titulo: string; agendado_para: string }>("SELECT id, titulo, agendado_para FROM envios WHERE id = ? AND status = 'agendado' AND enviados = 0", desfazerId)
+  : null;
 
 const proximos = aba === 'agendamentos' ? await todos<Envio>(
   "SELECT id, titulo, status, agendado_para, total, enviados, erros, evento_id, midia_tipo FROM envios WHERE status IN ('agendado','enviando','editando') ORDER BY agendado_para LIMIT 6") : [];
@@ -113,6 +119,15 @@ const passou = (e: NoDia) => e.br < agoraBr;
 
   {aba === 'conversas' && (
     <p class="adm-vazio">Nenhum número conectado. <a href="/admin/configuracoes/" class="font-bold text-laranja-700">Cadastre e conecte o WhatsApp em Configurações</a>.</p>
+  )}
+
+  {aba === 'agendamentos' && desfazer && (
+    <form method="post" action={`/admin/whatsapp/novo/?id=${desfazer.id}`} class="mb-5 flex flex-wrap items-center gap-3 rounded-xl bg-tinta px-4 py-3 text-sm text-white" data-aguardar data-desfazer={desfazer.agendado_para}>
+      <input type="hidden" name="volta" value={voltaAqui} />
+      <Icone nome="relogio" class="size-4 shrink-0 text-laranja-300" />
+      <span class="min-w-0 flex-1"><b>{desfazer.titulo}</b> sai em <b>{fmtDataHora(desfazer.agendado_para)}</b>. Algo errado? Ainda dá para desfazer.</span>
+      <button name="acao" value="cancelar" data-aguardar="Desfazendo…" class="btn adm-btn-p bg-white text-tinta hover:bg-laranja-50"><Icone nome="restaurar" class="size-4" /> Desfazer envio</button>
+    </form>
   )}
 
   {aba === 'agendamentos' && (
@@ -281,4 +296,9 @@ const passou = (e: NoDia) => e.br < agoraBr;
 <script>
   // Semana: começa mostrando a manhã (ou o primeiro envio)
   document.querySelectorAll<HTMLElement>('[data-agenda]').forEach((a) => { a.scrollTop = Number(a.dataset.rolar) || 0; });
+  // Barra de desfazer some quando a mensagem já saiu
+  document.querySelectorAll<HTMLElement>('[data-desfazer]').forEach((b) => {
+    const t = Date.parse(b.dataset.desfazer!) - Date.now();
+    if (t < 864e5) setTimeout(() => b.remove(), Math.max(0, t));
+  });
 </script>

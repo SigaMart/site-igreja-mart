@@ -18,8 +18,10 @@ interface Props {
   destinos?: { id: string; nome: string }[];
   /** Nome da mídia já anexada (edição) */
   midiaAtual?: string | null;
+  /** Envio sendo editado (não conta como "parecido" consigo mesmo) */
+  envioId?: number;
 }
-const { corpo = '', quando = '', titulo = '', mostrarTitulo = true, canalId, intervalo = 8, destinos = [], midiaAtual = null } = Astro.props;
+const { corpo = '', quando = '', titulo = '', mostrarTitulo = true, canalId, intervalo = 8, destinos = [], midiaAtual = null, envioId = 0 } = Astro.props;
 const canais = await todos<{ id: number; nome: string }>('SELECT id, nome FROM canais ORDER BY id');
 const cadastro = await todos<{ id: number; nome: string; telefone: string }>("SELECT id, nome, telefone FROM contatos WHERE aceita_whatsapp = 1 AND telefone != '' ORDER BY nome LIMIT 3000");
 const agendar = !!quando;
@@ -27,7 +29,9 @@ const [dataIni, horaIni] = quando.trim() ? quando.trim().split('T') : ['', ''];
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-tinta text-xs font-extrabold text-white';
 ---
-<div class="compositor grid gap-5" data-compositor>
+<div class="compositor grid gap-5" data-compositor data-envio-id={envioId} data-midia-atual={midiaAtual ?? ''}>
+  {/* Código único deste formulário: enviar duas vezes não cria dois envios */}
+  <input type="hidden" name="token" value={crypto.randomUUID()} />
   <script type="application/json" data-cadastro set:html={json(cadastro.map((c) => [c.nome, c.telefone]))} />
   <script type="application/json" data-iniciais set:html={json(destinos)} />
   <span hidden data-icones>
@@ -135,6 +139,32 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
       <p class="self-end pb-2 text-xs text-tinta-suave sm:col-span-2">As mensagens saem aos poucos, uma por vez, para proteger o número contra bloqueio.</p>
     </div>
   </section>
+
+  {/* Revisão antes de salvar: evita mensagem errada ou duplicada */}
+  <dialog data-revisao class="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-3xl p-0 shadow-2xl backdrop:bg-tinta/50">
+    <div class="max-h-[85dvh] overflow-y-auto p-5 sm:p-6">
+      <h2 class="flex items-center gap-2 text-lg font-extrabold"><Icone nome="check" class="size-5 text-laranja-600" /> Confira antes de enviar</h2>
+      <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-[8rem_1fr]">
+        <dt class="font-bold text-tinta-suave">Pelo número</dt><dd data-r-canal></dd>
+        <dt class="font-bold text-tinta-suave">Para</dt><dd><span data-r-total class="font-bold"></span><span data-r-nomes class="mt-1 block text-tinta-suave"></span></dd>
+        <dt class="font-bold text-tinta-suave">Quando</dt><dd data-r-quando class="font-bold"></dd>
+      </dl>
+      <div class="mt-4 rounded-2xl bg-[#efeae2] p-3">
+        <div class="ml-auto w-fit max-w-full rounded-xl rounded-tr-sm bg-[#d9fdd3] p-2 text-[0.9rem] leading-snug shadow-sm">
+          <p data-r-anexo class="mb-1 text-xs font-semibold text-tinta-suave" hidden></p>
+          <div data-r-msg class="break-words whitespace-pre-wrap"></div>
+        </div>
+      </div>
+      <ul data-r-avisos class="mt-4 space-y-2 text-sm"></ul>
+      <label data-r-ciente hidden class="mt-3 flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">
+        <input type="checkbox" class="mt-0.5 size-4 accent-red-600" data-r-ciente-caixa /> Conferi: não é repetido e quero enviar mesmo assim.
+      </label>
+      <div class="mt-5 flex flex-wrap justify-end gap-2">
+        <button type="button" data-r-voltar class="btn btn-contorno">Voltar e corrigir</button>
+        <button type="button" data-r-confirmar class="btn btn-primario disabled:cursor-not-allowed disabled:opacity-40"><Icone nome="enviar" class="size-4" /> <span data-r-confirmar-texto>Confirmar</span></button>
+      </div>
+    </div>
+  </dialog>
 </div>
 
 <script>
@@ -355,5 +385,93 @@ const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-
     hora.addEventListener('input', relogio);
     relogio();
     setInterval(relogio, 30_000);
+
+    // ---------- Revisão antes de salvar
+    const form = raiz.closest('form');
+    const dlg = $<HTMLDialogElement>('[data-revisao]');
+    const ciente = $('[data-r-ciente]');
+    const cienteCaixa = $<HTMLInputElement>('[data-r-ciente-caixa]');
+    const confirmar = $<HTMLButtonElement>('[data-r-confirmar]');
+    let revisado = false;
+    let quem: HTMLElement | null = null;
+    const aviso = (t: string, grave = false) => Object.assign(document.createElement('li'), {
+      className: `flex gap-2 rounded-xl px-3 py-2 ${grave ? 'bg-red-50 font-semibold text-red-800' : 'bg-amber-50 text-amber-900'}`, textContent: t });
+    const fmtBr = (v: string) => `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)} às ${v.slice(11, 16)}`;
+    cienteCaixa.addEventListener('change', () => { confirmar.disabled = !cienteCaixa.checked; });
+    $('[data-r-voltar]').addEventListener('click', () => dlg.close());
+    confirmar.addEventListener('click', () => { revisado = true; dlg.close(); form!.requestSubmit(quem as HTMLButtonElement | null ?? undefined); });
+
+    form?.addEventListener('submit', async (e) => {
+      const sub = (e as SubmitEvent).submitter as HTMLButtonElement | null;
+      // Só revisa quando esta mensagem vai mesmo ser salva (no calendário, o item pode ser salvo sem lembrete)
+      const lembrete = form.querySelector<HTMLInputElement>('[data-com-lembrete]');
+      if (revisado || sub?.value === 'excluir' || (lembrete && !lembrete.checked)) { revisado = false; return; }
+      e.preventDefault();
+      quem = sub;
+
+      // Resumo
+      const agendar = raiz.querySelector<HTMLInputElement>('[data-quando][value="agendar"]')?.checked;
+      const quandoBr = agendar && data.value ? `${data.value}T${hora.value || '09:00'}` : '';
+      const nomes = [...escolhidos.values()].map((i) => i.nome);
+      $('[data-r-canal]').textContent = canal.selectedOptions[0]?.textContent ?? '';
+      $('[data-r-total]').textContent = nomes.length ? `${nomes.length} destinatário${nomes.length > 1 ? 's' : ''}` : 'Ninguém escolhido';
+      $('[data-r-nomes]').textContent = nomes.slice(0, 15).join(', ') + (nomes.length > 15 ? ` e mais ${nomes.length - 15}` : '');
+      $('[data-r-quando]').textContent = quandoBr ? `${fmtBr(quandoBr)} (Brasília)` : 'Agora: sai em cerca de 1 minuto, e dá para desfazer até lá';
+      const arquivo = midia.files?.[0]?.name || (raiz.querySelector<HTMLInputElement>('[name="remover_midia"]')?.checked ? '' : raiz.dataset.midiaAtual) || '';
+      const anexo = $('[data-r-anexo]');
+      anexo.hidden = !arquivo; anexo.textContent = arquivo ? `Anexo: ${arquivo}` : '';
+      $('[data-r-msg]').innerHTML = corpo.value.trim() ? formatar(corpo.value) : '<span class="text-tinta-suave">(sem texto)</span>';
+      $('[data-r-confirmar-texto]').textContent = quandoBr ? 'Confirmar e agendar' : 'Confirmar e enviar';
+
+      // Alertas que dá para ver aqui mesmo
+      const avisos = $('[data-r-avisos]');
+      avisos.replaceChildren();
+      const graves: string[] = [];
+      if (!nomes.length) graves.push('Escolha pelo menos um destinatário.');
+      if (!corpo.value.trim() && !arquivo) graves.push('A mensagem está vazia.');
+      if (quandoBr && quandoBr < agoraBr()) graves.push('Esse horário já passou.');
+      const usaNome = corpo.value.includes('{nome}');
+      const grupos = [...escolhidos.values()].filter((i) => i.tipo === 'grupo').length;
+      const semNome = [...escolhidos.values()].filter((i) => i.tipo !== 'grupo' && i.nome === i.sub).length;
+      if (usaNome && grupos) avisos.append(aviso(`A mensagem usa {nome}, mas vai para ${grupos} grupo(s): nos grupos o nome some ("Olá, {nome}!" vira "Olá!").`));
+      if (usaNome && semNome) avisos.append(aviso(`${semNome} número(s) sem nome cadastrado: para eles, {nome} some da mensagem.`));
+      if (/\{[^}]*\}/.test(corpo.value.replace(/\{nome\}/g, ''))) avisos.append(aviso('Há um texto entre chaves que não é {nome}: ele vai do jeito que está escrito.'));
+      if (nomes.length > 30) avisos.append(aviso(`Envio grande: ${nomes.length} destinatários. Confira se a lista está certa.`));
+      const h = Number((quandoBr || agoraBr()).slice(11, 13));
+      if (h >= 22 || h < 7) avisos.append(aviso('Horário de descanso (entre 22h e 7h). Confira se é isso mesmo.'));
+      if (quandoBr && Date.parse(quandoBr + ':00Z') - Date.parse(agoraBr() + ':00Z') > 60 * 86400_000) avisos.append(aviso('Data a mais de 2 meses daqui. Confira o ano e o mês.'));
+      graves.forEach((g) => avisos.append(aviso(g, true)));
+
+      ciente.hidden = true; cienteCaixa.checked = false;
+      confirmar.disabled = graves.length > 0;
+      dlg.showModal();
+      if (graves.length) return;
+
+      // Já existe um envio parecido? (mesmo texto, mesmas pessoas, perto do mesmo horário)
+      confirmar.disabled = true;
+      const carregando = aviso('Procurando envios parecidos…');
+      carregando.className = 'rounded-xl bg-creme px-3 py-2 text-tinta-suave';
+      avisos.append(carregando);
+      try {
+        const dados = new FormData(form);
+        dados.delete('midia');
+        dados.set('midia_nome', arquivo);
+        dados.set('envio_id', raiz.dataset.envioId || '0');
+        const r = await fetch('/api/admin/conferir-envio/', { method: 'POST', body: dados }).then((x) => x.json());
+        carregando.remove();
+        if (r.parecidos?.length) {
+          for (const p of r.parecidos as { titulo: string; status: string; agendado_para: string; comuns: number }[]) {
+            const q = new Date(p.agendado_para).toLocaleString('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            const situacao = p.status === 'enviado' ? 'já enviado' : p.status === 'enviando' ? 'saindo agora' : 'já agendado';
+            avisos.append(aviso(`Possível repetição: "${p.titulo}" (${situacao}, ${q}) tem a mesma mensagem para ${p.comuns} destinatário(s) daqui.`, true));
+          }
+          ciente.hidden = false;
+          confirmar.disabled = true;
+        } else confirmar.disabled = false;
+      } catch {
+        carregando.textContent = 'Não foi possível conferir se há envio repetido. Confira na agenda antes de confirmar.';
+        confirmar.disabled = false;
+      }
+    });
   });
 </script>

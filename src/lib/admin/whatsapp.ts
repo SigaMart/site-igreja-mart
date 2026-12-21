@@ -18,6 +18,7 @@
 //   GET  /user/my/groups   grupos
 //   POST /send/message     texto
 //   POST /send/image | /send/video | /send/audio | /send/file   mídia (URL)
+//   POST /message/{id}/revoke  apagar para todos (Evolution: DELETE /chat/deleteMessageForEveryone/{instancia})
 
 export type Canal = {
   id: number; nome: string; provedor: 'evolution' | 'gowa'; url: string;
@@ -156,6 +157,18 @@ export async function enviar(c: Canal, para: string, texto: string, midia?: Midi
   const campo = { imagem: 'image_url', video: 'video_url', audio: 'audio_url', documento: 'file_url' }[midia.tipo];
   await chamar(c, 'POST', `/send/${rota}`, { phone: d, caption: texto, [campo]: midia.url });
   if (midia.tipo === 'audio' && texto.trim()) await chamar(c, 'POST', '/send/message', { phone: d, message: texto });
+}
+
+/** O WhatsApp só deixa apagar para todos até cerca de 2 dias e meio depois do envio. */
+export const PRAZO_APAGAR_MS = 60 * 3600_000;
+
+/** Apaga para todos uma mensagem enviada por este número ("Esta mensagem foi apagada" para quem recebeu). */
+export async function apagarParaTodos(c: Canal, jid: string, id: string) {
+  if (c.provedor === 'evolution') {
+    await chamar(c, 'DELETE', `/chat/deleteMessageForEveryone/${inst(c)}`, { id, remoteJid: jid, fromMe: true });
+    return;
+  }
+  await chamar(c, 'POST', `/message/${encodeURIComponent(id)}/revoke`, { phone: jid });
 }
 
 /** Tipo de mídia a partir do mime. */

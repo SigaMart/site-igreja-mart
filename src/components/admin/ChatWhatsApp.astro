@@ -42,6 +42,9 @@ const { agendados = 0 } = Astro.props;
       <button type="button" data-voltar class="wa-ico -ml-2 lg:hidden" aria-label="Voltar"><Icone nome="setaEsq" class="size-5" /></button>
       <span data-avatar class="wa-avatar"></span>
       <span class="min-w-0 flex-1 leading-tight"><b data-nome class="block truncate font-semibold text-[#111b21]"></b><span data-sub class="block truncate text-xs text-[#667781]"></span></span>
+      <button type="button" data-ocultar-agendadas class="wa-ico relative" aria-pressed="false" title="Ocultar mensagens agendadas" aria-label="Ocultar mensagens agendadas">
+        <Icone nome="relogio" class="size-5" /><span data-agendadas-n hidden class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-laranja-500 px-1 text-center text-[0.65rem] leading-4 font-bold text-white"></span>
+      </button>
       <button type="button" data-recarregar class="wa-ico" aria-label="Atualizar" title="Atualizar"><Icone nome="restaurar" class="size-5" /></button>
     </header>
 
@@ -100,6 +103,12 @@ const { agendados = 0 } = Astro.props;
   :global(.wa-balao.cauda.ele::before) { left: -8px; background: white; clip-path: polygon(0 0, 100% 0, 100% 100%); }
   :global(.wa-balao.agendada) { background: #fff7e8; outline: 1px dashed var(--color-laranja-400); }
   :global(.wa-balao.agendada.cauda::before) { background: #fff7e8; }
+  :global(.wa-seta) { position: absolute; top: 0.15rem; right: 0.2rem; display: none; border-radius: 9999px; padding: 0.1rem; color: #8696a0; background: inherit; }
+  :global(.wa-balao:hover .wa-seta), :global(.wa-seta[aria-expanded='true']) { display: block; }
+  :global(.wa-menu) { position: absolute; top: 1.6rem; right: 0.2rem; z-index: 20; min-width: 12rem; border-radius: 0.6rem; background: white; padding: 0.4rem 0; box-shadow: 0 2px 5px rgb(11 20 26 / 0.26), 0 2px 10px rgb(11 20 26 / 0.16); }
+  :global(.wa-menu button) { display: flex; width: 100%; align-items: center; gap: 0.6rem; padding: 0.55rem 1rem; font-size: 0.9rem; color: #3b4a54; text-align: left; }
+  :global(.wa-menu button:hover) { background: #f5f6f6; }
+  :global(.wa-apagada) { font-style: italic; color: #667781; }
   :global(.wa-hora) { float: right; margin: 0.4rem 0 -0.2rem 0.75rem; font-size: 0.68rem; color: #667781; white-space: nowrap; }
   :global(.wa-dia) { margin: 0.75rem auto 0.4rem; width: fit-content; border-radius: 0.5rem; background: white; padding: 0.3rem 0.75rem; font-size: 0.75rem; color: #54656f; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); text-transform: uppercase; }
   :global(.wa-item) { display: flex; width: 100%; align-items: center; gap: 0.9rem; padding: 0 0.9rem; text-align: left; }
@@ -111,7 +120,7 @@ const { agendados = 0 } = Astro.props;
 <script>
   type Conversa = { jid: string; nome: string; quando: string | null; grupo: boolean };
   type Msg = { id: string; deMim: boolean; texto: string; quando: string; tipo: string | null; autor: string | null };
-  type Agendada = { id: number; corpo: string; agendado_para: string; midia_tipo: string | null; midia_nome: string | null; total: number };
+  type Agendada = { id: number; corpo: string; agendado_para: string; midia_tipo: string | null; midia_nome: string | null; midia_chave: string | null; midia_mime: string | null; total: number };
 
   const raiz = document.querySelector<HTMLElement>('[data-wa]');
   if (raiz) {
@@ -224,7 +233,32 @@ const { agendados = 0 } = Astro.props;
       return '';
     }
 
+    // Mensagens apagadas para todos por este painel (o histórico do provedor pode continuar mostrando o texto)
+    const CHAVE_APAGADAS = 'wa-apagadas';
+    const apagadas = new Set<string>(JSON.parse(localStorage.getItem(CHAVE_APAGADAS) || '[]'));
+    const marcarApagada = (id: string) => { apagadas.add(id); localStorage.setItem(CHAVE_APAGADAS, JSON.stringify([...apagadas].slice(-500))); };
+    // Atalho para esconder as agendadas (lembrado neste navegador)
+    let ocultarAgendadas = localStorage.getItem('wa-ocultar-agendadas') === '1';
+    const btOcultar = $<HTMLButtonElement>('[data-ocultar-agendadas]');
+    const PRAZO_APAGAR = 60 * 3600_000; // o WhatsApp só apaga para todos até ~2 dias e meio depois
+    let ultimo: { lista: Msg[]; agendadas: Agendada[]; erro?: string } = { lista: [], agendadas: [] };
+    const SETA = '<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>';
+    const PROIBIDO = '<svg class="mr-1 inline size-3.5 -translate-y-px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>';
+
+    function previaAgendada(a: Agendada) {
+      if (!a.midia_chave) return '';
+      const url = `/midia/${a.midia_chave}/`;
+      if (a.midia_tipo === 'imagem') return `<a href="${url}" target="_blank"><img src="${url}" alt="" loading="lazy" class="mb-1 max-h-64 rounded-md"></a>`;
+      if (a.midia_tipo === 'video') return `<video src="${url}" controls preload="metadata" class="mb-1 max-h-64 rounded-md"></video>`;
+      if (a.midia_tipo === 'audio') return `<audio src="${url}" controls preload="none" class="mb-1 max-w-64"></audio>`;
+      return `<a href="${url}" target="_blank" class="mb-1 flex items-center gap-2 rounded-md bg-black/5 px-3 py-2 text-sm font-semibold">${esc(a.midia_nome ?? 'Arquivo')}</a>`;
+    }
+
+    // Balões ainda saindo (com "Desfazer"): continuam na tela quando a conversa se atualiza sozinha
+    const provisorios = new Map<HTMLElement, string>();
+
     function pintarMsgs(lista: Msg[], agendadas: Agendada[], erro?: string) {
+      ultimo = { lista, agendadas, erro };
       const perto = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120;
       let ultimoDia = '';
       let ultimoLado = '';
@@ -238,20 +272,43 @@ const { agendados = 0 } = Astro.props;
         const cauda = lado !== ultimoLado ? ' cauda' : '';
         ultimoLado = lado;
         const autor = aberta!.grupo && !m.deMim && m.autor ? `<b class="block text-xs" style="color:${cor(m.autor)}">${esc(m.autor)}</b>` : '';
-        html.push(`<div class="wa-balao ${m.deMim ? 'eu' : 'ele'}${cauda}">${autor}${blocoMidia(m)}${formatar(m.texto)}<span class="wa-hora">${hora(m.quando)}</span></div>`);
+        if (apagadas.has(m.id)) {
+          html.push(`<div class="wa-balao ${m.deMim ? 'eu' : 'ele'}${cauda}"><span class="wa-apagada">${PROIBIDO}Você apagou esta mensagem</span><span class="wa-hora">${hora(m.quando)}</span></div>`);
+          continue;
+        }
+        const podeApagar = m.deMim && m.id && Date.now() - Date.parse(m.quando) < PRAZO_APAGAR;
+        const seta = podeApagar ? `<button type="button" class="wa-seta" data-menu="${esc(m.id)}" aria-label="Opções da mensagem" aria-expanded="false">${SETA}</button>` : '';
+        html.push(`<div class="wa-balao ${m.deMim ? 'eu' : 'ele'}${cauda}" data-msg="${esc(m.id)}">${seta}${autor}${blocoMidia(m)}${formatar(m.texto)}<span class="wa-hora">${hora(m.quando)}</span></div>`);
       }
-      if (agendadas.length) html.push('<p class="wa-dia">Agendadas</p>');
-      for (const a of agendadas) {
-        const anexo = a.midia_tipo ? `<span class="mb-1 block text-xs font-semibold text-tinta-suave">Anexo: ${esc(a.midia_nome ?? a.midia_tipo)}</span>` : '';
-        const outros = a.total > 1 ? ` · para ${a.total} destinos` : '';
-        html.push(`<div class="wa-balao eu agendada${a === agendadas[0] ? ' cauda' : ''}">${anexo}${formatar(a.corpo ?? '')}
-          <span class="mt-1 flex items-center justify-end gap-2 text-[0.7rem] text-laranja-700"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-          ${fmt(a.agendado_para, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${outros}
-          <button type="button" data-cancelar="${a.id}" class="font-bold underline">cancelar</button></span></div>`);
+
+      // Agendadas: com prévia (texto e anexo); dá para esconder pelo relógio do topo
+      const n = agendadas.length;
+      const contador = $('[data-agendadas-n]');
+      contador.hidden = !n; contador.textContent = String(n);
+      btOcultar.setAttribute('aria-pressed', String(ocultarAgendadas));
+      btOcultar.title = ocultarAgendadas ? 'Mostrar mensagens agendadas' : 'Ocultar mensagens agendadas';
+      if (n && ocultarAgendadas) html.push(`<p class="wa-dia">${n} agendada${n > 1 ? 's' : ''} oculta${n > 1 ? 's' : ''} · <button type="button" data-mostrar-agendadas class="font-bold text-[#00a884]">mostrar</button></p>`);
+      if (n && !ocultarAgendadas) {
+        html.push('<p class="wa-dia">Agendadas</p>');
+        for (const a of agendadas) {
+          const outros = a.total > 1 ? ` · para ${a.total} destinos` : '';
+          html.push(`<div class="wa-balao eu agendada${a === agendadas[0] ? ' cauda' : ''}">${previaAgendada(a)}${formatar(a.corpo ?? '')}
+            <span class="mt-1 flex flex-wrap items-center justify-end gap-x-2 text-[0.7rem] text-laranja-700"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            ${fmt(a.agendado_para, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${outros}
+            <a href="/admin/whatsapp/novo/?id=${a.id}" class="font-bold underline">editar</a>
+            <button type="button" data-cancelar="${a.id}" class="font-bold underline">cancelar</button></span></div>`);
+        }
       }
       msgsEl.innerHTML = html.join('');
+      provisorios.forEach((jid, el) => { if (jid === aberta?.jid) msgsEl.append(el); });
       if (perto || !assinatura) msgsEl.scrollTop = msgsEl.scrollHeight;
     }
+    const repintar = () => pintarMsgs(ultimo.lista, ultimo.agendadas, ultimo.erro);
+    btOcultar.addEventListener('click', () => {
+      ocultarAgendadas = !ocultarAgendadas;
+      localStorage.setItem('wa-ocultar-agendadas', ocultarAgendadas ? '1' : '0');
+      repintar();
+    });
 
     let msgsVez = 0;
     async function carregarMsgs(forcar = false) {
@@ -270,8 +327,48 @@ const { agendados = 0 } = Astro.props;
       }
     }
 
+    const fecharMenus = () => msgsEl.querySelectorAll('.wa-menu').forEach((m) => { m.previousElementSibling?.setAttribute('aria-expanded', 'false'); m.remove(); });
+    document.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('.wa-menu, [data-menu]')) fecharMenus(); });
+
     msgsEl.addEventListener('click', async (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cancelar]');
+      const alvo = e.target as HTMLElement;
+      if (alvo.closest('[data-mostrar-agendadas]')) { btOcultar.click(); return; }
+
+      // Menu da mensagem (seta no canto do balão)
+      const seta = alvo.closest<HTMLButtonElement>('[data-menu]');
+      if (seta) {
+        const aberto = seta.getAttribute('aria-expanded') === 'true';
+        fecharMenus();
+        if (aberto) return;
+        seta.setAttribute('aria-expanded', 'true');
+        const menu = Object.assign(document.createElement('div'), { className: 'wa-menu' });
+        menu.innerHTML = `<button type="button" data-apagar="${esc(seta.dataset.menu!)}"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg> Apagar para todos</button>`;
+        seta.after(menu);
+        return;
+      }
+
+      // Apagar para todos
+      const apagar = alvo.closest<HTMLButtonElement>('[data-apagar]');
+      if (apagar && aberta) {
+        fecharMenus();
+        if (!confirm('Apagar esta mensagem para todos?\n\nQuem recebeu vai ver "Esta mensagem foi apagada". Isso não pode ser desfeito.')) return;
+        const id = apagar.dataset.apagar!;
+        const balao = msgsEl.querySelector<HTMLElement>(`[data-msg="${CSS.escape(id)}"]`);
+        balao?.classList.add('opacity-60');
+        const f = new FormData(); f.set('acao', 'apagar'); f.set('jid', aberta.jid); f.set('id', id);
+        try {
+          const r = await fetch(API, { method: 'POST', body: f }).then((x) => x.json());
+          if (r.erro) throw new Error(r.erro);
+          marcarApagada(id);
+          repintar();
+        } catch (err) {
+          balao?.classList.remove('opacity-60');
+          alert((err as Error).message);
+        }
+        return;
+      }
+
+      const b = alvo.closest<HTMLButtonElement>('[data-cancelar]');
       if (!b || !confirm('Cancelar esta mensagem agendada?')) return;
       const f = new FormData(); f.set('acao', 'cancelar');
       b.disabled = true; b.textContent = 'cancelando…';
@@ -304,31 +401,61 @@ const { agendados = 0 } = Astro.props;
     btAgendar.addEventListener('click', () => mostrarAgenda($('[data-agenda]').hidden));
     $('[data-tirar-agenda]').addEventListener('click', () => mostrarAgenda(false));
 
+    // Enviar agora espera alguns segundos com "Desfazer" (para pegar mensagem errada antes de sair)
+    const ESPERA_ENVIO = 5;
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!aberta || btEnviar.disabled) return;
       const f = arquivo.files?.[0];
-      if (!texto.value.trim() && !f) return texto.focus();
+      const txt = texto.value;
+      if (!txt.trim() && !f) return texto.focus();
+      const conversa = aberta;
       const dados = new FormData();
-      dados.set('jid', aberta.jid); dados.set('nome', aberta.nome); dados.set('texto', texto.value);
+      dados.set('jid', conversa.jid); dados.set('nome', conversa.nome); dados.set('texto', txt);
+      dados.set('token', crypto.randomUUID()); // repetir o mesmo pedido não envia duas vezes
       if (f) dados.set('midia', f);
-      if (!$('[data-agenda]').hidden && quando.value) dados.set('agendado_para', quando.value);
+      const agendada = !$('[data-agenda]').hidden && quando.value;
+      if (agendada) dados.set('agendado_para', quando.value);
       btEnviar.disabled = true;
-      // Mostra o balão na hora, enquanto envia
+
+      // Balão provisório; a caixa de texto já fica livre
       const prov = document.createElement('div');
-      prov.className = 'wa-balao eu cauda opacity-60';
-      prov.innerHTML = `${f ? `<span class="mb-1 block text-xs font-semibold">Anexo: ${esc(f.name)}</span>` : ''}${formatar(texto.value)}<span class="wa-hora">${dados.has('agendado_para') ? 'agendando…' : 'enviando…'}</span>`;
+      prov.className = 'wa-balao eu cauda opacity-70';
+      prov.innerHTML = `${f ? `<span class="mb-1 block text-xs font-semibold">Anexo: ${esc(f.name)}</span>` : ''}${formatar(txt)}<span class="wa-hora" data-estado>${agendada ? 'agendando…' : 'enviando…'}</span>`;
       msgsEl.append(prov); msgsEl.scrollTop = msgsEl.scrollHeight;
+      provisorios.set(prov, conversa.jid);
+      texto.value = ''; ajustarAltura(); arquivo.value = ''; arquivo.dispatchEvent(new Event('change')); mostrarAgenda(false);
+      const estado = prov.querySelector<HTMLElement>('[data-estado]')!;
+
+      if (!agendada) {
+        const desfeito = await new Promise<boolean>((pronto) => {
+          let falta = ESPERA_ENVIO;
+          estado.innerHTML = `sai em <b data-falta>${falta}</b> s · <button type="button" class="font-bold text-[#00a884] underline">Desfazer</button>`;
+          const t = setInterval(() => { falta--; const el = estado.querySelector('[data-falta]'); if (el) el.textContent = String(falta); if (falta <= 0) { clearInterval(t); pronto(false); } }, 1000);
+          estado.querySelector('button')!.addEventListener('click', () => { clearInterval(t); pronto(true); });
+        });
+        if (desfeito) {
+          // Devolve o texto (e o anexo) para corrigir
+          prov.remove(); provisorios.delete(prov);
+          texto.value = txt; ajustarAltura(); texto.focus();
+          if (f) { const dt = new DataTransfer(); dt.items.add(f); arquivo.files = dt.files; arquivo.dispatchEvent(new Event('change')); }
+          btEnviar.disabled = false;
+          return;
+        }
+        estado.textContent = 'enviando…';
+      }
       try {
         const r = await fetch(API, { method: 'POST', body: dados }).then((x) => x.json());
         if (r.erro) throw new Error(r.erro);
-        texto.value = ''; ajustarAltura(); arquivo.value = ''; arquivo.dispatchEvent(new Event('change')); mostrarAgenda(false);
+        provisorios.delete(prov);
         // A mensagem leva um instante para aparecer no histórico do provedor
-        setTimeout(() => carregarMsgs(true), r.agendada ? 0 : 1500);
+        if (aberta?.jid === conversa.jid) setTimeout(() => carregarMsgs(true), r.agendada ? 0 : 1500);
       } catch (err) {
-        prov.classList.remove('opacity-60');
-        prov.querySelector('.wa-hora')!.textContent = 'não enviada';
+        prov.classList.remove('opacity-70');
+        estado.textContent = 'não enviada';
         prov.classList.add('ring-1', 'ring-red-400');
+        provisorios.delete(prov);
+        if (!texto.value) { texto.value = txt; ajustarAltura(); }
         alert('Não foi possível enviar: ' + (err as Error).message);
       } finally {
         btEnviar.disabled = false;

@@ -28,7 +28,7 @@ export type EnvioSalvo = {
 export const podeEditar = (e: Pick<EnvioSalvo, 'status' | 'enviados' | 'erros'>) => e.status === 'agendado' && !e.enviados && !e.erros;
 
 /** Lê os destinatários do formulário (escolhidos na busca, envio em massa e números digitados). */
-async function lerDestinos(f: FormData) {
+export async function lerDestinos(f: FormData) {
   const destinos = new Map<string, string>();
   // "destinos" (busca única) e "grupos" (nome antigo): "id|nome", id = JID do grupo ou telefone
   for (const g of [...f.getAll('destinos'), ...f.getAll('grupos')]) {
@@ -61,6 +61,13 @@ export async function salvarEnvio(f: FormData, opcoes: { eventoId?: number | nul
   if (!canalId) throw new Error('Escolha o número que vai enviar.');
   const corpo = t('corpo');
 
+  // Mesmo formulário enviado de novo (clique duplo, voltar e reenviar): devolve o envio que já foi criado
+  const token = t('token').slice(0, 64) || null;
+  if (token && !opcoes.id) {
+    const ja = await um<{ id: number; total: number; agendado_para: string }>('SELECT id, total, agendado_para FROM envios WHERE token = ?', token);
+    if (ja) return { id: ja.id, total: ja.total, quando: ja.agendado_para, repetido: true };
+  }
+
   const atual = opcoes.id ? await um<EnvioSalvo>('SELECT * FROM envios WHERE id = ?', opcoes.id) : null;
   if (opcoes.id && !atual) throw new Error('Agendamento não encontrado.');
   if (atual && !podeEditar(atual)) throw new Error('Este envio já começou a sair e não pode mais ser editado.');
@@ -68,8 +75,9 @@ export async function salvarEnvio(f: FormData, opcoes: { eventoId?: number | nul
   const destinos = await lerDestinos(f);
   if (!destinos.size) throw new Error('Escolha pelo menos um destinatário.');
 
-  // Horário: sempre em Brasília no formulário
-  let quando = new Date().toISOString();
+  // Horário: sempre em Brasília no formulário.
+  // "Agora" sai daqui a 1 minuto: dá tempo de desfazer se algo estiver errado.
+  let quando = new Date(Date.now() + ESPERA_AGORA_MS).toISOString();
   if (t('quando') === 'agendar') {
     const local = t('data') ? `${t('data')}T${t('hora') || '09:00'}` : t('agendado_para');
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(local)) throw new Error('Informe a data e a hora do envio.');
@@ -106,16 +114,53 @@ export async function salvarEnvio(f: FormData, opcoes: { eventoId?: number | nul
         titulo, canalId, corpo, midia?.chave ?? null, midia?.tipo ?? null, midia?.nome ?? null, midia?.mime ?? null, quando, intervalo, destinos.size, envioId);
     }
   } else {
-    const r = await db.prepare(
-      `INSERT INTO envios (titulo, canal_id, corpo, midia_chave, midia_tipo, midia_nome, midia_mime, agendado_para, intervalo, evento_id, total)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-    ).bind(titulo, canalId, corpo, midia?.chave ?? null, midia?.tipo ?? null, midia?.nome ?? null, midia?.mime ?? null,
-      quando, intervalo, opcoes.eventoId ?? null, destinos.size).run();
+    let r: D1Result;
+    try {
+      r = await db.prepare(
+        `INSERT INTO envios (titulo, canal_id, corpo, midia_chave, midia_tipo, midia_nome, midia_mime, agendado_para, intervalo, evento_id, total, token)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ).bind(titulo, canalId, corpo, midia?.chave ?? null, midia?.tipo ?? null, midia?.nome ?? null, midia?.mime ?? null,
+        quando, intervalo, opcoes.eventoId ?? null, destinos.size, token).run();
+    } catch (e) {
+      // Dois envios do mesmo formulário ao mesmo tempo: o índice único do token barra o segundo
+      const ja = token ? await um<{ id: number; total: number; agendado_para: string }>('SELECT id, total, agendado_para FROM envios WHERE token = ?', token) : null;
+      if (!ja) throw e;
+      if (temArquivo && midia) await apagarMidia(midia.chave);
+      return { id: ja.id, total: ja.total, quando: ja.agendado_para, repetido: true };
+    }
     envioId = Number(r.meta.last_row_id);
     await inserirDestinos(envioId, destinos);
   }
   if (trocar) await apagarMidia(atual!.midia_chave);
-  return { id: envioId, total: destinos.size, quando };
+  return { id: envioId, total: destinos.size, quando, repetido: false };
+}
+
+/** Quanto "Enviar agora" espera antes de sair (tempo para desfazer). */
+export const ESPERA_AGORA_MS = 60_000;
+
+export type Parecido = { id: number; titulo: string; status: string; agendado_para: string; comuns: number };
+/**
+ * Envios parecidos com um que está sendo criado: mesmo número, mesmo texto (ou mesmo anexo) e pelo menos
+ * um destinatário em comum, marcados até 24 horas antes ou depois. Serve para avisar antes de duplicar.
+ */
+export async function parecidos(o: { canalId: number; corpo: string; midiaNome?: string | null; destinos: string[]; quando: string; ignorar?: number }) {
+  const corpo = o.corpo.trim();
+  if (!corpo && !o.midiaNome) return [];
+  const candidatos = await todos<Omit<Parecido, 'comuns'>>(
+    `SELECT id, titulo, status, agendado_para FROM envios
+     WHERE canal_id = ? AND id != ? AND status IN ('agendado','editando','enviando','enviado')
+       AND (CASE WHEN ? != '' THEN TRIM(COALESCE(corpo, '')) = ? ELSE midia_nome = ? END)
+       AND ABS(julianday(agendado_para) - julianday(?)) <= 1
+     ORDER BY agendado_para DESC LIMIT 20`,
+    o.canalId, o.ignorar ?? 0, corpo, corpo, o.midiaNome ?? '', o.quando);
+  const meus = new Set(o.destinos);
+  const achados: Parecido[] = [];
+  for (const c of candidatos) {
+    const ds = await todos<{ destino: string }>('SELECT destino FROM envio_destinos WHERE envio_id = ?', c.id);
+    const comuns = ds.filter((d) => meus.has(d.destino)).length;
+    if (comuns) achados.push({ ...c, comuns });
+  }
+  return achados;
 }
 
 async function inserirDestinos(envioId: number, destinos: Map<string, string>) {

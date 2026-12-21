@@ -43,7 +43,8 @@ export async function processarFila(_env?: Env) {
     for (const e of envios) {
       const canal = await um<Canal>('SELECT * FROM canais WHERE id = ?', e.canal_id);
       if (!canal) { await executar("UPDATE envios SET status = 'erro' WHERE id = ?", e.id); continue; }
-      if (e.status === 'agendado') await executar("UPDATE envios SET status = 'enviando' WHERE id = ?", e.id);
+      // Só começa se ainda estiver agendado (pode ter sido cancelado ou aberto para edição agora há pouco)
+      if (e.status === 'agendado' && !(await executar("UPDATE envios SET status = 'enviando' WHERE id = ? AND status = 'agendado'", e.id)).meta.changes) continue;
 
       const intervalo = Math.max(3, e.intervalo || 8);
       const limite = Math.max(1, Math.min(POR_RODADA, Math.floor(50 / intervalo)));
@@ -55,6 +56,11 @@ export async function processarFila(_env?: Env) {
 
       for (const [k, d] of pendentes.entries()) {
         if (k > 0) await esperar(intervalo * 1000);
+        // Reserva o destinatário antes de enviar: se outra rodada (ou o botão "Processar fila agora")
+        // já pegou este, ou o envio foi cancelado no meio, não manda de novo.
+        const reserva = await executar(
+          "UPDATE envio_destinos SET status = 'enviando' WHERE id = ? AND status = 'pendente' AND (SELECT status FROM envios WHERE id = ?) = 'enviando'", d.id, e.id);
+        if (!reserva.meta.changes) continue;
         try {
           await enviar(canal, d.destino, personalizar(e.corpo ?? '', d.nome, d.destino), midia);
           await db.batch([
