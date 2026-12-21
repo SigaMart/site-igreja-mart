@@ -9,17 +9,22 @@ import GraficoSeguidores from '../../../components/admin/redes/GraficoSeguidores
 import SecaoInteracoes from '../../../components/admin/redes/SecaoInteracoes.astro';
 import PerfilInstagram from '../../../components/admin/redes/PerfilInstagram.astro';
 import PerfilFacebook from '../../../components/admin/redes/PerfilFacebook.astro';
-import BarrasMedia from '../../../components/admin/redes/BarrasMedia.astro';
+import Indicador from '../../../components/admin/redes/Indicador.astro';
+import PorRede from '../../../components/admin/redes/PorRede.astro';
+import RoscaFormatos from '../../../components/admin/redes/RoscaFormatos.astro';
+import ColunasSemana from '../../../components/admin/redes/ColunasSemana.astro';
+import MapaHorarios from '../../../components/admin/redes/MapaHorarios.astro';
+import NuvemHashtags from '../../../components/admin/redes/NuvemHashtags.astro';
 import { fmtDataHora, lerConfig } from '../../../lib/admin/db';
 import { linkPerfil, ocupado, REDES, TIPOS, type Rede } from '../../../lib/admin/redes';
 import {
-  carregar, crescimento, CRITERIOS, curto, dataCheia, fmt, pct, porFormato, porHashtag, porHorario, porSemana, ranquear, sinal, somar, taxaMedia, valorTexto, type Criterio,
+  carregar, crescimento, CRITERIOS, curto, dataCheia, fmt, pct, porHashtag, ranquear, sinal, somar, trechos, taxaMedia, valorTexto, type Criterio,
 } from '../../../lib/admin/redes-dados';
 
 const q = Astro.url.searchParams;
 const escolher = <T extends string>(v: string | null, opcoes: readonly T[], padrao: T) => (opcoes.includes(v as T) ? (v as T) : padrao);
 const PERIODOS = [[7, '7 dias'], [30, '30 dias'], [90, '90 dias'], [365, '12 meses']] as const;
-const ABAS = [['geral', 'Visão geral', 'painel'], ['publicacoes', 'Publicações', 'imagem'], ['rankings', 'Rankings', 'trofeu']] as const;
+const ABAS = [['geral', 'Visão geral', 'painel'], ['perfis', 'Perfis', 'usuarios'], ['publicacoes', 'Publicações', 'imagem'], ['rankings', 'Rankings', 'trofeu']] as const;
 const aba = escolher(q.get('aba'), ABAS.map((a) => a[0]), 'geral');
 const dias = PERIODOS.find(([d]) => d === Number(q.get('dias')))?.[0] ?? 30;
 const rede = escolher(q.get('rede'), ['todas', 'instagram', 'facebook'] as const, 'todas');
@@ -59,12 +64,16 @@ const inicioTardio = meus.map((p) => cresc.get(p.id)!).filter((c) => c.ganho !==
 const comparavel = meus.length > 0 && meus.every((p) => d.cobre(p, d.antes));
 const variacao = (a: number, b: number) => (comparavel && b > 0 ? ((a - b) / b) * 100 : null);
 const interacoes = somar(posts, (p) => p.interacoes), taxa = taxaMedia(posts), views = somar(posts, (p) => p.visualizacoes);
+const semDif = !comparavel ? 'histórico incompleto' : antes.length ? '' : 'antes: nenhum post';
+const evolucao = trechos(posts, d.desde, dias);
 const kpis = [
-  { rotulo: 'Interações', valor: curto(interacoes), dica: 'Curtidas, reações e comentários das publicações do período', dif: variacao(interacoes, somar(antes, (p) => p.interacoes)) },
-  { rotulo: 'Taxa de engajamento', valor: taxa === null ? '–' : pct(taxa, 2), dica: 'Média, por publicação, das interações divididas pelos seguidores', dif: variacao(taxa ?? 0, taxaMedia(antes) ?? 0) },
-  { rotulo: 'Visualizações de vídeo', valor: posts.some((p) => p.visualizacoes !== null) ? curto(views) : '–', dica: 'Visualizações dos reels e vídeos publicados no período', dif: variacao(views, somar(antes, (p) => p.visualizacoes)) },
-  { rotulo: 'Publicações', valor: fmt(posts.length), dica: 'Publicações feitas no período', dif: variacao(posts.length, antes.length) },
-];
+  { rotulo: 'Interações', icone: 'coracao', valor: curto(interacoes), dica: 'Curtidas, reações e comentários das publicações do período', dif: variacao(interacoes, somar(antes, (p) => p.interacoes)), antes: curto(somar(antes, (p) => p.interacoes)), serie: evolucao.map((t) => somar(t, (p) => p.interacoes)) },
+  { rotulo: 'Engajamento', icone: 'tendencia', valor: taxa === null ? '–' : pct(taxa, 2), dica: 'Média, por publicação, das interações divididas pelos seguidores', dif: variacao(taxa ?? 0, taxaMedia(antes) ?? 0), antes: pct(taxaMedia(antes) ?? 0, 2), serie: evolucao.map((t) => taxaMedia(t) ?? 0) },
+  { rotulo: 'Visualizações', icone: 'olho', valor: posts.some((p) => p.visualizacoes !== null) ? curto(views) : '–', dica: 'Visualizações dos reels e vídeos publicados no período', dif: variacao(views, somar(antes, (p) => p.visualizacoes)), antes: curto(somar(antes, (p) => p.visualizacoes)), serie: evolucao.map((t) => somar(t, (p) => p.visualizacoes)) },
+  { rotulo: 'Publicações', icone: 'imagem', valor: fmt(posts.length), dica: 'Publicações feitas no período', dif: variacao(posts.length, antes.length), antes: fmt(antes.length), serie: evolucao.map((t) => t.length) },
+] as const;
+const topo = ranquear(posts, 'interacoes').slice(0, 5);
+const temLinha = meus.some((p) => cresc.get(p.id)!.serie.length > 1);
 const incompletos = meus.filter((p) => p.cursor && !d.cobre(p, d.desde));
 
 // Publicações
@@ -117,7 +126,7 @@ const maxSeg = Math.max(1, ...rankPerfis.map((r) => r.p.seguidores!));
       </nav>
 
       <div class="my-5 flex flex-wrap gap-3">
-        <div class="seg">{PERIODOS.map(([n, r]) => <a href={link({ dias: n })} aria-current={n === dias ? 'true' : undefined}>{r}</a>)}</div>
+        {aba !== 'perfis' && <div class="seg">{PERIODOS.map(([n, r]) => <a href={link({ dias: n })} aria-current={n === dias ? 'true' : undefined}>{r}</a>)}</div>}
         <div class="seg">
           {([['todas', 'Todas'], ['instagram', 'Instagram'], ['facebook', 'Facebook']] as const).map(([v, r]) => (
             <a href={link({ rede: v })} aria-current={v === rede ? 'true' : undefined}>{v !== 'todas' && <i class="size-2 rounded-full" style={`background:${REDES[v].cor}`}></i>}{r}</a>
@@ -125,7 +134,7 @@ const maxSeg = Math.max(1, ...rankPerfis.map((r) => r.p.seguidores!));
         </div>
       </div>
 
-      {incompletos.length > 0 && (
+      {aba !== 'perfis' && incompletos.length > 0 && (
         <div class="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-tinta/8 bg-white px-5 py-3.5 text-sm">
           <span class="min-w-0 flex-1 basis-72 text-tinta-suave">As publicações buscadas ainda não cobrem todo este período ({incompletos.map((p) => `${REDES[p.rede].nome} desde ${p.alcance ? dataCheia(p.alcance) : 'hoje'}`).join(', ')}).</span>
           {temChave && <button type="button" data-antigas={incompletos.map((p) => p.id).join(',')} class="btn btn-contorno adm-btn-p">Buscar mais antigas</button>}
@@ -133,70 +142,69 @@ const maxSeg = Math.max(1, ...rankPerfis.map((r) => r.p.seguidores!));
       )}
 
       {aba === 'geral' && (
-        <div class="space-y-5">
-          <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div class="flex flex-col justify-center rounded-2xl bg-tinta p-6 text-white col-span-2 lg:row-span-2">
-              <p class="text-sm font-semibold text-white/75">Seguidores{meus.length > 1 && ', somando as redes'}</p>
-              <p class="mt-1 text-6xl font-extrabold tracking-tight">{fmt(seguidores)}</p>
-              <p class="mt-3 flex flex-wrap items-center gap-2 text-sm text-white/75">
-                {ganho === null ? 'O crescimento aparece a partir do segundo dia de registro.' : (
-                  <><span class="inline-flex items-center gap-1 rounded-full bg-white/12 px-2.5 py-0.5 font-bold text-white">{ganho !== 0 && <Icone nome={ganho > 0 ? 'cima' : 'baixo'} class="size-3.5" />}{sinal(ganho)}</span> em {nomePeriodo}{inicioTardio && ` (parte do registro começou em ${dataCheia(inicioTardio)})`}</>
-                )}
-              </p>
+        <div class="grid grid-cols-2 gap-4 lg:grid-cols-6">
+          <div class="col-span-2 grid grid-cols-2 gap-4 lg:col-span-6 lg:grid-cols-5">
+            <div class="max-lg:col-span-2 *:h-full">
+              <Indicador rotulo="Seguidores" icone="usuarios" valor={fmt(seguidores)} dica={`Seguidores hoje${inicioTardio ? `; parte do registro começou em ${dataCheia(inicioTardio)}` : ''}`} dif={null} semDif={ganho === null ? '1º dia de registro' : `${sinal(ganho)} em ${nomePeriodo}`}>
+                <div class="h-8 content-end">
+                  {meus.length > 1 && (
+                    <>
+                      <span class="flex h-2 gap-0.5 overflow-hidden rounded-full">{meus.map((p) => <i class="block h-full" style={`width:${((p.seguidores ?? 0) / (seguidores || 1)) * 100}%;background:${REDES[p.rede].cor}`}></i>)}</span>
+                      <span class="mt-1.5 flex justify-between text-[0.7rem] text-tinta-suave">{meus.map((p) => <span class="flex items-center gap-1"><i class="size-1.5 rounded-full" style={`background:${REDES[p.rede].cor}`}></i>{fmt(p.seguidores ?? 0)}</span>)}</span>
+                    </>
+                  )}
+                </div>
+              </Indicador>
             </div>
-            {kpis.map((k) => (
-              <div class="adm-card" title={k.dica}>
-                <p class="text-xs font-semibold text-tinta-suave">{k.rotulo}</p>
-                <p class="mt-1 text-3xl font-extrabold tracking-tight">{k.valor}</p>
-                <p class="mt-1.5 flex min-h-4 items-center gap-1 text-xs text-tinta-suave">
-                  {k.dif !== null && <><b class:list={['inline-flex items-center gap-0.5', k.dif > 0 ? 'text-green-700' : k.dif < 0 ? 'text-red-700' : '']}>{k.dif !== 0 && <Icone nome={k.dif > 0 ? 'cima' : 'baixo'} class="size-3" />}{pct(Math.abs(k.dif), 0)}</b> vs. período anterior</>}
-                  {k.dif === null && <span class="leading-snug">{k.dica}</span>}
-                </p>
-              </div>
-            ))}
+            {kpis.map((k) => <Indicador {...k} semDif={semDif} />)}
           </div>
 
-          {/* Perfis com a cara de cada rede; com uma rede só, os gráficos ficam ao lado */}
-          <div class="grid items-start gap-5 lg:grid-cols-2">
-            {meus.map((p) => {
-              const dele = d.recentes.filter((x) => x.perfil_id === p.id), todas = link({ aba: 'publicacoes', rede: p.rede });
-              return p.rede === 'instagram' ? <PerfilInstagram perfil={p} posts={dele} verTodas={todas} /> : <PerfilFacebook perfil={p} posts={dele} verTodas={todas} quantos={meus.length > 1 ? 2 : 3} />;
-            })}
-            <div class:list={['grid gap-5', meus.length > 1 && 'lg:col-span-2 lg:grid-cols-2']}>
+          <div class="col-span-2 grid lg:col-span-4"><SecaoInteracoes posts={posts} redes={redes} desde={d.desde} hoje={d.hoje} dias={dias} /></div>
+          <div class="col-span-2 grid">{meus.length > 1 ? <PorRede perfis={meus} posts={posts} /> : <RoscaFormatos posts={posts} />}</div>
+
+          {/* Sem dois dias de registro ainda não há linha: o espaço mostra os dias da semana */}
+          {!temLinha && <div class="col-span-2 grid lg:col-span-4"><ColunasSemana posts={posts} /></div>}
+          {temLinha && <section class="adm-card col-span-2 flex flex-col lg:col-span-4">
+            <h2 class="font-extrabold">Crescimento de seguidores</h2>
+            <p class="text-xs text-tinta-suave">{meus.length > 1 ? 'Cada rede tem a sua escala' : 'Um registro por dia'}</p>
+            <div class:list={['mt-4 grid flex-1 gap-6', meus.length > 1 && 'sm:grid-cols-2']}>
               {meus.map((p) => {
                 const c = cresc.get(p.id)!;
                 return (
-                  <section class="adm-card min-w-0">
-                    <div class="flex items-center gap-3">
-                      <span class="relative shrink-0">
-                        {p.foto ? <img src={`/midia/${p.foto}/`} alt="" class="size-12 rounded-full object-cover ring-1 ring-tinta/10" /> : <span class="block size-12 rounded-full bg-areia"></span>}
-                        <span class="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-md text-white ring-2 ring-white" style={`background:${REDES[p.rede].cor}`}><Icone nome={p.rede} class="size-3" /></span>
-                      </span>
-                      <span class="min-w-0 flex-1 leading-tight">
-                        <h2 class="font-extrabold">Seguidores no {REDES[p.rede].nome}</h2>
-                        <a href={linkPerfil(p)} target="_blank" rel="noopener" class="block truncate text-xs text-tinta-suave hover:underline">{p.rede === 'instagram' ? `@${p.usuario}` : p.nome ?? p.usuario}</a>
-                      </span>
-                      <span class="text-right leading-tight">
-                        <b class="block text-2xl font-extrabold tracking-tight">{p.seguidores === null ? '–' : fmt(p.seguidores)}</b>
-                        {c.ganho !== null && <span class="text-xs whitespace-nowrap text-tinta-suave" title={`Desde ${dataCheia(c.base!)}`}><b class:list={[c.ganho > 0 && 'text-green-700', c.ganho < 0 && 'text-red-700']}>{sinal(c.ganho)}</b>{c.perc !== null && ` (${pct(c.perc)})`}</span>}
-                      </span>
-                    </div>
+                  <div class="flex min-w-0 flex-col">
+                    <p class="flex items-baseline gap-2 text-sm"><i class="size-2 rounded-full" style={`background:${REDES[p.rede].cor}`}></i>{REDES[p.rede].nome}<b class="ml-auto text-lg font-extrabold tracking-tight">{p.seguidores === null ? '–' : fmt(p.seguidores)}</b>
+                      {c.ganho !== null && <span class="text-xs text-tinta-suave" title={`Desde ${dataCheia(c.base!)}`}><b class:list={[c.ganho > 0 && 'text-green-700', c.ganho < 0 && 'text-red-700']}>{sinal(c.ganho)}</b>{c.perc !== null && ` (${pct(c.perc)})`}</span>}</p>
                     <GraficoSeguidores pontos={c.serie} cor={REDES[p.rede].cor} nome={REDES[p.rede].nome} />
-                  </section>
+                  </div>
                 );
               })}
-              {meus.length === 1 && <SecaoInteracoes posts={posts} redes={redes} desde={d.desde} hoje={d.hoje} dias={dias} />}
             </div>
-          </div>
+          </section>}
 
-          {meus.length > 1 && <SecaoInteracoes posts={posts} redes={redes} desde={d.desde} hoje={d.hoje} dias={dias} />}
+          <section class="adm-card col-span-2 flex flex-col">
+            <div class="flex items-center justify-between gap-2"><h2 class="font-extrabold">Mais engajadas</h2><a href={link({ aba: 'rankings' })} class="text-xs font-bold text-laranja-700 hover:underline">Ver ranking</a></div>
+            {topo.length ? (
+              <ol class="mt-3 flex flex-1 flex-col justify-between gap-1">
+                {topo.map((p, i) => (
+                  <li><a href={p.url} target="_blank" rel="noopener" class="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-1.5 text-sm hover:bg-creme">
+                    <b class="w-3 text-xs text-tinta-suave">{i + 1}</b>
+                    <Miniatura post={p} mini class="size-11 shrink-0 rounded-lg" />
+                    <span class="min-w-0 flex-1 leading-tight"><span class="block truncate font-semibold">{p.legenda || 'Sem legenda'}</span><span class="flex items-center gap-1.5 pt-0.5 text-xs text-tinta-suave"><i class="size-1.5 rounded-full" style={`background:${REDES[p.rede].cor}`}></i>{TIPOS[p.tipo]} · {dataCheia(p.dia).slice(0, 5)}</span></span>
+                    <b class="tabular-nums" title="Interações">{curto(p.interacoes)}</b>
+                  </a></li>
+                ))}
+              </ol>
+            ) : <p class="my-auto py-8 text-center text-sm text-tinta-suave">Nenhuma publicação no período.</p>}
+          </section>
+        </div>
+      )}
 
-          {posts.length > 0 && (
-            <section>
-              <div class="mb-3 flex items-center justify-between"><h2 class="text-lg font-extrabold">Mais engajadas</h2><a href={link({ aba: 'rankings' })} class="flex items-center gap-1 text-sm font-bold text-laranja-700 hover:underline">Ver rankings <Icone nome="seta" class="size-4" /></a></div>
-              <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">{ranquear(posts, 'interacoes').slice(0, 4).map((p, i) => <CartaoPost post={p} posicao={i + 1} />)}</div>
-            </section>
-          )}
+      {aba === 'perfis' && (
+        <div class:list={['grid items-start gap-5', meus.length > 1 ? 'lg:grid-cols-2' : 'mx-auto max-w-3xl']}>
+          {meus.map((p) => {
+            const dele = d.recentes.filter((x) => x.perfil_id === p.id), todas = link({ aba: 'publicacoes', rede: p.rede });
+            return p.rede === 'instagram' ? <PerfilInstagram perfil={p} posts={dele} verTodas={todas} /> : <PerfilFacebook perfil={p} posts={dele} verTodas={todas} />;
+          })}
         </div>
       )}
 
@@ -257,12 +265,12 @@ const maxSeg = Math.max(1, ...rankPerfis.map((r) => r.p.seguidores!));
 
           <section>
             <h2 class="text-lg font-extrabold">O que funciona melhor</h2>
-            <p class="mb-4 text-sm text-tinta-suave">Média de interações por publicação. Grupos com poucas publicações podem enganar: confira a quantidade ao lado do nome.</p>
-            <div class="grid gap-5 lg:grid-cols-2">
-              <BarrasMedia titulo="Formatos" dica="Foto, carrossel, reel ou vídeo" itens={porFormato(posts)} />
-              <BarrasMedia titulo="Dias da semana" dica="Dia em que a publicação foi feita" itens={porSemana(posts)} />
-              <BarrasMedia titulo="Horários" dica="Horário de Brasília" itens={porHorario(posts)} />
-              <BarrasMedia titulo="Hashtags" dica="Usadas em pelo menos duas publicações" itens={porHashtag(posts)} vazio="Nenhuma hashtag repetida no período." />
+            <p class="mb-4 text-sm text-tinta-suave">Formatos, dias, horários e hashtags que mais geram interação.{meus.length > 1 && ' Como cada rede tem o seu ritmo, escolha Instagram ou Facebook acima para uma leitura mais precisa.'}</p>
+            <div class="grid gap-4 lg:grid-cols-3">
+              <RoscaFormatos posts={posts} />
+              <div class="grid lg:col-span-2"><ColunasSemana posts={posts} /></div>
+              <div class="grid lg:col-span-2"><MapaHorarios posts={posts} /></div>
+              <NuvemHashtags itens={porHashtag(posts)} />
             </div>
           </section>
 

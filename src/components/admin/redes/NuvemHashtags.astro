@@ -1,0 +1,22 @@
+---
+// Hashtags repetidas: quanto maior, mais interações em média.
+import { curto, type porHashtag } from '../../../lib/admin/redes-dados';
+interface Props { itens: ReturnType<typeof porHashtag> }
+const { itens } = Astro.props;
+const max = Math.max(1, ...itens.map((i) => i.media));
+// Proporcional à média: hashtags parecidas ficam com tamanhos parecidos
+const tamanho = (m: number) => 0.75 + (m / max) * 0.4;
+---
+<section class="adm-card flex flex-col">
+  <h3 class="font-extrabold">Hashtags</h3>
+  <p class="text-xs text-tinta-suave">Quanto maior, mais interações em média</p>
+  {itens.length ? (
+    <ul class="my-auto flex flex-wrap items-center justify-center gap-2 pt-5">
+      {itens.map((h) => (
+        <li class="flex max-w-full items-center gap-1.5 rounded-full bg-laranja-50 px-3 py-1.5" style={`font-size:${tamanho(h.media).toFixed(2)}rem`} title={`${h.posts} publicações`}>
+          <span class="truncate font-bold">{h.nome}</span><span class="text-[0.8em] text-tinta-suave tabular-nums">{curto(h.media)}</span>
+        </li>
+      ))}
+    </ul>
+  ) : <p class="my-auto py-10 text-center text-sm text-tinta-suave">Nenhuma hashtag repetida no período.</p>}
+</section>

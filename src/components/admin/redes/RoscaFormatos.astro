@@ -1,0 +1,38 @@
+---
+// Rosca: de quais formatos vêm as interações do período. A cor é sempre a mesma para cada formato.
+import { TIPOS, type TipoPost } from '../../../lib/admin/redes';
+import { curto, fmt, pct, somar, type PostMetrica } from '../../../lib/admin/redes-dados';
+interface Props { posts: PostMetrica[] }
+const { posts } = Astro.props;
+const CORES: Record<TipoPost, string> = { reel: '#dd6d00', foto: '#0d9488', carrossel: '#7c5cd6', video: '#a16207', post: '#a39a94' };
+const total = somar(posts, (p) => p.interacoes);
+const partes = (Object.keys(CORES) as TipoPost[]).map((t) => {
+  const deles = posts.filter((p) => p.tipo === t), soma = somar(deles, (p) => p.interacoes);
+  return { nome: TIPOS[t], cor: CORES[t], soma, posts: deles.length, media: deles.length ? soma / deles.length : 0, parte: total ? soma / total : 0 };
+}).filter((x) => x.posts);
+// Arcos num círculo de 100 de perímetro, com um respiro entre as fatias
+let andado = 0;
+const arcos = partes.filter((x) => x.parte > 0).map((x) => { const a = { ...x, ini: andado }; andado += x.parte * 100; return a; });
+const folga = arcos.length > 1 ? 0.9 : 0;
+---
+<section class="adm-card flex flex-col">
+  <h3 class="font-extrabold">Formatos</h3>
+  <p class="text-xs text-tinta-suave">De onde vêm as interações do período</p>
+  {total ? (
+    <div class="my-auto flex flex-col items-center gap-5 pt-5">
+      <div class="relative size-44">
+        <svg viewBox="0 0 42 42" class="size-full -rotate-90" role="img" aria-label={partes.map((x) => `${x.nome}: ${pct(x.parte * 100, 0)}`).join(', ')}>
+          {arcos.map((x) => (
+            <circle cx="21" cy="21" r="15.9155" fill="none" stroke={x.cor} stroke-width="5" stroke-dasharray={`${Math.max(0.4, x.parte * 100 - folga)} 100`} stroke-dashoffset={-x.ini} class="transition hover:opacity-80"
+              data-dica={JSON.stringify({ titulo: x.nome, linhas: [{ cor: x.cor, valor: pct(x.parte * 100, 0), nome: 'das interações' }, { valor: fmt(x.soma), nome: 'interações' }, { valor: fmt(x.posts), nome: x.posts === 1 ? 'publicação' : 'publicações' }] })} />
+          ))}
+        </svg>
+        <span class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"><b class="text-3xl font-extrabold tracking-tight">{curto(total)}</b><span class="text-xs text-tinta-suave">interações</span></span>
+      </div>
+      <table class="w-full text-sm">
+        <thead class="text-xs text-tinta-suave"><tr><th class="pb-1 text-left font-semibold">Formato</th><th class="pb-1 text-right font-semibold">Publicações</th><th class="pb-1 text-right font-semibold">Média</th><th class="pb-1 text-right font-semibold">Parte</th></tr></thead>
+        <tbody>{partes.map((x) => <tr class="border-t border-tinta/6"><td class="py-1.5"><i class="mr-2 inline-block size-2.5 rounded-sm" style={`background:${x.cor}`}></i>{x.nome}</td><td class="text-right tabular-nums">{x.posts}</td><td class="text-right tabular-nums">{curto(x.media)}</td><td class="text-right font-bold tabular-nums">{pct(x.parte * 100, 0)}</td></tr>)}</tbody>
+      </table>
+    </div>
+  ) : <p class="my-auto py-10 text-center text-sm text-tinta-suave">Sem interações no período.</p>}
+</section>

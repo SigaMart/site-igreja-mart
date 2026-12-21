@@ -1,0 +1,49 @@
+---
+// Mapa de calor: média de interações por dia da semana e faixa de horário (Brasília). Mais escuro = rende mais.
+import { curto, fmt, SEMANA, somar, type PostMetrica } from '../../../lib/admin/redes-dados';
+interface Props { posts: PostMetrica[] }
+const { posts } = Astro.props;
+const PASSO = 3;
+const usadas = posts.map((p) => Math.floor(p.hora / PASSO));
+// Só as faixas entre a primeira e a última usadas: a madrugada vazia não ocupa espaço
+const ini = Math.min(...usadas), fim = Math.max(...usadas);
+const faixas = posts.length ? Array.from({ length: fim - ini + 1 }, (_, i) => ini + i) : [];
+const nomeFaixa = (f: number) => `${f * PASSO}h–${(f + 1) * PASSO}h`;
+const linhas = SEMANA.map((nome, s) => ({
+  nome,
+  celulas: faixas.map((f) => {
+    const deles = posts.filter((p) => p.semana === s && Math.floor(p.hora / PASSO) === f);
+    return { dia: nome, faixa: f, posts: deles.length, media: deles.length ? somar(deles, (p) => p.interacoes) / deles.length : 0 };
+  }),
+}));
+const todas = linhas.flatMap((l) => l.celulas).filter((c) => c.posts);
+const max = Math.max(1, ...todas.map((c) => c.media));
+const TONS = ['bg-laranja-100', 'bg-laranja-200', 'bg-laranja-300', 'bg-laranja-500', 'bg-laranja-700 text-white'];
+const tom = (m: number) => TONS[Math.min(4, Math.floor((m / max) * 5))];
+// Só recomenda o que se repetiu: com uma publicação, pode ter sido sorte
+const melhor = todas.filter((c) => c.posts > 1).sort((a, b) => b.media - a.media)[0];
+---
+<section class="adm-card flex flex-col">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div><h3 class="font-extrabold">Melhores horários</h3><p class="text-xs text-tinta-suave">Média de interações por dia e horário de publicação</p></div>
+    <span class="flex items-center gap-1.5 text-[0.7rem] text-tinta-suave">menos {TONS.map((t) => <i class:list={['size-3.5 rounded-sm', t]}></i>)} mais</span>
+  </div>
+  {posts.length ? (
+    <>
+      <div class="mt-5 grid flex-1 gap-[3px] text-xs" style={`grid-template-columns:2.25rem repeat(${faixas.length},minmax(0,1fr))`}>
+        <span></span>{faixas.map((f) => <span class="pb-1 text-center text-[0.65rem] text-tinta-suave tabular-nums">{nomeFaixa(f)}</span>)}
+        {linhas.map((l) => (
+          <>
+            <b class="flex items-center font-semibold">{l.nome.slice(0, 3)}</b>
+            {l.celulas.map((c) => c.posts ? (
+              <span class:list={['flex min-h-8 items-center justify-center rounded-md font-bold tabular-nums hover:ring-2 hover:ring-tinta/40', tom(c.media)]} data-dica={JSON.stringify({ titulo: `${c.dia}, ${nomeFaixa(c.faixa)}`, linhas: [{ valor: curto(c.media), nome: 'interações em média' }, { valor: fmt(c.posts), nome: c.posts === 1 ? 'publicação' : 'publicações' }] })}>{curto(c.media)}</span>
+            ) : <span class="min-h-8 rounded-md bg-tinta/4"></span>)}
+          </>
+        ))}
+      </div>
+      <p class="mt-4 text-sm text-tinta-suave">
+        {melhor ? <>Melhor resultado: <b class="text-tinta">{melhor.dia}, {nomeFaixa(melhor.faixa)}</b>, com média de {curto(melhor.media)} interações em {melhor.posts} publicações.</> : 'Ainda não há horários repetidos neste período. Escolha um período maior para ver o que se confirma.'}
+      </p>
+    </>
+  ) : <p class="my-auto py-10 text-center text-sm text-tinta-suave">Sem publicações no período.</p>}
+</section>

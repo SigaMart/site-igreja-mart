@@ -1,0 +1,31 @@
+---
+// Indicador do dashboard: número do período, variação e o desenho da evolução.
+import Icone from '../../Icone.astro';
+import type { NomeIcone } from '../../../lib/icones';
+import { pct } from '../../../lib/admin/redes-dados';
+interface Props { rotulo: string; icone: NomeIcone; valor: string; dica: string; dif: number | null; antes?: string; semDif?: string; serie?: number[] }
+const { rotulo, icone, valor, dica, dif, antes, semDif = '', serie = [] } = Astro.props;
+const max = Math.max(...serie), min = Math.min(...serie), faixa = max - min || 1;
+const pts = serie.map((v, i) => [(i / (serie.length - 1)) * 100, 92 - ((v - min) / faixa) * 84]);
+const temLinha = serie.length > 1 && max > 0;
+---
+<div class="adm-card flex flex-col !p-4" title={dica}>
+  <p class="flex items-center gap-2 text-xs font-semibold text-tinta-suave"><Icone nome={icone} class="size-4 shrink-0 text-laranja-600" /><span class="truncate">{rotulo}</span></p>
+  <p class="mt-2 text-[1.7rem] leading-none font-extrabold tracking-tight">{valor}</p>
+  <p class="mt-2 flex items-center gap-1 text-xs whitespace-nowrap text-tinta-suave">
+    {/* Variação enorme (base pequena) não diz nada em %: mostra o número anterior */}
+    {dif !== null && Math.abs(dif) >= 300 && antes ? <><Icone nome="cima" class="size-3 text-green-700" /><span class="truncate">antes: <b class="text-tinta">{antes}</b></span></> : dif === null ? <span class="truncate">{semDif}</span> : (
+      <><b class:list={['inline-flex items-center gap-0.5', dif > 0 && 'text-green-700', dif < 0 && 'text-red-700']}>{Math.round(dif) !== 0 && <Icone nome={dif > 0 ? 'cima' : 'baixo'} class="size-3" />}{pct(Math.abs(dif), 0)}</b><span class="truncate">vs. anterior</span></>
+    )}
+  </p>
+  <div class="mt-auto pt-3">
+    {temLinha ? (
+      <div class="relative h-8" aria-hidden="true">
+        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="var(--color-laranja-600)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+        </svg>
+        <i class="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-laranja-600 ring-2 ring-white" style={`left:100%;top:${pts.at(-1)![1]}%`}></i>
+      </div>
+    ) : <slot><div class="h-8"></div></slot>}
+  </div>
+</div>

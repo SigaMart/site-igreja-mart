@@ -77,6 +77,16 @@ export function faixas(posts: PostMetrica[], desde: string, hoje: string, dias: 
   });
 }
 
+/** O período dividido em partes iguais, para o desenho da evolução nos indicadores. */
+export function trechos(posts: PostMetrica[], desde: string, dias: number, partes = Math.min(10, dias)) {
+  const lista: PostMetrica[][] = Array.from({ length: partes }, () => []);
+  for (const p of posts) {
+    const i = Math.floor((((Date.parse(p.dia) - Date.parse(desde)) / 86400_000) / dias) * partes);
+    lista[Math.max(0, Math.min(partes - 1, i))].push(p);
+  }
+  return lista;
+}
+
 export const CRITERIOS = {
   interacoes: { nome: 'Interações', unidade: 'interações', valor: (p: PostMetrica) => p.interacoes as number | null },
   taxa: { nome: 'Taxa de engajamento', unidade: 'de engajamento', valor: (p: PostMetrica) => p.taxa },
@@ -91,18 +101,12 @@ export const valorTexto = (c: Criterio, v: number) => (c === 'taxa' ? pct(v, 2) 
 export const ranquear = (posts: PostMetrica[], c: Criterio) =>
   posts.filter((p) => CRITERIOS[c].valor(p) !== null).sort((a, b) => CRITERIOS[c].valor(b)! - CRITERIOS[c].valor(a)! || b.interacoes - a.interacoes);
 
-/** Média de interações por publicação em cada grupo (formato, dia da semana, horário, hashtag). */
+/** Média de interações por publicação em cada grupo. */
 function agrupar(posts: PostMetrica[], chaves: (p: PostMetrica) => string[]) {
   const g = new Map<string, number[]>();
   for (const p of posts) for (const k of new Set(chaves(p))) g.set(k, [...(g.get(k) ?? []), p.interacoes]);
   return [...g].map(([nome, v]) => ({ nome, media: media(v)!, posts: v.length })).sort((a, b) => b.media - a.media);
 }
-export const porFormato = (posts: PostMetrica[]) => agrupar(posts, (p) => [TIPOS[p.tipo] ?? 'Publicação']);
-export const porSemana = (posts: PostMetrica[]) => agrupar(posts, (p) => [SEMANA[p.semana]]);
-export const porHorario = (posts: PostMetrica[]) => agrupar(posts, (p) => {
-  const i = Math.floor(p.hora / 3) * 3;
-  return [`${i}h às ${i + 3}h`];
-});
 /** Só hashtags usadas em 2 publicações ou mais: com uma só, a média é a da própria publicação. */
 export const porHashtag = (posts: PostMetrica[]) =>
   agrupar(posts, (p) => (p.legenda.match(/#[\p{L}\p{N}_]+/gu) ?? []).map((h) => h.toLowerCase())).filter((h) => h.posts > 1).slice(0, 8);
