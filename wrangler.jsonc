@@ -17,6 +17,8 @@
   },
   "d1_databases": [{ "binding": "DB", "database_name": "igreja-mart" }],
   "kv_namespaces": [{ "binding": "MIDIA" }, { "binding": "SESSION" }],
+  // Áudios narrados da Bíblia (mp3 + marcas de tempo por capítulo).
+  "r2_buckets": [{ "binding": "AUDIO", "bucket_name": "igreja-mart-audio" }],
   // Agendador: a cada minuto envia as mensagens programadas no WhatsApp.
   "triggers": { "crons": ["* * * * *"] }
 }
