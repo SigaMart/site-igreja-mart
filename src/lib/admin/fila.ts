@@ -3,6 +3,7 @@
 import { SITE } from '../../config/site';
 import { banco, lerConfig, executar, todos, um } from './db';
 import { enviar, type Canal, type Midia } from './whatsapp';
+import { linkMidia } from './midia';
 
 const POR_RODADA = 10; // máximo de mensagens por envio a cada minuto
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -49,7 +50,7 @@ export async function processarFila(_env?: Env) {
       const pendentes = await todos<{ id: number; destino: string; nome: string | null }>(
         "SELECT id, destino, nome FROM envio_destinos WHERE envio_id = ? AND status = 'pendente' ORDER BY id LIMIT ?", e.id, limite);
       const midia: Midia | null = e.midia_chave
-        ? { tipo: e.midia_tipo!, url: `${base}/midia/${e.midia_chave}/`, mime: e.midia_mime ?? 'application/octet-stream', nome: e.midia_nome ?? 'arquivo' }
+        ? { tipo: e.midia_tipo!, url: linkMidia(base, e.midia_chave, e.midia_nome, e.midia_mime), mime: e.midia_mime ?? 'application/octet-stream', nome: e.midia_nome ?? 'arquivo' }
         : null;
 
       for (const [k, d] of pendentes.entries()) {

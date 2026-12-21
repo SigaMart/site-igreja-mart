@@ -82,6 +82,37 @@ const erro = Astro.url.searchParams.get('erro');
         const b = (e.target as HTMLElement).closest<HTMLElement>('[data-confirmar]');
         if (b && !confirm(b.dataset.confirmar!)) e.preventDefault();
       });
+      // Formulários com data-aguardar: ao enviar, o botão mostra "Salvando…" e todos os botões travam (evita clique duplo).
+      // O texto pode vir do próprio botão (data-aguardar="Cancelando…").
+      document.addEventListener('submit', (e) => {
+        const form = e.target as HTMLFormElement;
+        if (!form.matches('[data-aguardar]')) return;
+        if (form.dataset.enviando) { e.preventDefault(); return; }
+        // Deixa outros scripts (ex.: validações) cancelarem antes
+        setTimeout(() => {
+          if (e.defaultPrevented) return;
+          form.dataset.enviando = '1';
+          const botao = (e as SubmitEvent).submitter ?? form.querySelector<HTMLElement>('button:not([type=button])');
+          const botoes = form.querySelectorAll<HTMLButtonElement>('button:not([type=button])');
+          botoes.forEach((b) => { b.disabled = true; b.classList.add('opacity-70', 'cursor-wait'); });
+          if (botao) {
+            botao.dataset.original = botao.innerHTML;
+            botao.setAttribute('aria-busy', 'true');
+            botao.innerHTML = `<svg class="size-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg> ${botao.dataset.aguardar || form.dataset.aguardar || 'Salvando…'}`;
+          }
+        });
+      });
+      // Voltar pelo navegador (página guardada em cache): destrava os botões
+      addEventListener('pageshow', (e) => {
+        if (!e.persisted) return;
+        document.querySelectorAll<HTMLFormElement>('form[data-enviando]').forEach((f) => {
+          delete f.dataset.enviando;
+          f.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+            b.disabled = false; b.classList.remove('opacity-70', 'cursor-wait'); b.removeAttribute('aria-busy');
+            if (b.dataset.original) b.innerHTML = b.dataset.original;
+          });
+        });
+      });
       // No celular o menu começa fechado
       if (matchMedia('(max-width: 1023px)').matches) document.querySelector('aside details')?.removeAttribute('open');
     </script>

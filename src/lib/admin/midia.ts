@@ -57,3 +57,21 @@ export async function lerAsset<T>(base: URL, caminho: string): Promise<T> {
   if (!r || !r.ok) throw new Error(`Não encontrei ${caminho} (status ${r?.status}).`);
   return r.json() as Promise<T>;
 }
+
+const EXTENSOES: Record<string, string> = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/heic': 'heic',
+  'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/3gpp': '3gp', 'video/webm': 'webm',
+  'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/ogg': 'ogg', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/webm': 'webm',
+  'application/pdf': 'pdf',
+};
+/**
+ * Link público de uma mídia com nome de arquivo e extensão (ex.: .../midia/<chave>/IMG_5393-2.jpg).
+ * Os provedores de WhatsApp (GoWA) usam a extensão do link para saber o tipo do arquivo.
+ */
+export function linkMidia(base: string, chave: string, nome: string | null, mime: string | null) {
+  const limpo = (nome || 'arquivo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-').replace(/^[-.]+|-+$/g, '') || 'arquivo';
+  const temExt = /\.[a-z0-9]{2,5}$/i.test(limpo);
+  const ext = EXTENSOES[(mime || '').toLowerCase()];
+  const arquivo = temExt ? limpo : `${limpo}.${ext ?? 'bin'}`;
+  return `${base.replace(/\/+$/, '')}/midia/${chave}/${encodeURIComponent(arquivo)}`;
+}

@@ -84,7 +84,7 @@ const umDiaAntes = ev ? utcParaBr(new Date(new Date(ev.inicio).getTime() - 86400
   </div>
 
   {/* Item novo: um formulário só (detalhes + lembrete). Item existente: o lembrete tem formulário próprio. */}
-  <form method="post" enctype="multipart/form-data" id="form-item">
+  <form method="post" enctype="multipart/form-data" id="form-item" data-aguardar>
     <input type="hidden" name="acao" value="salvar" />
     <section data-painel="detalhes" class="adm-card grid gap-4 sm:grid-cols-2">
       <label class="adm-rotulo">Calendário
@@ -134,7 +134,7 @@ const umDiaAntes = ev ? utcParaBr(new Date(new Date(ev.inicio).getTime() - 86400
           ))}
         </ul>
       )}
-      <form method="post" enctype="multipart/form-data" class="adm-card">
+      <form method="post" enctype="multipart/form-data" class="adm-card" data-aguardar="Agendando…">
         <h3 class="mb-4 font-extrabold">Novo lembrete</h3>
         <input type="hidden" name="acao" value="lembrete" />
         <input type="hidden" name="titulo" value={`Lembrete: ${ev.titulo}`} />

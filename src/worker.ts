@@ -8,7 +8,8 @@ export default {
   fetch(request, env, ctx) {
     // Link curto digitado sem a barra final (/l/cultos): atende direto, sem redirecionamento extra.
     const url = new URL(request.url);
-    if (/^\/l\/[^/]+$/.test(url.pathname)) {
+    // Mídia com nome de arquivo (/midia/<chave>/foto.jpg): o GoWA exige o link terminando na extensão.
+    if (/^\/l\/[^/]+$/.test(url.pathname) || /^\/midia\/[^/]+\/[^/]+\.[^/]+$/.test(url.pathname)) {
       url.pathname += '/';
       request = new Request(url, request);
     }

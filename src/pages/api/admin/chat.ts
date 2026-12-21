@@ -6,7 +6,7 @@
 //   POST (form) jid, nome, texto, midia?, agendado_para?   envia agora ou agenda
 import type { APIRoute } from 'astro';
 import { um, todos, executar, banco, brParaUtc } from '../../../lib/admin/db';
-import { guardarMidia } from '../../../lib/admin/midia';
+import { guardarMidia, linkMidia } from '../../../lib/admin/midia';
 import { urlPublica } from '../../../lib/admin/fila';
 import { conversas, mensagens, midiaDaMensagem, contatosDoWhatsApp, grupos, enviar, tipoDaMidia, type Canal } from '../../../lib/admin/whatsapp';
 
@@ -61,7 +61,7 @@ export const POST: APIRoute = async ({ request }) => {
     const arq = f.get('midia');
     const m = arq instanceof File && arq.size > 0 ? await guardarMidia(arq) : null;
     if (!texto && !m) return json({ erro: 'Escreva a mensagem ou anexe um arquivo.' }, 400);
-    const midia = m ? { tipo: tipoDaMidia(m.mime), url: `${await urlPublica()}/midia/${m.chave}/`, mime: m.mime, nome: m.nome } : null;
+    const midia = m ? { tipo: tipoDaMidia(m.mime), url: linkMidia(await urlPublica(), m.chave, m.nome, m.mime), mime: m.mime, nome: m.nome } : null;
 
     // Agendada: vira um envio na fila, como os da aba Agendamentos
     if (t('agendado_para')) {
