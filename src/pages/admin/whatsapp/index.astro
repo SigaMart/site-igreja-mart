@@ -1,98 +1,214 @@
 ---
-// WhatsApp: conversas no estilo WhatsApp Web (aba Conversas) e envios agendados para grupos/contatos (aba Agendamentos).
+// WhatsApp: conversas no estilo WhatsApp Web (aba Conversas) e envios agendados num calendário (aba Agendamentos),
+// com visão de mês e de semana. Tudo no fuso de Brasília (America/Sao_Paulo); o banco guarda UTC.
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
-import { todos, um, executar, fmtDataHora } from '../../../lib/admin/db';
-import { apagarMidia } from '../../../lib/admin/midia';
-import { STATUS_ENVIO } from '../../../lib/admin/envios';
+import { todos, um, utcParaBr, brParaUtc, fmtDataHora } from '../../../lib/admin/db';
+import { STATUS_ENVIO, COR_ENVIO } from '../../../lib/admin/envios';
 import ChatWhatsApp from '../../../components/admin/ChatWhatsApp.astro';
 
-if (Astro.request.method === 'POST') {
-  const f = await Astro.request.formData();
-  const id = Number(f.get('id'));
-  const acao = f.get('acao');
-  if (acao === 'cancelar') await executar("UPDATE envios SET status = 'cancelado' WHERE id = ? AND status IN ('agendado','enviando')", id);
-  if (acao === 'reenviar-erros') {
-    await executar("UPDATE envio_destinos SET status = 'pendente', erro = NULL WHERE envio_id = ? AND status = 'erro'", id);
-    await executar("UPDATE envios SET status = 'agendado', erros = 0, agendado_para = ? WHERE id = ?", new Date().toISOString(), id);
-  }
-  if (acao === 'excluir') {
-    const e = await um<{ midia_chave: string | null }>('SELECT midia_chave FROM envios WHERE id = ?', id);
-    await apagarMidia(e?.midia_chave);
-    await executar('DELETE FROM envio_destinos WHERE envio_id = ?', id);
-    await executar('DELETE FROM envios WHERE id = ?', id);
-  }
-  return Astro.redirect('/admin/whatsapp/?aba=agendamentos');
-}
-const aba = Astro.url.searchParams.get('aba') === 'agendamentos' || Astro.url.searchParams.has('ver') ? 'agendamentos' : 'conversas';
+const p = Astro.url.searchParams;
+// Link antigo de detalhes (?ver=ID) abre o envio
+if (Number(p.get('ver'))) return Astro.redirect(`/admin/whatsapp/novo/?id=${Number(p.get('ver'))}`);
+
+const aba = p.get('aba') === 'agendamentos' ? 'agendamentos' : 'conversas';
 const temCanal = !!(await um<{ id: number }>('SELECT id FROM canais LIMIT 1'));
 const nAgendados = (await um<{ n: number }>("SELECT COUNT(*) n FROM envios WHERE status IN ('agendado','enviando')"))?.n ?? 0;
 
-type Envio = { id: number; titulo: string; corpo: string; status: string; agendado_para: string; total: number; enviados: number; erros: number; canal: string; midia_tipo: string | null; evento_id: number | null };
-const envios = await todos<Envio>(
-  'SELECT e.*, c.nome canal FROM envios e LEFT JOIN canais c ON c.id = e.canal_id ORDER BY CASE WHEN e.status IN (\'agendado\',\'enviando\') THEN 0 ELSE 1 END, e.agendado_para DESC LIMIT 200');
-const ver = Number(Astro.url.searchParams.get('ver')) || 0;
-const destinos = ver ? await todos<{ destino: string; nome: string; status: string; erro: string }>('SELECT * FROM envio_destinos WHERE envio_id = ? ORDER BY id', ver) : [];
+// ---------- Calendário (datas "AAAA-MM-DD" em Brasília; contas feitas como se fossem UTC, sem fuso)
+const DIA = 86400_000;
+const agoraBr = utcParaBr(new Date().toISOString());
+const hojeBr = agoraBr.slice(0, 10);
+const visao = p.get('visao') === 'mes' ? 'mes' : 'semana';
+const ref = /^\d{4}-\d{2}-\d{2}$/.test(p.get('data') ?? '') ? p.get('data')! : hojeBr;
+const ms = (d: string) => Date.parse(`${d}T00:00Z`);
+const somar = (d: string, n: number) => new Date(ms(d) + n * DIA).toISOString().slice(0, 10);
+const domingo = (d: string) => somar(d, -new Date(ms(d)).getUTCDay());
+
+let dias: string[];
+if (visao === 'semana') dias = Array.from({ length: 7 }, (_, i) => somar(domingo(ref), i));
+else {
+  const inicio = domingo(`${ref.slice(0, 7)}-01`);
+  const todosDias = Array.from({ length: 42 }, (_, i) => somar(inicio, i));
+  const ultima = todosDias.findLastIndex((d) => d.slice(0, 7) === ref.slice(0, 7));
+  dias = todosDias.slice(0, Math.ceil((ultima + 1) / 7) * 7);
+}
+
+type Envio = { id: number; titulo: string; status: string; agendado_para: string; total: number; enviados: number; erros: number; evento_id: number | null; midia_tipo: string | null };
+const envios = aba === 'agendamentos' ? await todos<Envio>(
+  'SELECT id, titulo, status, agendado_para, total, enviados, erros, evento_id, midia_tipo FROM envios WHERE agendado_para >= ? AND agendado_para < ? ORDER BY agendado_para',
+  brParaUtc(`${dias[0]}T00:00`), brParaUtc(`${somar(dias.at(-1)!, 1)}T00:00`)) : [];
+type NoDia = Envio & { br: string; min: number; faixa: number; faixas: number };
+const porDia = new Map<string, NoDia[]>();
+for (const e of envios) {
+  const br = utcParaBr(e.agendado_para);
+  const d = br.slice(0, 10);
+  porDia.set(d, [...(porDia.get(d) ?? []), { ...e, br, min: Number(br.slice(11, 13)) * 60 + Number(br.slice(14, 16)), faixa: 0, faixas: 1 }]);
+}
+// Semana: envios que se encostam (cada bloco ocupa ~45 min na tela) dividem a largura da coluna
+const OCUPA = 45;
+for (const lista of porDia.values()) {
+  let grupo: NoDia[] = [];
+  let fimGrupo = -1;
+  const fechar = () => { const n = Math.max(...grupo.map((g) => g.faixa)) + 1; grupo.forEach((g) => (g.faixas = n)); grupo = []; };
+  for (const e of lista) {
+    if (grupo.length && e.min >= fimGrupo) fechar();
+    const ocupadas = new Set(grupo.filter((g) => g.min + OCUPA > e.min).map((g) => g.faixa));
+    while (ocupadas.has(e.faixa)) e.faixa++;
+    grupo.push(e);
+    fimGrupo = Math.max(fimGrupo, e.min + OCUPA);
+  }
+  if (grupo.length) fechar();
+}
+
+const proximos = aba === 'agendamentos' ? await todos<Envio>(
+  "SELECT id, titulo, status, agendado_para, total, enviados, erros, evento_id, midia_tipo FROM envios WHERE status IN ('agendado','enviando','editando') ORDER BY agendado_para LIMIT 6") : [];
+
+const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const nomeMes = (d: string) => new Date(ms(d)).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const ddmm = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
+const titulo = visao === 'mes' ? nomeMes(ref)
+  : dias[0].slice(0, 7) === dias[6].slice(0, 7) ? `${Number(dias[0].slice(8))} a ${Number(dias[6].slice(8))} de ${nomeMes(dias[0])}` : `${ddmm(dias[0])} a ${ddmm(dias[6])}`;
+const mover = (n: number) => visao === 'semana' ? somar(ref, 7 * n) : new Date(Date.UTC(Number(ref.slice(0, 4)), Number(ref.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 10);
+const link = (extra: Record<string, string>) => '?' + new URLSearchParams({ aba: 'agendamentos', visao, data: ref, ...extra });
+const HORA_PX = 48;
+const agoraMin = Number(agoraBr.slice(11, 13)) * 60 + Number(agoraBr.slice(14, 16));
+// Semana: abre perto de agora (se hoje estiver nela) ou do primeiro envio, sem passar das 7h
+const primeiroMin = dias.includes(hojeBr) ? Math.max(0, agoraMin - 120) : Math.min(...[...porDia.values()].flat().map((e) => e.min), 7 * 60);
+const passou = (e: NoDia) => e.br < agoraBr;
 ---
 <Admin titulo="WhatsApp">
-  <a slot="acoes" href="/admin/whatsapp/novo/" class="btn btn-primario"><Icone nome="calendario" class="size-4" /> Novo agendamento</a>
+  <a slot="acoes" href="/admin/whatsapp/novo/" class="btn btn-primario"><Icone nome="mais" class="size-4" /> Novo agendamento</a>
 
   <nav class="mb-5 inline-flex rounded-full bg-tinta/5 p-1 text-sm font-bold">
     <a href="/admin/whatsapp/" class:list={['flex items-center gap-2 rounded-full px-4 py-2 transition', aba === 'conversas' ? 'bg-white text-tinta shadow-sm' : 'text-tinta-suave hover:text-tinta']}><Icone nome="chat" class="size-4" /> Conversas</a>
-    <a href="/admin/whatsapp/?aba=agendamentos" class:list={['flex items-center gap-2 rounded-full px-4 py-2 transition', aba === 'agendamentos' ? 'bg-white text-tinta shadow-sm' : 'text-tinta-suave hover:text-tinta']}><Icone nome="relogio" class="size-4" /> Agendamentos{nAgendados > 0 && <span class="rounded-full bg-laranja-500 px-1.5 text-[0.7rem] text-white">{nAgendados}</span>}</a>
+    <a href="/admin/whatsapp/?aba=agendamentos" class:list={['flex items-center gap-2 rounded-full px-4 py-2 transition', aba === 'agendamentos' ? 'bg-white text-tinta shadow-sm' : 'text-tinta-suave hover:text-tinta']}><Icone nome="calendario" class="size-4" /> Agendamentos{nAgendados > 0 && <span class="rounded-full bg-laranja-500 px-1.5 text-[0.7rem] text-white">{nAgendados}</span>}</a>
   </nav>
 
   {aba === 'conversas' && (!temCanal ? (
     <p class="adm-vazio">Nenhum número conectado. <a href="/admin/configuracoes/" class="font-bold text-laranja-700">Cadastre e conecte o WhatsApp em Configurações</a>.</p>
   ) : <ChatWhatsApp />)}
 
-  {aba === 'agendamentos' && <>
-  {envios.length ? (
-    <div class="adm-card overflow-x-auto p-0 sm:p-0">
-      <table class="adm-tabela">
-        <thead><tr><th>Mensagem</th><th>Quando</th><th>Progresso</th><th></th></tr></thead>
-        <tbody>
-          {envios.map((e) => (
-            <tr>
-              <td class="max-w-md">
-                <span class={`adm-selo ${STATUS_ENVIO[e.status]?.[1]}`}>{STATUS_ENVIO[e.status]?.[0]}</span>
-                {e.evento_id && <a href={`/admin/calendario/evento/?id=${e.evento_id}`} class="adm-selo ml-1 bg-laranja-50 text-laranja-700">lembrete</a>}
-                <b class="mt-1 block">{e.titulo}</b>
-                <span class="line-clamp-1 text-xs text-tinta-suave">{e.midia_tipo && `[${e.midia_tipo}] `}{e.corpo}</span>
-              </td>
-              <td class="whitespace-nowrap">{fmtDataHora(e.agendado_para)}<span class="block text-xs text-tinta-suave">{e.canal ?? 'canal excluído'}</span></td>
-              <td class="min-w-32">
-                <span class="text-xs">{e.enviados}/{e.total}{e.erros > 0 && <b class="text-red-700"> · {e.erros} erro(s)</b>}</span>
-                <span class="mt-1 block h-1.5 overflow-hidden rounded-full bg-tinta/8"><span class="block h-full bg-green-500" style={`width:${e.total ? ((e.enviados + e.erros) / e.total) * 100 : 0}%`}></span></span>
-              </td>
-              <td class="text-right whitespace-nowrap">
-                <form method="post" class="inline-flex gap-1">
-                  <input type="hidden" name="id" value={e.id} />
-                  <a href={`?aba=agendamentos&ver=${e.id}#detalhe`} class="btn btn-contorno adm-btn-p">Detalhes</a>
-                  {['agendado', 'enviando'].includes(e.status) && <button name="acao" value="cancelar" class="btn btn-contorno adm-btn-p" data-confirmar="Cancelar este envio?">Cancelar</button>}
-                  {e.erros > 0 && e.status !== 'enviando' && <button name="acao" value="reenviar-erros" class="btn btn-contorno adm-btn-p">Reenviar erros</button>}
-                  {!['enviando'].includes(e.status) && <button name="acao" value="excluir" class="btn btn-contorno adm-btn-p text-red-700" data-confirmar="Excluir este envio do histórico?">Excluir</button>}
-                </form>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  ) : <p class="adm-vazio">Nenhum envio agendado ainda. <a href="/admin/whatsapp/novo/" class="font-bold text-laranja-700">Agendar o primeiro</a>.</p>}
+  {aba === 'agendamentos' && (
+    <div class="grid gap-6 xl:grid-cols-[1fr_16rem]">
+      <section class="adm-card min-w-0 p-3 sm:p-4">
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <a href={link({ data: mover(-1) })} class="btn btn-contorno adm-btn-p" aria-label={visao === 'mes' ? 'Mês anterior' : 'Semana anterior'}><Icone nome="setaEsq" class="size-4" /></a>
+          <a href={link({ data: mover(1) })} class="btn btn-contorno adm-btn-p" aria-label={visao === 'mes' ? 'Próximo mês' : 'Próxima semana'}><Icone nome="seta" class="size-4" /></a>
+          <a href={link({ data: hojeBr })} class="btn btn-contorno adm-btn-p">Hoje</a>
+          <h2 class="ml-1 text-lg font-extrabold first-letter:uppercase">{titulo}</h2>
+          <span class="ml-auto inline-flex rounded-full bg-tinta/5 p-1 text-xs font-bold">
+            <a href={link({ visao: 'mes' })} class:list={['rounded-full px-3 py-1.5', visao === 'mes' ? 'bg-white shadow-sm' : 'text-tinta-suave hover:text-tinta']}>Mês</a>
+            <a href={link({ visao: 'semana' })} class:list={['rounded-full px-3 py-1.5', visao === 'semana' ? 'bg-white shadow-sm' : 'text-tinta-suave hover:text-tinta']}>Semana</a>
+          </span>
+        </div>
 
-  {ver > 0 && (
-    <section id="detalhe" class="adm-card mt-6">
-      <h2 class="font-extrabold">Destinatários</h2>
-      <ul class="mt-3 grid gap-1 text-sm sm:grid-cols-2">
-        {destinos.map((d) => (
-          <li class="flex items-center gap-2"><span class={`adm-selo ${STATUS_ENVIO[d.status === 'pendente' ? 'agendado' : d.status]?.[1]}`}>{d.status}</span> {d.nome}{d.erro && <span class="text-xs text-red-700" title={d.erro}>· {d.erro.slice(0, 60)}</span>}</li>
-        ))}
-      </ul>
-    </section>
+        {visao === 'mes' ? (
+          <div class="overflow-x-auto">
+            <div class="min-w-[42rem]">
+              <div class="grid grid-cols-7 text-center text-[0.7rem] font-bold tracking-wide text-tinta-suave uppercase">
+                {SEMANA.map((d) => <div class="py-1.5">{d}</div>)}
+              </div>
+              <div class="grid grid-cols-7 overflow-hidden rounded-xl border-r border-b border-tinta/8">
+                {dias.map((d) => {
+                  const lista = porDia.get(d) ?? [];
+                  return (
+                    <div class:list={['group relative min-h-28 border-t border-l border-tinta/8 p-1 text-xs', d.slice(0, 7) !== ref.slice(0, 7) && 'bg-creme/70 text-tinta-suave/60']}>
+                      <div class="flex items-center justify-between">
+                        <a href={link({ visao: 'semana', data: d })} class:list={['inline-flex size-6 items-center justify-center rounded-full font-bold hover:bg-laranja-100', d === hojeBr && 'bg-laranja-500 text-tinta']} title="Ver a semana">{Number(d.slice(8))}</a>
+                        {d >= hojeBr && <a href={`/admin/whatsapp/novo/?dia=${d}`} class="rounded-full p-1 text-tinta-suave opacity-0 group-hover:opacity-100 hover:bg-laranja-100 focus:opacity-100" title="Agendar neste dia" aria-label={`Agendar em ${ddmm(d)}`}><Icone nome="mais" class="size-3.5" /></a>}
+                      </div>
+                      <div class="mt-0.5 space-y-0.5">
+                        {lista.slice(0, 4).map((e) => (
+                          <a href={`/admin/whatsapp/novo/?id=${e.id}`} class:list={['block truncate rounded-md px-1.5 py-0.5 font-semibold text-white', passou(e) && e.status !== 'agendado' && 'opacity-60', e.status === 'cancelado' && 'line-through']} style={`background:${COR_ENVIO[e.status] ?? '#888'}`} title={`${e.br.slice(11)} ${e.titulo} · ${STATUS_ENVIO[e.status]?.[0] ?? e.status}`}>
+                            {e.br.slice(11)} {e.titulo}
+                          </a>
+                        ))}
+                        {lista.length > 4 && <a href={link({ visao: 'semana', data: d })} class="block px-1.5 font-bold text-tinta-suave hover:text-tinta">+{lista.length - 4} mais</a>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div class="overflow-x-auto">
+            <div class="min-w-[46rem]">
+              <div class="grid grid-cols-[3.5rem_repeat(7,1fr)] border-b border-tinta/10">
+                <div></div>
+                {dias.map((d, i) => (
+                  <a href={`/admin/whatsapp/novo/?dia=${d}`} class="py-2 text-center hover:bg-creme" title="Agendar neste dia">
+                    <span class="block text-[0.7rem] font-bold tracking-wide text-tinta-suave uppercase">{SEMANA[i]}</span>
+                    <span class:list={['mx-auto mt-0.5 flex size-8 items-center justify-center rounded-full text-base font-extrabold', d === hojeBr && 'bg-laranja-500 text-tinta']}>{Number(d.slice(8))}</span>
+                  </a>
+                ))}
+              </div>
+              <div class="relative max-h-[36rem] overflow-y-auto" data-agenda data-rolar={Math.max(0, (primeiroMin / 60 - 0.5) * HORA_PX)}>
+                <div class="grid grid-cols-[3.5rem_repeat(7,1fr)]">
+                  <div>
+                    {Array.from({ length: 24 }, (_, h) => <div class="relative border-r border-tinta/8 pr-2 text-right text-[0.7rem] text-tinta-suave" style={`height:${HORA_PX}px`}><span class="relative -top-2">{h ? `${String(h).padStart(2, '0')}:00` : ''}</span></div>)}
+                  </div>
+                  {dias.map((d) => (
+                    <div class:list={['relative border-r border-tinta/8', d === hojeBr && 'bg-laranja-50/40']}>
+                      {Array.from({ length: 24 }, (_, h) => {
+                        const hora = `${String(h).padStart(2, '0')}:00`;
+                        const futuro = `${d}T${String(h).padStart(2, '0')}:59` > agoraBr;
+                        return futuro
+                          ? <a href={`/admin/whatsapp/novo/?dia=${d}&hora=${hora}`} class="block border-t border-tinta/8 hover:bg-laranja-50" style={`height:${HORA_PX}px`} title={`Agendar ${ddmm(d)} às ${hora}`} aria-label={`Agendar ${ddmm(d)} às ${hora}`}></a>
+                          : <div class="border-t border-tinta/8 bg-tinta/[0.015]" style={`height:${HORA_PX}px`}></div>;
+                      })}
+                      {(porDia.get(d) ?? []).map((e) => (
+                        <a href={`/admin/whatsapp/novo/?id=${e.id}`}
+                          class:list={['absolute z-10 overflow-hidden rounded-lg border-l-4 bg-white px-1.5 py-1 text-[0.72rem] leading-tight shadow-sm ring-1 ring-tinta/10 hover:z-20 hover:shadow-md', e.status === 'cancelado' && 'opacity-60']}
+                          style={`top:${(e.min / 60) * HORA_PX + 1}px;height:${(OCUPA / 60) * HORA_PX - 2}px;left:calc(${(e.faixa / e.faixas) * 100}% + 2px);width:calc(${100 / e.faixas}% - 4px);border-left-color:${COR_ENVIO[e.status] ?? '#888'}`}
+                          title={`${e.br.slice(11)} ${e.titulo} · ${STATUS_ENVIO[e.status]?.[0] ?? e.status} · ${e.enviados}/${e.total}`}>
+                          <span class="block font-bold" style={`color:${COR_ENVIO[e.status] ?? '#888'}`}>{e.br.slice(11)}</span>
+                          <span class:list={['block truncate font-semibold text-tinta', e.status === 'cancelado' && 'line-through']}>{e.titulo}</span>
+                        </a>
+                      ))}
+                      {d === hojeBr && <div class="pointer-events-none absolute inset-x-0 z-30 h-0.5 bg-red-500" style={`top:${(agoraMin / 60) * HORA_PX}px`}><span class="absolute -top-1 -left-1 size-2.5 rounded-full bg-red-500"></span></div>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        {!envios.length && <p class="mt-3 text-center text-sm text-tinta-suave">Nenhum envio neste período. Clique num {visao === 'semana' ? 'horário' : 'dia'} para agendar.</p>}
+      </section>
+
+      <aside class="space-y-4">
+        <section class="adm-card">
+          <h2 class="font-extrabold">Próximos envios</h2>
+          {proximos.length ? (
+            <ul class="mt-3 space-y-2 text-sm">
+              {proximos.map((e) => (
+                <li>
+                  <a href={`/admin/whatsapp/novo/?id=${e.id}`} class="flex gap-2 rounded-lg p-1 hover:bg-creme">
+                    <span class="mt-1.5 size-2.5 shrink-0 rounded-full" style={`background:${COR_ENVIO[e.status]}`}></span>
+                    <span class="min-w-0"><b class="block truncate">{e.titulo}</b><span class="text-xs text-tinta-suave">{fmtDataHora(e.agendado_para)} · {e.total} destino(s)</span></span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : <p class="mt-2 text-sm text-tinta-suave">Nada agendado. <a href="/admin/whatsapp/novo/" class="font-bold text-laranja-700">Agendar agora</a>.</p>}
+        </section>
+        <section class="adm-card">
+          <h2 class="font-extrabold">Legenda</h2>
+          <ul class="mt-3 space-y-1.5 text-sm">
+            {['agendado', 'enviando', 'enviado', 'erro', 'cancelado'].map((s) => <li class="flex items-center gap-2"><span class="size-3 rounded" style={`background:${COR_ENVIO[s]}`}></span>{STATUS_ENVIO[s][0]}</li>)}
+          </ul>
+        </section>
+        <form method="post" action="/api/admin/fila/"><button class="btn btn-contorno w-full"><Icone nome="enviar" class="size-4" /> Processar fila agora</button></form>
+        <p class="text-xs text-tinta-suave"><Icone nome="relogio" class="inline size-3.5 -translate-y-px" /> Todos os horários no fuso de Brasília (America/Sao_Paulo). Clique num envio para abrir ou editar. As mensagens saem aos poucos, a cada minuto, para proteger o número contra bloqueio.</p>
+      </aside>
+    </div>
   )}
-  <form method="post" action="/api/admin/fila/" class="mt-6"><button class="btn btn-contorno adm-btn-p">Processar fila agora</button></form>
-  <p class="mt-3 text-xs text-tinta-suave">As mensagens saem aos poucos (a cada minuto, com intervalo entre elas) para proteger o número contra bloqueio. Horários no fuso de São Paulo (Brasília).</p>
-  </>}
 </Admin>
+
+<script>
+  // Semana: começa mostrando a manhã (ou o primeiro envio)
+  document.querySelectorAll<HTMLElement>('[data-agenda]').forEach((a) => { a.scrollTop = Number(a.dataset.rolar) || 0; });
+</script>

@@ -1,112 +1,183 @@
 ---
-// Campos para montar uma mensagem de WhatsApp: canal, destinatários, texto formatado, mídia e horário.
-// Usado em "Novo envio" e nos lembretes do calendário. Precisa estar dentro de um <form enctype="multipart/form-data">.
+// Campos para montar uma mensagem de WhatsApp, em 4 passos: número que envia, para quem, mensagem e quando.
+// Usado em "Novo agendamento" (também para editar) e nos lembretes do calendário.
+// Precisa estar dentro de um <form enctype="multipart/form-data">. Horários sempre no fuso de Brasília.
 import { todos } from '../../lib/admin/db';
 import { listaEtiquetas } from '../../lib/admin/contatos';
 import { LIMITE_MB } from '../../lib/admin/midia';
+import Icone from '../Icone.astro';
 
-interface Props { corpo?: string; quando?: string; titulo?: string; mostrarTitulo?: boolean }
-const { corpo = '', quando = '', titulo = '', mostrarTitulo = true } = Astro.props;
+interface Props {
+  corpo?: string;
+  /** "AAAA-MM-DDTHH:MM" em Brasília; qualquer texto (mesmo " ") deixa "Agendar" marcado */
+  quando?: string;
+  titulo?: string;
+  mostrarTitulo?: boolean;
+  canalId?: number;
+  intervalo?: number;
+  /** Destinatários já escolhidos (edição): id = JID do grupo ou telefone */
+  destinos?: { id: string; nome: string }[];
+  /** Nome da mídia já anexada (edição) */
+  midiaAtual?: string | null;
+}
+const { corpo = '', quando = '', titulo = '', mostrarTitulo = true, canalId, intervalo = 8, destinos = [], midiaAtual = null } = Astro.props;
 const canais = await todos<{ id: number; nome: string }>('SELECT id, nome FROM canais ORDER BY id');
 const etiquetas = await listaEtiquetas();
-const contatos = await todos<{ id: number; nome: string; telefone: string }>("SELECT id, nome, telefone FROM contatos WHERE aceita_whatsapp = 1 AND telefone != '' ORDER BY nome LIMIT 2000");
+const cadastro = await todos<{ id: number; nome: string; telefone: string }>("SELECT id, nome, telefone FROM contatos WHERE aceita_whatsapp = 1 AND telefone != '' ORDER BY nome LIMIT 3000");
+const agendar = !!quando;
+const [dataIni, horaIni] = quando.trim() ? quando.trim().split('T') : ['', ''];
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
+const passo = 'flex size-6 shrink-0 items-center justify-center rounded-full bg-tinta text-xs font-extrabold text-white';
 ---
 <div class="compositor grid gap-5" data-compositor>
-  {!canais.length && <p class="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">Nenhum canal configurado. <a href="/admin/configuracoes/" class="underline">Adicione um número em Configurações</a>.</p>}
-  <div class="grid gap-4 sm:grid-cols-2">
-    {mostrarTitulo && <label class="adm-rotulo">Título (só para você)<input name="titulo" class="adm-campo" value={titulo} placeholder="Ex.: Convite culto de domingo" /></label>}
-    <label class="adm-rotulo">Enviar pelo número
-      <select name="canal_id" required class="adm-campo" data-canal>
-        {canais.map((c) => <option value={c.id}>{c.nome}</option>)}
-      </select>
-    </label>
-  </div>
+  <script type="application/json" data-cadastro set:html={json(cadastro.map((c) => [c.nome, c.telefone]))} />
+  <script type="application/json" data-iniciais set:html={json(destinos)} />
+  <span hidden data-icones>
+    <span data-ic="grupo"><Icone nome="usuarios" class="size-4 shrink-0" /></span>
+    <span data-ic="pessoa"><Icone nome="whatsapp" class="size-4 shrink-0" /></span>
+    <span data-ic="numero"><Icone nome="chat" class="size-4 shrink-0" /></span>
+    <span data-ic="fechar"><Icone nome="fechar" class="size-3.5" /></span>
+  </span>
 
-  <fieldset class="rounded-2xl border border-tinta/10 p-4">
-    <legend class="px-1 text-sm font-bold">Para quem</legend>
-    <div class="grid gap-5 lg:grid-cols-2">
-      <div>
-        <div class="flex items-baseline justify-between gap-2">
-          <p class="text-sm font-bold">Grupos e contatos do WhatsApp</p>
-          <span data-escolhidos class="text-xs font-semibold text-laranja-700"></span>
-        </div>
-        <label class="mt-2 flex items-center gap-2 rounded-xl border border-tinta/10 bg-white px-3">
-          <svg class="size-4 shrink-0 text-tinta-suave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <input data-filtro-wa placeholder="Buscar grupo ou contato" autocomplete="off" class="w-full bg-transparent py-2 text-sm outline-none" />
-        </label>
-        <div data-grupos class="mt-2 max-h-72 overflow-auto rounded-xl bg-creme p-3 text-sm text-tinta-suave">Carregando grupos e contatos…</div>
-      </div>
-      <div class="space-y-3 text-sm">
-        <p class="font-bold">Contatos</p>
-        <label class="flex items-center gap-2"><input type="radio" name="contatos_modo" value="" checked class="accent-laranja-500" /> Nenhum (só grupos)</label>
-        <label class="flex items-center gap-2"><input type="radio" name="contatos_modo" value="todos" class="accent-laranja-500" /> Todos que aceitam mensagens</label>
-        <label class="flex items-center gap-2"><input type="radio" name="contatos_modo" value="etiquetas" class="accent-laranja-500" /> Por etiqueta:</label>
+  {!canais.length && <p class="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">Nenhum número configurado. <a href="/admin/configuracoes/" class="underline">Adicione um número em Configurações</a>.</p>}
+
+  {/* 1. De qual número */}
+  <section class="rounded-2xl border border-tinta/10 p-4">
+    <h3 class="mb-3 flex items-center gap-2 font-extrabold"><span class={passo}>1</span> De qual número enviar</h3>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="adm-rotulo">Número do WhatsApp
+        <select name="canal_id" required class="adm-campo" data-canal>
+          {canais.map((c) => <option value={c.id} selected={c.id === canalId}>{c.nome}</option>)}
+        </select>
+      </label>
+      {mostrarTitulo && <label class="adm-rotulo">Título (só aparece aqui no painel)<input name="titulo" class="adm-campo" value={titulo} placeholder="Ex.: Convite culto de domingo" /></label>}
+    </div>
+  </section>
+
+  {/* 2. Para quem */}
+  <section class="rounded-2xl border border-tinta/10 p-4">
+    <div class="mb-3 flex flex-wrap items-center gap-2">
+      <h3 class="flex items-center gap-2 font-extrabold"><span class={passo}>2</span> Para quem</h3>
+      <span data-resumo class="ml-auto text-xs font-bold text-laranja-700"></span>
+    </div>
+
+    <div class="relative" data-busca-caixa>
+      <label class="flex items-center gap-2 rounded-xl border border-tinta/15 bg-white px-3 focus-within:border-laranja-400 focus-within:ring-2 focus-within:ring-laranja-100">
+        <Icone nome="busca" class="size-4 shrink-0 text-tinta-suave" />
+        <input data-busca placeholder="Buscar grupo, contato ou digitar um número" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" class="w-full bg-transparent py-2.5 text-sm outline-none" />
+        <span data-carregando class="shrink-0 text-xs text-tinta-suave">carregando…</span>
+      </label>
+      <ul data-resultados role="listbox" hidden class="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-auto rounded-xl bg-white p-1 text-sm shadow-xl ring-1 ring-tinta/10"></ul>
+    </div>
+    <p class="adm-dica mt-1.5">Grupos e contatos do WhatsApp e os contatos cadastrados no painel. Para números fora da lista, digite ou cole (vários separados por vírgula).</p>
+
+    <div data-chips class="mt-3 flex flex-wrap gap-1.5"></div>
+    <p data-sem-chips class="mt-3 rounded-xl bg-creme px-3 py-2 text-sm text-tinta-suave">Ninguém escolhido ainda.</p>
+
+    <details class="mt-4 rounded-xl bg-creme/70 px-3 py-2 text-sm" data-massa>
+      <summary class="cursor-pointer font-bold text-tinta">Enviar para muitos contatos de uma vez <span data-massa-resumo class="font-semibold text-laranja-700"></span></summary>
+      <div class="mt-3 space-y-2 pb-1">
+        <p class="text-xs text-tinta-suave">Soma-se a quem foi escolhido acima. Só entram contatos do painel que aceitam mensagens.</p>
+        <label class="flex items-center gap-2"><input type="radio" name="contatos_modo" value="" checked class="accent-laranja-500" /> Ninguém a mais</label>
+        <label class="flex items-center gap-2"><input type="radio" name="contatos_modo" value="todos" class="accent-laranja-500" /> Todos os contatos que aceitam mensagens ({cadastro.length})</label>
+        <label class="flex items-center gap-2"><input type="radio" name="contatos_modo" value="etiquetas" class="accent-laranja-500" /> Contatos com as etiquetas:</label>
         <div class="flex flex-wrap gap-2 pl-6">
           {etiquetas.length ? etiquetas.map((e) => (
             <label class="adm-selo cursor-pointer border border-tinta/10 bg-white has-checked:border-laranja-400 has-checked:bg-laranja-50">
-              <input type="checkbox" name="etiquetas" value={e.nome} class="accent-laranja-500" /> {e.nome} ({e.n})
+              <input type="checkbox" name="etiquetas" value={e.nome} class="accent-laranja-500" data-etiqueta /> {e.nome} ({e.n})
             </label>
-          )) : <span class="text-xs text-tinta-suave">Sem etiquetas ainda.</span>}
+          )) : <span class="text-xs text-tinta-suave">Nenhuma etiqueta ainda. Crie em Contatos.</span>}
         </div>
-        <details>
-          <summary class="cursor-pointer font-bold text-laranja-700">Escolher pessoas específicas</summary>
-          <input data-filtro placeholder="Filtrar…" class="adm-campo" />
-          <div class="mt-2 max-h-48 space-y-1 overflow-auto rounded-xl bg-creme p-3">
-            {contatos.map((c) => <label class="flex items-center gap-2" data-nome={c.nome.toLowerCase()}><input type="checkbox" name="contatos" value={c.id} class="accent-laranja-500" /> {c.nome}</label>)}
-          </div>
-        </details>
-        <label class="adm-rotulo">Outros números<textarea name="numeros" rows="2" class="adm-campo" placeholder="11987654321, 11912345678"></textarea></label>
       </div>
-    </div>
-  </fieldset>
+    </details>
+  </section>
 
-  <div class="grid gap-5 lg:grid-cols-[1fr_18rem]">
-    <div>
-      <div class="flex items-end justify-between gap-2">
-        <span class="adm-rotulo">Mensagem</span>
-        <span class="flex gap-1" data-barra>
+  {/* 3. Mensagem */}
+  <section class="rounded-2xl border border-tinta/10 p-4">
+    <h3 class="mb-3 flex items-center gap-2 font-extrabold"><span class={passo}>3</span> Mensagem</h3>
+    <div class="grid gap-5 lg:grid-cols-[1fr_18rem]">
+      <div>
+        <div class="flex flex-wrap items-center justify-end gap-1" data-barra>
           <button type="button" data-marca="*" class="btn btn-contorno adm-btn-p font-extrabold" title="Negrito">B</button>
           <button type="button" data-marca="_" class="btn btn-contorno adm-btn-p italic" title="Itálico">I</button>
           <button type="button" data-marca="~" class="btn btn-contorno adm-btn-p line-through" title="Riscado">S</button>
           <button type="button" data-marca="```" class="btn btn-contorno adm-btn-p font-mono" title="Monoespaçado">{'</>'}</button>
           <button type="button" data-nome class="btn btn-contorno adm-btn-p" title="Primeiro nome da pessoa">{'{nome}'}</button>
-        </span>
+        </div>
+        <textarea name="corpo" rows="9" class="adm-campo" data-corpo placeholder="Escreva a mensagem…">{corpo}</textarea>
+        <span class="adm-dica">*negrito*, _itálico_, ~riscado~. Use {'{nome}'} para colocar o primeiro nome de cada contato (em grupos, some).</span>
+        {midiaAtual && (
+          <p class="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-creme px-3 py-2 text-sm">
+            <span>Anexo atual: <b>{midiaAtual}</b></span>
+            <label class="flex items-center gap-1.5 text-xs font-semibold"><input type="checkbox" name="remover_midia" value="1" class="accent-laranja-500" /> Remover</label>
+          </p>
+        )}
+        <label class="adm-rotulo mt-4">{midiaAtual ? 'Trocar o anexo' : 'Imagem, vídeo, áudio ou arquivo'} (até {LIMITE_MB} MB, opcional)
+          <input type="file" name="midia" accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx" class="adm-campo file:mr-3 file:rounded-full file:border-0 file:bg-tinta file:px-3 file:py-1 file:text-xs file:font-bold file:text-white" data-midia />
+        </label>
       </div>
-      <textarea name="corpo" rows="9" class="adm-campo" data-corpo placeholder="Escreva a mensagem…">{corpo}</textarea>
-      <span class="adm-dica">*negrito*, _itálico_, ~riscado~. Use {'{nome}'} para colocar o primeiro nome de cada contato.</span>
-      <label class="adm-rotulo mt-4">Imagem, vídeo, áudio ou arquivo (até {LIMITE_MB} MB)
-        <input type="file" name="midia" accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx" class="adm-campo file:mr-3 file:rounded-full file:border-0 file:bg-tinta file:px-3 file:py-1 file:text-xs file:font-bold file:text-white" data-midia />
-      </label>
-    </div>
-    <div>
-      <span class="adm-rotulo">Prévia</span>
-      <div class="mt-1.5 rounded-2xl bg-[#efeae2] p-3">
-        <div class="ml-auto max-w-full rounded-xl rounded-tr-sm bg-[#d9fdd3] p-2 text-[0.9rem] leading-snug shadow-sm">
-          <div data-previa-midia></div>
-          <div data-previa class="break-words whitespace-pre-wrap"></div>
+      <div>
+        <span class="adm-rotulo">Prévia</span>
+        <div class="mt-1.5 rounded-2xl bg-[#efeae2] p-3">
+          <div class="ml-auto max-w-full rounded-xl rounded-tr-sm bg-[#d9fdd3] p-2 text-[0.9rem] leading-snug shadow-sm">
+            <div data-previa-midia>{midiaAtual && <p class="mb-1.5 text-xs font-semibold text-tinta-suave">Anexo: {midiaAtual}</p>}</div>
+            <div data-previa class="break-words whitespace-pre-wrap"></div>
+          </div>
         </div>
       </div>
     </div>
-  </div>
+  </section>
 
-  <fieldset class="grid gap-4 rounded-2xl border border-tinta/10 p-4 sm:grid-cols-[auto_1fr_auto] sm:items-end">
-    <legend class="px-1 text-sm font-bold">Quando</legend>
-    <div class="flex gap-4 text-sm">
-      <label class="flex items-center gap-2"><input type="radio" name="quando" value="agora" checked={!quando} class="accent-laranja-500" /> Agora</label>
-      <label class="flex items-center gap-2"><input type="radio" name="quando" value="agendar" checked={!!quando} class="accent-laranja-500" /> Agendar</label>
+  {/* 4. Quando */}
+  <section class="rounded-2xl border border-tinta/10 p-4">
+    <h3 class="mb-3 flex items-center gap-2 font-extrabold"><span class={passo}>4</span> Quando</h3>
+    <div class="grid gap-2 sm:grid-cols-2">
+      <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-tinta/10 p-3 has-checked:border-laranja-400 has-checked:bg-laranja-50">
+        <input type="radio" name="quando" value="agora" checked={!agendar} class="accent-laranja-500" data-quando />
+        <span><b class="block text-sm">Enviar agora</b><span class="text-xs text-tinta-suave">Começa em até 1 minuto</span></span>
+      </label>
+      <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-tinta/10 p-3 has-checked:border-laranja-400 has-checked:bg-laranja-50">
+        <input type="radio" name="quando" value="agendar" checked={agendar} class="accent-laranja-500" data-quando />
+        <span><b class="block text-sm">Agendar</b><span class="text-xs text-tinta-suave">Escolher dia e horário</span></span>
+      </label>
     </div>
-    <label class="adm-rotulo">Data e hora (horário de Brasília)<input type="datetime-local" name="agendado_para" value={quando} class="adm-campo" /></label>
-    <label class="adm-rotulo">Intervalo entre mensagens<select name="intervalo" class="adm-campo">
-      {[[5, '5 s'], [8, '8 s (recomendado)'], [15, '15 s'], [30, '30 s'], [60, '1 min']].map(([v, r]) => <option value={v} selected={v === 8}>{r}</option>)}
-    </select></label>
-  </fieldset>
+    <div class="mt-4 grid gap-4 sm:grid-cols-2" data-agendar-campos hidden={!agendar}>
+      <label class="adm-rotulo">Dia<input type="date" name="data" value={dataIni} class="adm-campo" data-data /></label>
+      <label class="adm-rotulo">Horário<input type="time" name="hora" value={horaIni} step="300" class="adm-campo" data-hora /></label>
+      <p class="text-xs text-tinta-suave sm:col-span-2"><Icone nome="relogio" class="mr-1 inline size-3.5 -translate-y-px" /> Horário de Brasília (America/Sao_Paulo). Agora em Brasília: <b data-agora-br></b> <span data-quando-resumo></span></p>
+    </div>
+    <div class="mt-4 grid gap-4 sm:grid-cols-3">
+      <label class="adm-rotulo">Intervalo entre uma mensagem e outra<select name="intervalo" class="adm-campo">
+        {[[5, '5 s'], [8, '8 s (recomendado)'], [15, '15 s'], [30, '30 s'], [60, '1 min']].map(([v, r]) => <option value={v} selected={v === intervalo}>{r}</option>)}
+      </select></label>
+      <p class="self-end pb-2 text-xs text-tinta-suave sm:col-span-2">As mensagens saem aos poucos, uma por vez, para proteger o número contra bloqueio.</p>
+    </div>
+  </section>
 </div>
 
 <script>
+  const FUSO = 'America/Sao_Paulo';
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  /** Telefone só com dígitos, com DDI 55 quando faltar (igual ao servidor). */
+  const tel = (t: string) => { const d = (t || '').replace(/\D/g, ''); return !d ? '' : d.length <= 11 ? '55' + d.replace(/^0+/, '') : d; };
+  const fmtTel = (d: string) => d.startsWith('55') && d.length >= 12 ? `+55 ${d.slice(2, 4)} ${d.slice(4, -4)}-${d.slice(-4)}` : '+' + d;
+  /** "AAAA-MM-DDTHH:MM" de agora, em Brasília */
+  const agoraBr = () => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: FUSO, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(new Date()).map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  };
+
+  type Item = { id: string; nome: string; tipo: 'grupo' | 'pessoa' | 'numero'; sub: string; fonte: string; busca: string };
+
   document.querySelectorAll<HTMLElement>('[data-compositor]').forEach((raiz) => {
-    const corpo = raiz.querySelector<HTMLTextAreaElement>('[data-corpo]')!;
-    const previa = raiz.querySelector<HTMLElement>('[data-previa]')!;
-    const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+    const $ = <T extends HTMLElement>(s: string) => raiz.querySelector<T>(s)!;
+    const icone = (n: string) => { return raiz.querySelector(`[data-ic="${n}"] svg`)!.cloneNode(true) as SVGElement; };
+
+    // ---------- 3. Mensagem: prévia e formatação
+    const corpo = $<HTMLTextAreaElement>('[data-corpo]');
+    const previa = $('[data-previa]');
     const formatar = (s: string) => esc(s)
       .replace(/```([\s\S]+?)```/g, '<code class="font-mono">$1</code>')
       .replace(/(^|[\s(])\*(\S(?:.*?\S)?)\*(?=[\s).,!?:;]|$)/gm, '$1<b>$2</b>')
@@ -116,20 +187,16 @@ const contatos = await todos<{ id: number; nome: string; telefone: string }>("SE
     const atualizar = () => { previa.innerHTML = formatar(corpo.value) || '<span class="text-tinta-suave">A mensagem aparece aqui.</span>'; };
     corpo.addEventListener('input', atualizar);
     atualizar();
-
-    // Botões de formatação: envolvem o trecho selecionado
     raiz.querySelectorAll<HTMLButtonElement>('[data-marca]').forEach((b) => b.addEventListener('click', () => {
       const m = b.dataset.marca!, { selectionStart: a, selectionEnd: z, value: v } = corpo;
       corpo.setRangeText(m + (v.slice(a, z) || 'texto') + m, a, z, 'select');
       corpo.focus(); atualizar();
     }));
-    raiz.querySelector('[data-nome]')!.addEventListener('click', () => {
+    $('[data-nome]').addEventListener('click', () => {
       corpo.setRangeText('{nome}', corpo.selectionStart, corpo.selectionEnd, 'end'); corpo.focus(); atualizar();
     });
-
-    // Prévia da mídia
-    const midia = raiz.querySelector<HTMLInputElement>('[data-midia]')!;
-    const pm = raiz.querySelector<HTMLElement>('[data-previa-midia]')!;
+    const midia = $<HTMLInputElement>('[data-midia]');
+    const pm = $('[data-previa-midia]');
     midia.addEventListener('change', () => {
       const f = midia.files?.[0];
       pm.replaceChildren();
@@ -138,62 +205,181 @@ const contatos = await todos<{ id: number; nome: string; telefone: string }>("SE
       const el = f.type.startsWith('image/') ? Object.assign(document.createElement('img'), { src: url })
         : f.type.startsWith('video/') ? Object.assign(document.createElement('video'), { src: url, controls: true })
         : f.type.startsWith('audio/') ? Object.assign(document.createElement('audio'), { src: url, controls: true })
-        : Object.assign(document.createElement('p'), { textContent: '📄 ' + f.name });
-      el.className = 'mb-1.5 w-full rounded-lg';
+        : Object.assign(document.createElement('p'), { textContent: 'Arquivo: ' + f.name, className: 'text-xs font-semibold' });
+      el.classList.add('mb-1.5', 'w-full', 'rounded-lg');
       pm.append(el);
     });
 
-    // Filtro de pessoas
-    raiz.querySelector<HTMLInputElement>('[data-filtro]')?.addEventListener('input', (e) => {
-      const q = (e.target as HTMLInputElement).value.toLowerCase();
-      raiz.querySelectorAll<HTMLElement>('[data-nome]').forEach((l) => { if (l.tagName === 'LABEL') l.hidden = !l.dataset.nome!.includes(q); });
+    // ---------- 2. Para quem: busca única (grupos + contatos do WhatsApp + cadastro) com chips
+    const busca = $<HTMLInputElement>('[data-busca]');
+    const lista = $<HTMLUListElement>('[data-resultados]');
+    const chips = $('[data-chips]');
+    const semChips = $('[data-sem-chips]');
+    const resumo = $('[data-resumo]');
+    const carregando = $('[data-carregando]');
+    const itens = new Map<string, Item>();
+    const escolhidos = new Map<string, Item>();
+    const juntar = (id: string, nome: string, tipo: Item['tipo'], fonte: string) => {
+      const ja = itens.get(id);
+      if (ja) { if (!ja.fonte.includes(fonte)) ja.fonte += ' · ' + fonte; if (ja.nome === ja.sub && nome) ja.nome = nome; ja.busca = semAcento(`${ja.nome} ${id}`); return; }
+      const sub = tipo === 'grupo' ? 'grupo' : fmtTel(id);
+      itens.set(id, { id, nome: nome || sub, tipo, sub, fonte, busca: semAcento(`${nome} ${id}`) });
+    };
+    for (const [nome, t] of JSON.parse($('[data-cadastro]').textContent || '[]') as [string, string][]) { const d = tel(t); if (d) juntar(d, nome, 'pessoa', 'cadastro'); }
+
+    const resumir = () => {
+      const n = escolhidos.size;
+      semChips.hidden = n > 0;
+      const modo = raiz.querySelector<HTMLInputElement>('[name="contatos_modo"]:checked')?.value;
+      const ets = [...raiz.querySelectorAll<HTMLInputElement>('[data-etiqueta]:checked')].map((e) => e.value);
+      const massa = modo === 'todos' ? 'todos os contatos' : modo === 'etiquetas' && ets.length ? `etiquetas: ${ets.join(', ')}` : '';
+      $('[data-massa-resumo]').textContent = massa ? `(${massa})` : '';
+      resumo.textContent = [n ? `${n} escolhido${n > 1 ? 's' : ''}` : '', massa && `+ ${massa}`].filter(Boolean).join(' ');
+    };
+    const escolher = (it: Item) => {
+      if (escolhidos.has(it.id)) return;
+      escolhidos.set(it.id, it);
+      const c = document.createElement('span');
+      c.className = 'inline-flex max-w-full items-center gap-1.5 rounded-full border border-laranja-200 bg-laranja-50 py-1 pr-1 pl-2.5 text-sm font-semibold text-tinta';
+      c.title = `${it.nome} · ${it.sub}`;
+      const nome = Object.assign(document.createElement('span'), { className: 'truncate', textContent: it.nome });
+      const sub = Object.assign(document.createElement('span'), { className: 'hidden text-xs font-normal text-tinta-suave sm:inline', textContent: it.tipo === 'grupo' ? 'grupo' : it.nome === it.sub ? '' : it.sub });
+      const x = Object.assign(document.createElement('button'), { type: 'button', className: 'rounded-full p-1 text-tinta-suave hover:bg-white hover:text-red-700' });
+      x.setAttribute('aria-label', `Remover ${it.nome}`);
+      x.append(icone('fechar'));
+      x.addEventListener('click', () => { escolhidos.delete(it.id); c.remove(); resumir(); busca.focus(); });
+      const h = Object.assign(document.createElement('input'), { type: 'hidden', name: 'destinos', value: `${it.id}|${it.nome}` });
+      const ic = icone(it.tipo); ic.classList.add('text-laranja-700');
+      c.append(ic, nome, sub, x, h);
+      chips.append(c);
+      resumir();
+    };
+    for (const d of JSON.parse($('[data-iniciais]').textContent || '[]') as { id: string; nome: string }[]) {
+      const grupo = d.id.includes('@');
+      escolher(itens.get(d.id) ?? { id: d.id, nome: d.nome, tipo: grupo ? 'grupo' : 'pessoa', sub: grupo ? 'grupo' : fmtTel(d.id), fonte: '', busca: '' });
+    }
+
+    let ativo = -1;
+    let visiveis: Item[] = [];
+    const fechar = () => { lista.hidden = true; busca.setAttribute('aria-expanded', 'false'); ativo = -1; };
+    const marcarAtivo = () => lista.querySelectorAll('li[data-i]').forEach((li, i) => {
+      li.classList.toggle('bg-laranja-50', i === ativo);
+      if (i === ativo) li.scrollIntoView({ block: 'nearest' });
     });
+    const mostrar = () => {
+      const q = semAcento(busca.value.trim());
+      const digitos = busca.value.replace(/\D/g, '');
+      const qNum = /^[\d\s()+-]+$/.test(busca.value.trim()) ? digitos : '';
+      const todos = [...itens.values()].filter((i) => !escolhidos.has(i.id));
+      visiveis = q
+        ? todos.filter((i) => i.busca.includes(q) || (qNum.length >= 3 && i.id.includes(qNum)))
+        : todos.filter((i) => i.tipo === 'grupo');
+      visiveis.sort((a, b) => (a.tipo === 'grupo' ? 0 : 1) - (b.tipo === 'grupo' ? 0 : 1) || a.nome.localeCompare(b.nome));
+      visiveis = visiveis.slice(0, 60);
+      const novo = qNum.length >= 10 ? tel(qNum) : '';
+      if (novo && !itens.has(novo) && !escolhidos.has(novo)) visiveis.unshift({ id: novo, nome: fmtTel(novo), tipo: 'numero', sub: fmtTel(novo), fonte: 'número digitado', busca: '' });
+      lista.replaceChildren();
+      if (!q) lista.append(Object.assign(document.createElement('li'), { className: 'px-3 pt-2 pb-1 text-xs font-bold tracking-wide text-tinta-suave uppercase', textContent: visiveis.length ? 'Grupos' : 'Digite para buscar contatos' }));
+      visiveis.forEach((it, i) => {
+        const li = document.createElement('li');
+        li.dataset.i = String(i);
+        li.setAttribute('role', 'option');
+        li.className = 'flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 hover:bg-laranja-50';
+        const ic = icone(it.tipo); ic.classList.add('text-tinta-suave');
+        const txt = document.createElement('span'); txt.className = 'min-w-0 flex-1';
+        txt.innerHTML = `<span class="block truncate font-semibold">${it.tipo === 'numero' ? 'Adicionar o número ' + esc(it.nome) : esc(it.nome)}</span><span class="block truncate text-xs text-tinta-suave">${esc(it.tipo === 'numero' ? 'fora da lista' : it.sub)}</span>`;
+        const fonte = Object.assign(document.createElement('span'), { className: 'shrink-0 text-[0.7rem] text-tinta-suave', textContent: it.tipo === 'numero' ? '' : it.fonte });
+        li.append(ic, txt, fonte);
+        li.addEventListener('mousedown', (e) => { e.preventDefault(); escolher(it); busca.value = ''; mostrar(); });
+        lista.append(li);
+      });
+      if (q && !visiveis.length) lista.append(Object.assign(document.createElement('li'), { className: 'px-3 py-2 text-tinta-suave', textContent: 'Nada encontrado. Para um número fora da lista, digite com DDD.' }));
+      ativo = visiveis.length && q ? 0 : -1;
+      marcarAtivo();
+      lista.hidden = false;
+      busca.setAttribute('aria-expanded', 'true');
+    };
+    busca.addEventListener('focus', mostrar);
+    busca.addEventListener('input', mostrar);
+    busca.addEventListener('blur', () => setTimeout(fechar, 100));
+    busca.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (lista.hidden) mostrar();
+        ativo = Math.max(0, Math.min(visiveis.length - 1, ativo + (e.key === 'ArrowDown' ? 1 : -1)));
+        marcarAtivo();
+      } else if (e.key === 'Enter') {
+        e.preventDefault(); // não envia o formulário
+        const it = visiveis[ativo];
+        if (it) { escolher(it); busca.value = ''; mostrar(); }
+      } else if (e.key === 'Escape') fechar();
+      else if (e.key === 'Backspace' && !busca.value && escolhidos.size) chips.lastElementChild?.querySelector('button')?.click();
+    });
+    // Colar vários números de uma vez: vira um chip para cada
+    busca.addEventListener('paste', (e) => {
+      const texto = e.clipboardData?.getData('text') ?? '';
+      const partes = texto.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+      if (partes.length < 2 || !partes.every((p) => /^[\d\s()+-]+$/.test(p))) return;
+      e.preventDefault();
+      for (const p of partes) { const d = tel(p); if (d.length >= 12) escolher(itens.get(d) ?? { id: d, nome: fmtTel(d), tipo: 'numero', sub: fmtTel(d), fonte: '', busca: '' }); }
+      busca.value = ''; mostrar();
+    });
+    raiz.addEventListener('change', (e) => {
+      const alvo = e.target as HTMLInputElement;
+      if (alvo.dataset.etiqueta !== undefined && alvo.checked) raiz.querySelector<HTMLInputElement>('[name="contatos_modo"][value="etiquetas"]')!.checked = true;
+      resumir();
+    });
+    resumir();
 
     // Grupos e contatos do WhatsApp do número escolhido
-    const canal = raiz.querySelector<HTMLSelectElement>('[data-canal]')!;
-    const caixa = raiz.querySelector<HTMLElement>('[data-grupos]')!;
-    const contador = raiz.querySelector<HTMLElement>('[data-escolhidos]')!;
-    const filtroWa = raiz.querySelector<HTMLInputElement>('[data-filtro-wa]')!;
-    const contar = () => {
-      const n = caixa.querySelectorAll('input:checked').length;
-      contador.textContent = n ? `${n} escolhido(s)` : '';
-    };
-    const item = (valor: string, nome: string, sub: string) => {
-      const l = document.createElement('label');
-      l.className = 'flex items-center gap-2 rounded-lg px-1 py-1 text-tinta hover:bg-white';
-      l.dataset.busca = (nome + ' ' + sub).toLowerCase();
-      l.innerHTML = '<input type="checkbox" name="grupos" class="accent-laranja-500"> <span class="min-w-0 flex-1 truncate"></span> <span class="text-xs text-tinta-suave"></span>';
-      (l.querySelector('input') as HTMLInputElement).value = valor;
-      l.querySelectorAll('span')[0].textContent = nome;
-      l.querySelectorAll('span')[1].textContent = sub;
-      return l;
-    };
-    const titulo = (t: string) => Object.assign(document.createElement('p'), { className: 'mt-2 mb-1 text-xs font-bold tracking-wide text-tinta-suave uppercase first:mt-0', textContent: t });
+    const canal = $<HTMLSelectElement>('[data-canal]');
     const carregar = async () => {
-      if (!canal.value) return;
-      caixa.textContent = 'Carregando grupos e contatos…';
+      if (!canal.value) { carregando.textContent = ''; return; }
+      carregando.textContent = 'carregando…';
       try {
-        const r = await fetch('/api/admin/chat/?acao=contatos').then((x) => x.json());
+        const r = await fetch(`/api/admin/chat/?acao=contatos&canal=${canal.value}`, { signal: AbortSignal.timeout(20_000) }).then((x) => x.json());
         if (r.erro) throw new Error(r.erro);
-        const g = r.grupos as { id: string; nome: string }[], c = r.contatos as { id: string; nome: string }[];
-        if (!g.length && !c.length) { caixa.textContent = 'Nenhum grupo ou contato encontrado neste número.'; return; }
-        caixa.replaceChildren();
-        if (g.length) { caixa.append(titulo(`Grupos (${g.length})`)); g.sort((a, b) => a.nome.localeCompare(b.nome)).forEach((x) => caixa.append(item(`${x.id}|${x.nome}`, x.nome, 'grupo'))); }
-        if (c.length) {
-          caixa.append(titulo(`Contatos (${c.length})`));
-          c.sort((a, b) => a.nome.localeCompare(b.nome)).forEach((x) => { const n = x.id.split('@')[0]; caixa.append(item(`${n}|${x.nome}`, x.nome, '+' + n)); });
-        }
-        filtroWa.dispatchEvent(new Event('input'));
-      } catch (e) {
-        caixa.textContent = 'Não foi possível carregar: ' + (e as Error).message;
+        for (const g of r.grupos as { id: string; nome: string }[]) juntar(g.id, g.nome, 'grupo', 'WhatsApp');
+        for (const c of r.contatos as { id: string; nome: string }[]) { const n = c.id.split('@')[0]; if (/^\d+$/.test(n)) juntar(n, c.nome, 'pessoa', 'WhatsApp'); }
+        carregando.textContent = '';
+      } catch {
+        carregando.textContent = 'só contatos do painel';
+        carregando.title = 'Não foi possível carregar os grupos do WhatsApp agora.';
       }
+      if (document.activeElement === busca) mostrar();
     };
-    caixa.addEventListener('change', contar);
-    filtroWa.addEventListener('input', () => {
-      const q = filtroWa.value.trim().toLowerCase();
-      caixa.querySelectorAll<HTMLElement>('label').forEach((l) => { l.hidden = !!q && !l.dataset.busca!.includes(q); });
-    });
     canal.addEventListener('change', carregar);
     carregar();
+
+    // ---------- 4. Quando (sempre no horário de Brasília)
+    const campos = $('[data-agendar-campos]');
+    const data = $<HTMLInputElement>('[data-data]');
+    const hora = $<HTMLInputElement>('[data-hora]');
+    const agoraEl = $('[data-agora-br]');
+    const quandoResumo = $('[data-quando-resumo]');
+    const relogio = () => {
+      const a = agoraBr();
+      agoraEl.textContent = `${a.slice(8, 10)}/${a.slice(5, 7)} ${a.slice(11)}`;
+      data.min = a.slice(0, 10);
+      const v = data.value && hora.value ? `${data.value}T${hora.value}` : '';
+      quandoResumo.className = v && v < a ? 'font-bold text-red-700' : '';
+      quandoResumo.textContent = v && v < a ? '· Esse horário já passou.' : '';
+    };
+    raiz.querySelectorAll<HTMLInputElement>('[data-quando]').forEach((r) => r.addEventListener('change', () => {
+      const ag = r.value === 'agendar' && r.checked;
+      campos.hidden = !ag;
+      if (ag && !data.value) {
+        // Sugestão: daqui a 1 hora, em hora cheia
+        const [d, h] = agoraBr().split('T');
+        const hh = Number(h.slice(0, 2)) + 1;
+        data.value = hh > 23 ? new Date(Date.parse(d + 'T00:00Z') + 86400_000).toISOString().slice(0, 10) : d;
+        hora.value = `${String(hh % 24).padStart(2, '0')}:00`;
+      }
+      relogio();
+    }));
+    data.addEventListener('input', relogio);
+    hora.addEventListener('input', relogio);
+    relogio();
+    setInterval(relogio, 30_000);
   });
 </script>

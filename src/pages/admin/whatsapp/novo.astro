@@ -1,28 +1,128 @@
 ---
+// Novo agendamento de WhatsApp, edição de um agendado (?id=) e detalhes de um envio que já saiu.
+// ?copiar=ID duplica um envio; ?dia=AAAA-MM-DD&hora=HH:MM vem do calendário (horário de Brasília).
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
+import Icone from '../../../components/Icone.astro';
 import Compositor from '../../../components/admin/Compositor.astro';
-import { criarEnvio } from '../../../lib/admin/envios';
-import { fmtDataHora } from '../../../lib/admin/db';
+import { salvarEnvio, podeEditar, STATUS_ENVIO, type EnvioSalvo } from '../../../lib/admin/envios';
+import { todos, um, executar, fmtDataHora, fmtSqlite, utcParaBr } from '../../../lib/admin/db';
+import { apagarMidia } from '../../../lib/admin/midia';
 
+const p = Astro.url.searchParams;
+const id = Number(p.get('id')) || 0;
+const voltar = (iso?: string) => `/admin/whatsapp/?aba=agendamentos${iso ? `&data=${utcParaBr(iso).slice(0, 10)}` : ''}`;
 let erro = '';
+
 if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const acao = String(f.get('acao') ?? 'salvar');
   try {
-    const r = await criarEnvio(await Astro.request.formData());
-    const quando = new Date(r.quando).getTime() <= Date.now() + 60_000 ? 'começa em até 1 minuto' : `agendado para ${fmtDataHora(r.quando)}`;
-    return Astro.redirect(`/admin/whatsapp/?aba=agendamentos&ok=${encodeURIComponent(`Envio para ${r.total} destino(s) ${quando}.`)}`);
+    if (acao === 'salvar') {
+      const r = await salvarEnvio(f, { id: id || undefined });
+      const quando = new Date(r.quando).getTime() <= Date.now() + 60_000 ? 'começa em até 1 minuto' : `agendado para ${fmtDataHora(r.quando)} (Brasília)`;
+      return Astro.redirect(`${voltar(r.quando)}&ok=${encodeURIComponent(`${id ? 'Agendamento atualizado' : 'Envio salvo'}: ${r.total} destino(s), ${quando}.`)}`);
+    }
+    const e = await um<EnvioSalvo>('SELECT * FROM envios WHERE id = ?', id);
+    if (!e) return Astro.redirect(voltar());
+    if (acao === 'cancelar') await executar("UPDATE envios SET status = 'cancelado' WHERE id = ? AND status IN ('agendado','enviando')", id);
+    if (acao === 'reenviar-erros') {
+      await executar("UPDATE envio_destinos SET status = 'pendente', erro = NULL WHERE envio_id = ? AND status = 'erro'", id);
+      await executar("UPDATE envios SET status = 'agendado', erros = 0, agendado_para = ? WHERE id = ?", new Date().toISOString(), id);
+    }
+    if (acao === 'excluir' && e.status !== 'enviando') {
+      await apagarMidia(e.midia_chave);
+      await executar('DELETE FROM envio_destinos WHERE envio_id = ?', id);
+      await executar('DELETE FROM envios WHERE id = ?', id);
+      return Astro.redirect(`${voltar(e.agendado_para)}&ok=${encodeURIComponent('Envio excluído.')}`);
+    }
+    return Astro.redirect(`/admin/whatsapp/novo/?id=${id}`);
   } catch (e) {
     erro = e instanceof Error ? e.message : String(e);
   }
 }
+
+// Envio aberto (editar/ver) ou copiado
+const base = id || Number(p.get('copiar')) || 0;
+const envio = base ? await um<EnvioSalvo & { canal: string | null }>('SELECT e.*, c.nome canal FROM envios e LEFT JOIN canais c ON c.id = e.canal_id WHERE e.id = ?', base) : null;
+if (base && !envio) return Astro.redirect(voltar());
+const copia = !!envio && !id;
+const editavel = !envio || copia || podeEditar(envio);
+const destinos = envio
+  ? await todos<{ destino: string; nome: string | null; status: string; erro: string | null; enviado_em: string | null }>('SELECT destino, nome, status, erro, enviado_em FROM envio_destinos WHERE envio_id = ? ORDER BY id', envio.id)
+  : [];
+
+// Horário inicial (sempre em Brasília)
+const dia = /^\d{4}-\d{2}-\d{2}$/.test(p.get('dia') ?? '') ? p.get('dia')! : '';
+const hora = /^\d{2}:\d{2}$/.test(p.get('hora') ?? '') ? p.get('hora')! : '09:00';
+const quando = envio && !copia ? utcParaBr(envio.agendado_para) : dia ? `${dia}T${hora}` : '';
+const tituloPagina = !envio || copia ? 'Novo agendamento' : editavel ? 'Editar agendamento' : 'Envio';
+const pct = envio?.total ? ((envio.enviados + envio.erros) / envio.total) * 100 : 0;
 ---
-<Admin titulo="Novo agendamento">
+<Admin titulo={tituloPagina}>
+  <a slot="acoes" href={voltar(envio && !copia ? envio.agendado_para : undefined)} class="btn btn-contorno"><Icone nome="setaEsq" class="size-4" /> Agendamentos</a>
   {erro && <p class="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{erro}</p>}
-  <form method="post" enctype="multipart/form-data" class="adm-card">
-    <Compositor />
-    <div class="mt-6 flex gap-2">
-      <button class="btn btn-primario">Salvar envio</button>
-      <a href="/admin/whatsapp/" class="btn btn-contorno">Cancelar</a>
+
+  {envio && !copia && (
+    <section class="adm-card mb-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div class="min-w-0 flex-1">
+        <span class={`adm-selo ${STATUS_ENVIO[envio.status]?.[1]}`}>{STATUS_ENVIO[envio.status]?.[0] ?? envio.status}</span>
+        {envio.evento_id && <a href={`/admin/calendario/evento/?id=${envio.evento_id}`} class="adm-selo ml-1 bg-laranja-50 text-laranja-700">lembrete do calendário</a>}
+        <h2 class="mt-1 truncate text-lg font-extrabold">{envio.titulo}</h2>
+        <p class="text-sm text-tinta-suave">{fmtDataHora(envio.agendado_para)} (Brasília) · {envio.canal ?? 'número excluído'}</p>
+      </div>
+      <div class="w-40">
+        <span class="text-xs">{envio.enviados}/{envio.total} enviados{envio.erros > 0 && <b class="text-red-700"> · {envio.erros} erro(s)</b>}</span>
+        <span class="mt-1 block h-1.5 overflow-hidden rounded-full bg-tinta/8"><span class="block h-full bg-green-500" style={`width:${pct}%`}></span></span>
+      </div>
+      <form method="post" class="flex flex-wrap gap-1">
+        {['agendado', 'enviando'].includes(envio.status) && <button name="acao" value="cancelar" class="btn btn-contorno adm-btn-p" data-confirmar="Cancelar este envio?">Cancelar envio</button>}
+        {envio.erros > 0 && envio.status !== 'enviando' && <button name="acao" value="reenviar-erros" class="btn btn-contorno adm-btn-p">Reenviar erros</button>}
+        <a href={`/admin/whatsapp/novo/?copiar=${envio.id}`} class="btn btn-contorno adm-btn-p"><Icone nome="copiar" class="size-3.5" /> Duplicar</a>
+        {envio.status !== 'enviando' && <button name="acao" value="excluir" class="btn btn-contorno adm-btn-p text-red-700" data-confirmar="Excluir este envio do histórico?">Excluir</button>}
+      </form>
+    </section>
+  )}
+
+  {editavel ? (
+    <form method="post" enctype="multipart/form-data" class="adm-card">
+      <input type="hidden" name="acao" value="salvar" />
+      <Compositor
+        titulo={envio?.titulo ?? ''}
+        corpo={envio?.corpo ?? ''}
+        quando={quando}
+        canalId={envio?.canal_id}
+        intervalo={envio?.intervalo ?? 8}
+        destinos={destinos.map((d) => ({ id: d.destino, nome: d.nome ?? d.destino }))}
+        midiaAtual={!copia ? envio?.midia_nome ?? (envio?.midia_chave ? 'arquivo' : null) : null}
+      />
+      {copia && envio?.midia_chave && <p class="adm-dica mt-3">O anexo do envio original não é copiado: anexe de novo se precisar.</p>}
+      <div class="mt-6 flex flex-wrap gap-2">
+        <button class="btn btn-primario"><Icone nome="enviar" class="size-4" /> {envio && !copia ? 'Salvar alterações' : 'Salvar envio'}</button>
+        <a href={voltar()} class="btn btn-contorno">Cancelar</a>
+      </div>
+    </form>
+  ) : (
+    <div class="grid gap-5 lg:grid-cols-[1fr_20rem]">
+      <section class="adm-card">
+        <h2 class="font-extrabold">Destinatários</h2>
+        <ul class="mt-3 grid gap-1.5 text-sm sm:grid-cols-2">
+          {destinos.map((d) => (
+            <li class="flex min-w-0 items-center gap-2">
+              <span class={`adm-selo ${STATUS_ENVIO[d.status === 'pendente' ? 'agendado' : d.status]?.[1]}`}>{d.status}</span>
+              <span class="truncate">{d.nome ?? d.destino}</span>
+              {d.enviado_em && <span class="text-xs text-tinta-suave">{fmtSqlite(d.enviado_em).slice(11)}</span>}
+              {d.erro && <span class="truncate text-xs text-red-700" title={d.erro}>· {d.erro.slice(0, 60)}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section class="adm-card">
+        <h2 class="font-extrabold">Mensagem</h2>
+        {envio?.midia_nome && <p class="mt-2 text-xs font-semibold text-tinta-suave">Anexo: {envio.midia_nome}</p>}
+        <p class="mt-2 rounded-xl bg-[#d9fdd3] p-3 text-sm break-words whitespace-pre-wrap">{envio?.corpo}</p>
+        <p class="adm-dica">Este envio já começou e não pode mais ser editado. Use "Duplicar" para mandar de novo.</p>
+      </section>
     </div>
-  </form>
+  )}
 </Admin>
