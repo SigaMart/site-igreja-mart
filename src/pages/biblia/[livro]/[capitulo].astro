@@ -33,9 +33,12 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
     </nav>
     <div class="mt-6 flex flex-wrap items-end justify-between gap-4">
       <h1 class="titulo">{l.nome} <span class="destaque">{cap}</span></h1>
-      <a href="/biblia/" class="btn btn-contorno py-2"><Icone nome="busca" class="size-4" /> Pesquisar</a>
+      <span class="flex flex-wrap gap-2">
+        <button id="ouvir" type="button" hidden class="btn btn-primario py-2"><Icone nome="play" class="size-4" /> Ouvir</button>
+        <a href="/biblia/" class="btn btn-contorno py-2"><Icone nome="busca" class="size-4" /> Pesquisar</a>
+      </span>
     </div>
-    <p class="mt-2 text-sm text-tinta-suave">Bíblia Livre · Toque em um versículo para copiar ou compartilhar.</p>
+    <p class="mt-2 text-sm text-tinta-suave">Bíblia Livre · Toque em um versículo para copiar, compartilhar ou ouvir.</p>
 
     <ol class="mt-10 space-y-1 text-lg leading-relaxed" id="versos">
       {versos.map((t, i) => (
@@ -57,7 +60,16 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
     <span class="flex flex-wrap gap-2">
       <button id="b-copiar" type="button" class="btn bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20"><Icone nome="copiar" class="size-4" /> <span>Copiar</span></button>
       <a id="b-whats" href="#" target="_blank" rel="noopener" class="btn bg-[#25d366] px-3 py-2 text-sm text-tinta"><Icone nome="whatsapp" class="size-4" /> WhatsApp</a>
+      <button id="b-ouvir" type="button" class="btn bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20"><Icone nome="play" class="size-4" /> Ouvir</button>
       <button id="b-stories" type="button" class="btn btn-primario px-3 py-2 text-sm"><Icone nome="estrela" class="size-4" /> Stories</button>
+    </span>
+  </div>
+  <div id="narrador" hidden class="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-xl items-center justify-between gap-3 rounded-2xl bg-tinta p-3 pl-4 text-white shadow-2xl lg:bottom-4">
+    <span class="flex items-center gap-2 text-sm font-bold"><Icone nome="musica" class="size-4 text-laranja-300" /> <span data-ref></span></span>
+    <span class="flex gap-2">
+      <button data-vel type="button" aria-label="Velocidade" class="btn min-w-14 bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20">1x</button>
+      <button data-pausa type="button" aria-label="Pausar" class="btn btn-primario px-3 py-2 text-sm"><span data-ic-pausa><Icone nome="pausa" class="size-4" /></span><span data-ic-play hidden><Icone nome="play" class="size-4" /></span></button>
+      <button data-parar type="button" aria-label="Parar" class="btn bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20"><Icone nome="parar" class="size-4" /></button>
     </span>
   </div>
   <CriarStory semBotao nome="biblia" />
@@ -89,12 +101,18 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
     document.getElementById('barra-ref').textContent = ref;
     document.getElementById('b-whats').href = 'https://wa.me/?text=' + encodeURIComponent('📖 ' + msg);
     document.getElementById('b-stories').onclick = () => document.querySelector('criar-story[data-nome=biblia]').abrirCom(texto, ref);
+    document.getElementById('b-ouvir').onclick = () => {
+      sel.clear();
+      atualizar();
+      document.dispatchEvent(new CustomEvent('narrar', { detail: nums }));
+    };
     document.getElementById('b-copiar').onclick = async (e) => {
       try { await navigator.clipboard.writeText(msg); e.currentTarget.querySelector('span').textContent = 'Copiado!'; } catch {}
     };
     barra.hidden = false;
   };
   lista.addEventListener('click', (e) => {
+    if ('narrando' in document.body.dataset) return;
     const li = e.target.closest('li[data-v]');
     if (!li) return;
     const v = +li.dataset.v;
@@ -114,3 +132,13 @@ const migalhas = [{ nome: 'Bíblia', url: '/biblia/' }, { nome: l.nome, url: `/b
     }
   }
 </script>
+
+<script>
+  import '../../../scripts/narrar';
+</script>
+
+<style is:global>
+  #versos li.narrando { background: var(--color-laranja-50); }
+  #versos .lida { font-weight: 700; color: var(--color-tinta); }
+  body[data-narrando] #barra { display: none; }
+</style>
