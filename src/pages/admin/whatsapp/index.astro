@@ -97,6 +97,12 @@ const agoraMin = Number(agoraBr.slice(11, 13)) * 60 + Number(agoraBr.slice(14, 1
 const primeiroMin = dias.includes(hojeBr) ? Math.max(0, agoraMin - 120) : Math.min(...[...porDia.values()].flat().map((e) => e.min), 7 * 60);
 const passou = (e: NoDia) => e.br < agoraBr;
 ---
+{/* Conversas: tela cheia, como o WhatsApp Web */}
+{aba === 'conversas' && temCanal ? (
+<Admin titulo="WhatsApp" telaCheia>
+  <ChatWhatsApp agendados={nAgendados} />
+</Admin>
+) : (
 <Admin titulo="WhatsApp">
   <a slot="acoes" href="/admin/whatsapp/novo/" class="btn btn-primario"><Icone nome="mais" class="size-4" /> Novo agendamento</a>
 
@@ -105,9 +111,9 @@ const passou = (e: NoDia) => e.br < agoraBr;
     <a href="/admin/whatsapp/?aba=agendamentos" class:list={['flex items-center gap-2 rounded-full px-4 py-2 transition', aba === 'agendamentos' ? 'bg-white text-tinta shadow-sm' : 'text-tinta-suave hover:text-tinta']}><Icone nome="calendario" class="size-4" /> Agendamentos{nAgendados > 0 && <span class="rounded-full bg-laranja-500 px-1.5 text-[0.7rem] text-white">{nAgendados}</span>}</a>
   </nav>
 
-  {aba === 'conversas' && (!temCanal ? (
+  {aba === 'conversas' && (
     <p class="adm-vazio">Nenhum número conectado. <a href="/admin/configuracoes/" class="font-bold text-laranja-700">Cadastre e conecte o WhatsApp em Configurações</a>.</p>
-  ) : <ChatWhatsApp />)}
+  )}
 
   {aba === 'agendamentos' && (
     <div class="grid gap-6 xl:grid-cols-[1fr_16rem]">
@@ -270,6 +276,7 @@ const passou = (e: NoDia) => e.br < agoraBr;
     </div>
   )}
 </Admin>
+)}
 
 <script>
   // Semana: começa mostrando a manhã (ou o primeiro envio)

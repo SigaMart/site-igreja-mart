@@ -1,83 +1,110 @@
 ---
-// Conversas no estilo WhatsApp Web: lista à esquerda, conversa à direita, envio na hora ou agendado.
-// Os dados vêm de /api/admin/chat/ (que fala com a GoWA ou a Evolution do canal cadastrado).
+// Conversas no estilo WhatsApp Web: ocupa a tela ao lado do menu, lista à esquerda e conversa à direita,
+// com envio na hora ou agendado. Os dados vêm de /api/admin/chat/ (GoWA ou Evolution do canal cadastrado).
 import Icone from '../Icone.astro';
 import { LIMITE_MB } from '../../lib/admin/midia';
+
+interface Props { agendados?: number }
+const { agendados = 0 } = Astro.props;
 ---
-<div class="wa grid h-[calc(100dvh-12rem)] min-h-[30rem] overflow-hidden rounded-3xl border border-tinta/10 bg-white shadow-sm lg:grid-cols-[22rem_1fr]" data-wa>
+<div class="wa grid h-full overflow-hidden bg-[#f0f2f5] lg:h-dvh lg:grid-cols-[minmax(20rem,30%)_1fr]" data-wa>
   <!-- Lista de conversas -->
-  <aside class="wa-lista flex min-h-0 flex-col border-tinta/10 lg:border-r">
-    <div class="border-b border-tinta/8 p-3">
-      <label class="flex items-center gap-2 rounded-xl bg-creme px-3">
-        <Icone nome="busca" class="size-4 shrink-0 text-tinta-suave" />
-        <input type="search" data-busca placeholder="Pesquisar ou digitar um número" autocomplete="off" class="w-full bg-transparent py-2.5 text-sm outline-none" />
+  <aside class="wa-lista flex min-h-0 flex-col border-[#d1d7db] bg-white lg:border-r">
+    <header class="flex h-[3.75rem] shrink-0 items-center gap-1 bg-[#f0f2f5] px-4">
+      <h1 class="flex-1 text-lg font-extrabold text-[#111b21]">Conversas</h1>
+      <a href="/admin/whatsapp/?aba=agendamentos" class="wa-ico relative" title="Agendamentos" aria-label="Agendamentos">
+        <Icone nome="calendario" class="size-5" />
+        {agendados > 0 && <span class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-[#25d366] px-1 text-center text-[0.65rem] leading-4 font-bold text-white">{agendados}</span>}
+      </a>
+      <a href="/admin/whatsapp/novo/" class="wa-ico" title="Novo agendamento (vários destinatários)" aria-label="Novo agendamento"><Icone nome="mais" class="size-5" /></a>
+    </header>
+    <div class="shrink-0 border-b border-[#e9edef] px-3 py-2">
+      <label class="flex items-center gap-3 rounded-lg bg-[#f0f2f5] px-3">
+        <Icone nome="busca" class="size-4 shrink-0 text-[#54656f]" />
+        <input type="search" data-busca placeholder="Pesquisar ou digitar um número" autocomplete="off" class="w-full bg-transparent py-[0.45rem] text-sm text-[#111b21] outline-none placeholder:text-[#667781]" />
       </label>
     </div>
-    <ul data-conversas class="min-h-0 flex-1 overflow-y-auto">
-      <li class="p-6 text-center text-sm text-tinta-suave">Carregando conversas…</li>
+    <ul data-conversas class="wa-rolagem min-h-0 flex-1 overflow-y-auto">
+      <li class="p-6 text-center text-sm text-[#667781]">Carregando conversas…</li>
     </ul>
   </aside>
 
   <!-- Conversa aberta -->
-  <section class="wa-chat flex min-h-0 min-w-0 flex-col bg-[#efeae2]">
-    <div data-vazio class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-tinta-suave">
-      <span class="flex size-16 items-center justify-center rounded-full bg-white text-green-700 shadow-sm"><Icone nome="whatsapp" class="size-8" /></span>
-      <p class="font-bold text-tinta">WhatsApp da igreja</p>
-      <p class="max-w-xs text-sm">Escolha uma conversa para ler e responder. Você pode enviar na hora ou agendar para uma data e hora.</p>
+  <section class="wa-chat relative flex min-h-0 min-w-0 flex-col">
+    <div data-vazio class="flex flex-1 flex-col items-center justify-center gap-4 border-b-[6px] border-[#25d366] bg-[#f0f2f5] p-8 text-center text-[#667781]">
+      <span class="flex size-20 items-center justify-center rounded-full bg-white text-[#25d366] shadow-sm"><Icone nome="whatsapp" class="size-10" /></span>
+      <p class="text-2xl font-light text-[#41525d]">WhatsApp da Igreja MART</p>
+      <p class="max-w-md text-sm leading-relaxed">Escolha uma conversa à esquerda para ler e responder. Use o relógio ao lado da mensagem para agendar o envio.</p>
+      <p class="mt-6 flex items-center gap-1.5 text-xs"><Icone nome="relogio" class="size-3.5" /> Horários no fuso de Brasília</p>
     </div>
 
-    <header data-topo hidden class="flex items-center gap-3 border-b border-tinta/8 bg-white px-3 py-2.5">
-      <button type="button" data-voltar class="flex size-9 items-center justify-center rounded-full hover:bg-creme lg:hidden" aria-label="Voltar"><Icone nome="seta" class="size-5 rotate-180" /></button>
+    <header data-topo hidden class="flex h-[3.75rem] shrink-0 items-center gap-3 border-l border-[#d1d7db] bg-[#f0f2f5] px-4 lg:border-l-0">
+      <button type="button" data-voltar class="wa-ico -ml-2 lg:hidden" aria-label="Voltar"><Icone nome="setaEsq" class="size-5" /></button>
       <span data-avatar class="wa-avatar"></span>
-      <span class="min-w-0 flex-1 leading-tight"><b data-nome class="block truncate"></b><span data-sub class="block truncate text-xs text-tinta-suave"></span></span>
-      <button type="button" data-recarregar class="flex size-9 items-center justify-center rounded-full text-tinta-suave hover:bg-creme" aria-label="Atualizar" title="Atualizar"><Icone nome="restaurar" class="size-4" /></button>
+      <span class="min-w-0 flex-1 leading-tight"><b data-nome class="block truncate font-semibold text-[#111b21]"></b><span data-sub class="block truncate text-xs text-[#667781]"></span></span>
+      <button type="button" data-recarregar class="wa-ico" aria-label="Atualizar" title="Atualizar"><Icone nome="restaurar" class="size-5" /></button>
     </header>
 
-    <div data-msgs hidden class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 sm:px-8"></div>
+    <div data-msgs hidden class="wa-fundo wa-rolagem min-h-0 flex-1 overflow-y-auto px-[4%] py-3 lg:px-[7%]"></div>
 
-    <form data-form hidden class="border-t border-tinta/8 bg-[#f0f2f5] p-2 sm:p-3">
-      <div data-anexo hidden class="mb-2 flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm">
-        <Icone nome="imagem" class="size-4 text-tinta-suave" /><span data-anexo-nome class="min-w-0 flex-1 truncate"></span>
-        <button type="button" data-tirar-anexo class="text-tinta-suave hover:text-tinta" aria-label="Remover anexo"><Icone nome="fechar" class="size-4" /></button>
+    <form data-form hidden class="shrink-0 bg-[#f0f2f5] px-3 py-2.5 lg:px-4">
+      <div data-anexo hidden class="mb-2 flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+        <Icone nome="imagem" class="size-4 text-[#54656f]" /><span data-anexo-nome class="min-w-0 flex-1 truncate"></span>
+        <button type="button" data-tirar-anexo class="text-[#54656f] hover:text-[#111b21]" aria-label="Remover anexo"><Icone nome="fechar" class="size-4" /></button>
       </div>
-      <div data-agenda hidden class="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm">
-        <Icone nome="relogio" class="size-4 text-laranja-600" />
+      <div data-agenda hidden class="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+        <Icone nome="relogio" class="size-4 text-[#00a884]" />
         <span class="font-semibold">Agendar para</span>
-        <input type="datetime-local" data-quando class="rounded-lg border border-tinta/15 px-2 py-1" />
-        <span class="text-xs text-tinta-suave">horário de Brasília</span>
-        <button type="button" data-tirar-agenda class="ml-auto text-tinta-suave hover:text-tinta" aria-label="Enviar agora em vez de agendar"><Icone nome="fechar" class="size-4" /></button>
+        <input type="datetime-local" data-quando class="rounded-md border border-[#d1d7db] px-2 py-1" />
+        <span class="text-xs text-[#667781]">horário de Brasília</span>
+        <button type="button" data-tirar-agenda class="ml-auto text-[#54656f] hover:text-[#111b21]" aria-label="Enviar agora em vez de agendar"><Icone nome="fechar" class="size-4" /></button>
       </div>
-      <div class="flex items-end gap-1.5">
-        <label class="wa-ico cursor-pointer" title={`Anexar (até ${LIMITE_MB} MB)`}>
-          <Icone nome="mais" class="size-5" />
+      <div class="flex items-end gap-1">
+        <label class="wa-ico cursor-pointer" title={`Anexar (até ${LIMITE_MB} MB)`} aria-label="Anexar">
+          <Icone nome="mais" class="size-6" />
           <input type="file" data-arquivo hidden accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx" />
         </label>
-        <button type="button" data-agendar class="wa-ico" title="Agendar"><Icone nome="relogio" class="size-5" /></button>
-        <textarea data-texto rows="1" placeholder="Digite uma mensagem" class="max-h-40 min-h-10 flex-1 resize-none rounded-xl bg-white px-3 py-2.5 text-[0.95rem] outline-none"></textarea>
-        <button data-enviar class="flex size-10 shrink-0 items-center justify-center rounded-full bg-green-600 text-white transition hover:bg-green-700 disabled:opacity-50" aria-label="Enviar"><Icone nome="enviar" class="size-[1.1rem]" /></button>
+        <button type="button" data-agendar class="wa-ico" title="Agendar" aria-label="Agendar"><Icone nome="relogio" class="size-6" /></button>
+        <textarea data-texto rows="1" placeholder="Digite uma mensagem" class="mx-1 max-h-40 min-h-[2.6rem] flex-1 resize-none rounded-lg bg-white px-3 py-[0.6rem] text-[0.95rem] text-[#111b21] outline-none placeholder:text-[#667781]"></textarea>
+        <button data-enviar class="wa-ico text-[#54656f] disabled:opacity-50" aria-label="Enviar" title="Enviar"><Icone nome="enviar" class="size-6" /></button>
       </div>
     </form>
   </section>
 </div>
 
 <style>
-  :global(.wa-avatar) { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 9999px; font-size: 0.85rem; font-weight: 800; color: white; }
-  .wa-ico { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 9999px; color: #54656f; }
-  .wa-ico:hover { background: rgb(0 0 0 / 0.06); }
-  .wa-ico[aria-pressed='true'] { color: var(--color-laranja-600); background: white; }
+  :global(.wa-avatar) { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 9999px; font-size: 0.85rem; font-weight: 700; color: white; }
+  :global(.wa-item .wa-avatar) { width: 3.05rem; height: 3.05rem; font-size: 1rem; }
+  .wa-ico { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.6rem; height: 2.6rem; border-radius: 9999px; color: #54656f; transition: background 0.15s; }
+  .wa-ico:hover { background: rgb(11 20 26 / 0.08); }
+  .wa-ico[aria-pressed='true'] { color: #00a884; background: white; }
+  /* Fundo da conversa: bege com um pontilhado discreto */
+  .wa-fundo { background-color: #efeae2; background-image: radial-gradient(rgb(0 0 0 / 0.045) 1px, transparent 1.2px); background-size: 18px 18px; }
+  .wa-rolagem { scrollbar-width: thin; scrollbar-color: rgb(11 20 26 / 0.2) transparent; }
+  @media (min-width: 1024px) { [data-voltar] { display: none; } }
   /* Celular: mostra a lista ou a conversa, uma de cada vez */
   @media (max-width: 1023px) {
     [data-wa][data-aberto] .wa-lista { display: none; }
     [data-wa]:not([data-aberto]) .wa-chat { display: none; }
   }
-  :global(.wa-balao) { position: relative; max-width: min(85%, 34rem); width: fit-content; border-radius: 0.6rem; padding: 0.35rem 0.55rem 0.3rem; font-size: 0.92rem; line-height: 1.35; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); overflow-wrap: anywhere; }
+  :global(.wa-balao) { position: relative; margin-top: 2px; max-width: min(65%, 38rem); width: fit-content; border-radius: 0.5rem; padding: 0.35rem 0.5rem 0.3rem 0.55rem; font-size: 0.92rem; line-height: 1.38; color: #111b21; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); overflow-wrap: anywhere; }
+  @media (max-width: 1023px) { :global(.wa-balao) { max-width: 85%; } }
   :global(.wa-balao.eu) { margin-left: auto; background: #d9fdd3; }
   :global(.wa-balao.ele) { background: white; }
-  :global(.wa-balao.agendada) { background: #fff7e8; border: 1px dashed var(--color-laranja-400); }
-  :global(.wa-hora) { float: right; margin: 0.35rem 0 -0.15rem 0.6rem; font-size: 0.68rem; color: #667781; white-space: nowrap; }
-  :global(.wa-dia) { margin: 0.75rem auto; width: fit-content; border-radius: 0.5rem; background: white; padding: 0.2rem 0.7rem; font-size: 0.72rem; font-weight: 600; color: #54656f; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); }
-  :global(.wa-item) { display: flex; width: 100%; align-items: center; gap: 0.75rem; padding: 0.65rem 0.9rem; text-align: left; }
-  :global(.wa-item:hover) { background: var(--color-creme); }
+  /* "Cauda" no primeiro balão de uma sequência, como no WhatsApp */
+  :global(.wa-balao.cauda) { margin-top: 0.6rem; }
+  :global(.wa-balao.cauda.eu) { border-top-right-radius: 0; }
+  :global(.wa-balao.cauda.ele) { border-top-left-radius: 0; }
+  :global(.wa-balao.cauda::before) { content: ''; position: absolute; top: 0; width: 8px; height: 13px; }
+  :global(.wa-balao.cauda.eu::before) { right: -8px; background: #d9fdd3; clip-path: polygon(0 0, 100% 0, 0 100%); }
+  :global(.wa-balao.cauda.ele::before) { left: -8px; background: white; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+  :global(.wa-balao.agendada) { background: #fff7e8; outline: 1px dashed var(--color-laranja-400); }
+  :global(.wa-balao.agendada.cauda::before) { background: #fff7e8; }
+  :global(.wa-hora) { float: right; margin: 0.4rem 0 -0.2rem 0.75rem; font-size: 0.68rem; color: #667781; white-space: nowrap; }
+  :global(.wa-dia) { margin: 0.75rem auto 0.4rem; width: fit-content; border-radius: 0.5rem; background: white; padding: 0.3rem 0.75rem; font-size: 0.75rem; color: #54656f; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); text-transform: uppercase; }
+  :global(.wa-item) { display: flex; width: 100%; align-items: center; gap: 0.9rem; padding: 0 0.9rem; text-align: left; }
+  :global(.wa-item > .wa-texto) { min-width: 0; flex: 1; border-bottom: 1px solid #e9edef; padding: 0.8rem 0.1rem 0.8rem 0; }
+  :global(.wa-item:hover) { background: #f5f6f6; }
   :global(.wa-item[aria-current='true']) { background: #f0f2f5; }
 </style>
 
@@ -132,17 +159,17 @@ import { LIMITE_MB } from '../../lib/admin/midia';
       const itens = conversas.map((c) => `
         <li><button type="button" class="wa-item" data-jid="${esc(c.jid)}" aria-current="${aberta?.jid === c.jid}">
           ${avatar(c)}
-          <span class="min-w-0 flex-1">
-            <span class="flex items-baseline gap-2"><b class="min-w-0 flex-1 truncate text-[0.95rem]">${esc(c.nome)}</b><span class="shrink-0 text-xs text-tinta-suave">${quandoLista(c.quando)}</span></span>
-            <span class="block truncate text-xs text-tinta-suave">${c.grupo ? 'Grupo' : numero(c.jid)}</span>
+          <span class="wa-texto">
+            <span class="flex items-baseline gap-2"><span class="min-w-0 flex-1 truncate text-[1rem] text-[#111b21]">${esc(c.nome)}</span><span class="shrink-0 text-xs text-[#667781]">${quandoLista(c.quando)}</span></span>
+            <span class="mt-0.5 block truncate text-sm text-[#667781]">${c.grupo ? 'Grupo' : numero(c.jid)}</span>
           </span>
         </button></li>`);
       // Digitou um número que não está na lista: oferece começar a conversa
       if (digitos.length >= 10 && !conversas.some((c) => c.jid.startsWith(digitos))) {
         const tel = digitos.length <= 11 ? '55' + digitos : digitos;
-        itens.unshift(`<li><button type="button" class="wa-item" data-novo="${tel}"><span class="wa-avatar" style="background:#25a35a">+</span><span><b class="block text-[0.95rem]">Conversar com ${esc(numero(tel + '@'))}</b><span class="text-xs text-tinta-suave">Nova conversa</span></span></button></li>`);
+        itens.unshift(`<li><button type="button" class="wa-item" data-novo="${tel}"><span class="wa-avatar" style="background:#00a884">+</span><span class="wa-texto"><span class="block text-[1rem] text-[#111b21]">Conversar com ${esc(numero(tel + '@'))}</span><span class="text-sm text-[#667781]">Nova conversa</span></span></button></li>`);
       }
-      listaEl.innerHTML = itens.join('') || `<li class="p-6 text-center text-sm text-tinta-suave">${q ? 'Nada encontrado.' : 'Nenhuma conversa ainda.'}</li>`;
+      listaEl.innerHTML = itens.join('') || `<li class="p-6 text-center text-sm text-[#667781]">${q ? 'Nada encontrado.' : 'Nenhuma conversa ainda.'}</li>`;
     }
 
     let buscaVez = 0;
@@ -200,20 +227,24 @@ import { LIMITE_MB } from '../../lib/admin/midia';
     function pintarMsgs(lista: Msg[], agendadas: Agendada[], erro?: string) {
       const perto = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120;
       let ultimoDia = '';
+      let ultimoLado = '';
       const html: string[] = [];
       if (erro) html.push(`<p class="wa-dia text-red-700">${esc(erro)}</p>`);
       if (!lista.length && !erro) html.push('<p class="wa-dia">Nenhuma mensagem nesta conversa ainda.</p>');
       for (const m of lista) {
         const d = rotuloDia(m.quando);
-        if (d !== ultimoDia) { html.push(`<p class="wa-dia">${d}</p>`); ultimoDia = d; }
+        if (d !== ultimoDia) { html.push(`<p class="wa-dia">${d}</p>`); ultimoDia = d; ultimoLado = ''; }
+        const lado = m.deMim ? 'eu' : `ele:${m.autor ?? ''}`;
+        const cauda = lado !== ultimoLado ? ' cauda' : '';
+        ultimoLado = lado;
         const autor = aberta!.grupo && !m.deMim && m.autor ? `<b class="block text-xs" style="color:${cor(m.autor)}">${esc(m.autor)}</b>` : '';
-        html.push(`<div class="wa-balao ${m.deMim ? 'eu' : 'ele'}">${autor}${blocoMidia(m)}${formatar(m.texto)}<span class="wa-hora">${hora(m.quando)}</span></div>`);
+        html.push(`<div class="wa-balao ${m.deMim ? 'eu' : 'ele'}${cauda}">${autor}${blocoMidia(m)}${formatar(m.texto)}<span class="wa-hora">${hora(m.quando)}</span></div>`);
       }
       if (agendadas.length) html.push('<p class="wa-dia">Agendadas</p>');
       for (const a of agendadas) {
         const anexo = a.midia_tipo ? `<span class="mb-1 block text-xs font-semibold text-tinta-suave">Anexo: ${esc(a.midia_nome ?? a.midia_tipo)}</span>` : '';
         const outros = a.total > 1 ? ` · para ${a.total} destinos` : '';
-        html.push(`<div class="wa-balao eu agendada">${anexo}${formatar(a.corpo ?? '')}
+        html.push(`<div class="wa-balao eu agendada${a === agendadas[0] ? ' cauda' : ''}">${anexo}${formatar(a.corpo ?? '')}
           <span class="mt-1 flex items-center justify-end gap-2 text-[0.7rem] text-laranja-700"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
           ${fmt(a.agendado_para, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${outros}
           <button type="button" data-cancelar="${a.id}" class="font-bold underline">cancelar</button></span></div>`);
@@ -242,8 +273,9 @@ import { LIMITE_MB } from '../../lib/admin/midia';
     msgsEl.addEventListener('click', async (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cancelar]');
       if (!b || !confirm('Cancelar esta mensagem agendada?')) return;
-      const f = new FormData(); f.set('acao', 'cancelar'); f.set('id', b.dataset.cancelar!);
-      await fetch('/admin/whatsapp/', { method: 'POST', body: f });
+      const f = new FormData(); f.set('acao', 'cancelar');
+      b.disabled = true; b.textContent = 'cancelando…';
+      await fetch(`/admin/whatsapp/novo/?id=${b.dataset.cancelar}`, { method: 'POST', body: f });
       carregarMsgs(true);
     });
 
@@ -284,7 +316,7 @@ import { LIMITE_MB } from '../../lib/admin/midia';
       btEnviar.disabled = true;
       // Mostra o balão na hora, enquanto envia
       const prov = document.createElement('div');
-      prov.className = 'wa-balao eu opacity-60';
+      prov.className = 'wa-balao eu cauda opacity-60';
       prov.innerHTML = `${f ? `<span class="mb-1 block text-xs font-semibold">Anexo: ${esc(f.name)}</span>` : ''}${formatar(texto.value)}<span class="wa-hora">${dados.has('agendado_para') ? 'agendando…' : 'enviando…'}</span>`;
       msgsEl.append(prov); msgsEl.scrollTop = msgsEl.scrollHeight;
       try {

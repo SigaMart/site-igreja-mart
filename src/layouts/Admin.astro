@@ -4,8 +4,9 @@ import '../styles/global.css';
 import '../styles/admin.css';
 import Icone from '../components/Icone.astro';
 
-interface Props { titulo: string; acoes?: boolean }
-const { titulo } = Astro.props;
+/** telaCheia: o conteúdo ocupa a tela inteira ao lado do menu, sem título nem margens (ex.: conversas do WhatsApp). */
+interface Props { titulo: string; acoes?: boolean; telaCheia?: boolean }
+const { titulo, telaCheia = false } = Astro.props;
 const usuario = Astro.locals.usuario;
 // Arquivo fixo em public/: o painel roda no servidor, onde a otimização de imagens do build não existe
 const logoImg = { src: '/marca/logo.png' };
@@ -42,8 +43,8 @@ const erro = Astro.url.searchParams.get('erro');
     <link rel="icon" href="/favicon-32.png" />
   </head>
   <body class="min-h-screen bg-creme font-sans text-tinta antialiased">
-    <div class="lg:grid lg:min-h-screen lg:grid-cols-[15rem_1fr]">
-      <aside class="border-b border-tinta/8 bg-white lg:sticky lg:top-0 lg:h-screen lg:border-r lg:border-b-0">
+    <div class:list={['lg:grid lg:min-h-screen lg:grid-cols-[15rem_1fr]', telaCheia && 'max-lg:flex max-lg:h-dvh max-lg:flex-col']}>
+      <aside class="border-b border-tinta/8 bg-white lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-r lg:border-b-0">
         <details class="group lg:contents" open>
           <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-4 lg:pointer-events-none">
             <img src={logoImg.src} alt="" class="h-8 w-auto" />
@@ -64,6 +65,9 @@ const erro = Astro.url.searchParams.get('erro');
           </nav>
         </details>
       </aside>
+      {telaCheia ? (
+        <main class="min-h-0 min-w-0 max-lg:flex-1"><slot /></main>
+      ) : (
       <main class="min-w-0 px-4 py-6 sm:px-8 sm:py-8">
         <div class="mx-auto max-w-6xl">
           <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -75,6 +79,7 @@ const erro = Astro.url.searchParams.get('erro');
           <slot />
         </div>
       </main>
+      )}
     </div>
     <script>
       // Pede confirmação em botões com data-confirmar
