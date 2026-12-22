@@ -8,7 +8,7 @@ imagemAlt: "Capa do artigo com uma Bíblia aberta sobre uma mesa de madeira sob 
 ---
 
 <p><strong>Toda a Escritura importa: um convite para caminhar na Palavra em 2027</strong></p>
-<p>É muito comum, no final do ano, fazermos planos para o próximo. O "plano do regime", o da "academia" e, muitas vezes, o de "conhecer mais ao Senhor" acabam ficando juntos no fundo da gaveta das resoluções de ano novo.</p>
+<p>É muito comum, no final do ano, fazermos planos para o próximo. O plano do regime, o da academia e, muitas vezes, o de conhecer mais ao Senhor acabam ficando juntos no fundo da gaveta das resoluções de ano novo.</p>
 <p>Na maioria das vezes, o problema nem é falta de vontade, mas a sensação de que falta alguma coisa antes de começar: mais tempo livre, mais conhecimento bíblico ou um momento de inspiração especial. O ano novo pode ser um ano de mudanças reais ou apenas mais uma lista de "resoluções". Faça este ano valer a pena e dê o primeiro passo junto com a igreja.</p>
 <h3>O mito de esperar o "jeito perfeito" para ler</h3>
 <p>Muita gente já ouviu que não se deve ler a Bíblia "de qualquer jeito", como se fosse um livro comum. É verdade que a Bíblia é um livro único, mas essa ideia às vezes acaba criando uma trava desnecessária.</p>
