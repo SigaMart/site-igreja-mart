@@ -10,6 +10,7 @@ const semana = new Date(Date.now() + 7 * 86400_000).toISOString();
 
 const numeros = [
   { rotulo: 'Pedidos de oração novos', valor: await n("SELECT COUNT(*) n FROM pedidos_oracao WHERE status = 'novo'"), href: '/admin/oracao/', icone: 'maos' },
+  { rotulo: 'Cadastros novos', valor: await n("SELECT COUNT(*) n FROM membros WHERE status = 'novo'"), href: '/admin/membros/?status=novo', icone: 'igreja' },
   { rotulo: 'Contatos', valor: await n('SELECT COUNT(*) n FROM contatos'), href: '/admin/contatos/', icone: 'usuarios' },
   { rotulo: 'Envios agendados', valor: await n("SELECT COUNT(*) n FROM envios WHERE status IN ('agendado','enviando')"), href: '/admin/whatsapp/', icone: 'whatsapp' },
   { rotulo: 'Itens nos próximos 7 dias', valor: await n('SELECT COUNT(*) n FROM eventos WHERE inicio BETWEEN ? AND ?', agora, semana), href: '/admin/calendario/', icone: 'calendario' },
@@ -27,7 +28,7 @@ const canais = await n('SELECT COUNT(*) n FROM canais');
       <Icone nome="whatsapp" class="size-5" /> Conecte um número de WhatsApp em Configurações para agendar envios. <Icone nome="seta" class="ml-auto size-4" />
     </a>
   )}
-  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
     {numeros.map((x) => (
       <a href={x.href} class="adm-card flex items-center gap-4 transition hover:border-laranja-300">
         <span class="flex size-11 items-center justify-center rounded-xl bg-laranja-50 text-laranja-700"><Icone nome={x.icone} /></span>

@@ -1,0 +1,69 @@
+---
+// Membros e congregados: lista com busca e filtros. Os cadastros chegam pelo formulário /cadastro/ ou são feitos aqui.
+export const prerender = false;
+import Admin from '../../../layouts/Admin.astro';
+import Icone from '../../../components/Icone.astro';
+import AbasMembros from '../../../components/admin/AbasMembros.astro';
+import { todos, fmtSqlite } from '../../../lib/admin/db';
+import { filtrarMembros, lerLista, nomeCompleto, STATUS } from '../../../lib/admin/membros';
+import { OPCOES, fmtTelefone, idade } from '../../../lib/membros';
+
+const p = Astro.url.searchParams;
+const status = p.get('status') ?? '', q = p.get('q')?.trim() ?? '', relacao = p.get('relacao') ?? '', interesse = p.get('interesse') ?? '';
+const membros = await filtrarMembros(p);
+const contagem = Object.fromEntries((await todos<{ status: string; n: number }>('SELECT status, COUNT(*) n FROM membros GROUP BY status')).map((x) => [x.status, x.n]));
+const ativos = (contagem.novo ?? 0) + (contagem.confirmado ?? 0);
+const pendentes = (await todos<{ n: number }>("SELECT COUNT(*) n FROM membros WHERE pendente IS NOT NULL AND status != 'arquivado'"))[0].n;
+
+// Interesses mais citados, para o filtro
+const conta = new Map<string, number>();
+for (const m of await todos<{ interesses: string }>("SELECT interesses FROM membros WHERE status != 'arquivado' AND interesses != '[]'")) for (const i of lerLista(m.interesses)) conta.set(i, (conta.get(i) ?? 0) + 1);
+const interesses = [...conta].sort((a, b) => a[0].localeCompare(b[0]));
+
+const FILTROS = [['', 'Todos', ativos], ['novo', 'Novos', contagem.novo ?? 0], ['confirmado', 'Confirmados', contagem.confirmado ?? 0], ['pendente', 'Com dados para aprovar', pendentes], ['arquivado', 'Arquivados', contagem.arquivado ?? 0]] as const;
+const comStatus = (s: string) => { const n = new URLSearchParams(p); n.delete('ok'); n.delete('erro'); if (s) n.set('status', s); else n.delete('status'); return `?${n}`; };
+---
+<Admin titulo="Membros">
+  <div slot="acoes" class="flex flex-wrap gap-2">
+    <a href={`/api/admin/membros/${Astro.url.search}`} class="btn btn-contorno adm-btn-p"><Icone nome="baixar" class="size-4" /> Baixar planilha</a>
+    <a href="/admin/membros/ficha/" class="btn btn-escuro adm-btn-p"><Icone nome="mais" class="size-4" /> Novo cadastro</a>
+  </div>
+  <AbasMembros atual="lista" />
+
+  <nav class="mb-4 flex flex-wrap gap-2" aria-label="Situação">
+    {FILTROS.map(([k, r, n]) => <a href={comStatus(k)} aria-current={status === k ? 'true' : undefined} class:list={['btn adm-btn-p', status === k ? 'btn-escuro' : 'btn-contorno']}>{r} ({n})</a>)}
+  </nav>
+  <form class="mb-4 flex flex-wrap gap-2">
+    {status && <input type="hidden" name="status" value={status} />}
+    <input name="q" value={q} aria-label="Buscar" placeholder="Buscar por nome, telefone ou e-mail" class="adm-campo mt-0! w-auto! min-w-52 flex-1" />
+    <select name="relacao" aria-label="Relação com a igreja" class="adm-campo mt-0! w-auto!"><option value="">Qualquer relação</option>{OPCOES.relacao.map((o) => <option selected={relacao === o}>{o}</option>)}</select>
+    <select name="interesse" aria-label="Interesse" class="adm-campo mt-0! w-auto! max-w-56"><option value="">Qualquer interesse</option>{interesses.map(([i, n]) => <option value={i} selected={interesse === i}>{i} ({n})</option>)}</select>
+    <button class="btn btn-escuro"><Icone nome="busca" class="size-4" /> Buscar</button>
+  </form>
+
+  {membros.length ? (
+    <div class="adm-card overflow-x-auto p-0 sm:p-0">
+      <table class="adm-tabela">
+        <thead><tr><th>Nome</th><th>Telefone</th><th>Relação</th><th>Interesses</th><th>Situação</th><th>Cadastro</th></tr></thead>
+        <tbody>
+          {membros.map((m) => {
+            const lista = lerLista(m.interesses), anos = idade(m.nascimento);
+            return (
+              <tr>
+                <td><a href={`/admin/membros/ficha/?id=${m.id}`} class="font-bold hover:underline">{nomeCompleto(m)}</a>
+                  <span class="block text-xs text-tinta-suave">{[anos !== null && `${anos} ${anos === 1 ? 'ano' : 'anos'}`, m.familia > 0 && `${m.familia} ${m.familia === 1 ? 'familiar' : 'familiares'}`].filter(Boolean).join(' · ')}</span></td>
+                <td class="whitespace-nowrap">{m.telefone ? <a href={`https://wa.me/${m.telefone}`} target="_blank" rel="noopener" class="hover:underline">{fmtTelefone(m.telefone)}</a> : '-'}</td>
+                <td>{m.relacao || '-'}</td>
+                <td class="max-w-64 text-xs">{lista.slice(0, 3).join(', ')}{lista.length > 3 && ` e mais ${lista.length - 3}`}</td>
+                <td><span class={`adm-selo ${STATUS[m.status][1]}`}>{STATUS[m.status][0]}</span>{m.pendente && <span class="adm-selo mt-1 bg-amber-50 text-amber-800">dados para aprovar</span>}</td>
+                <td class="text-xs whitespace-nowrap text-tinta-suave">{fmtSqlite(m.criado_em).slice(0, 10)}<span class="block">{m.origem}</span></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  ) : (
+    <p class="adm-vazio">{ativos || status || q ? 'Ninguém encontrado com esses filtros.' : <>Nenhum cadastro ainda. <a href="/admin/membros/divulgar/" class="font-bold text-laranja-700 underline">Divulgue o link ou o QR code</a> para começar.</>}</p>
+  )}
+</Admin>

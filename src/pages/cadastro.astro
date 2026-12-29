@@ -1,0 +1,460 @@
+---
+// Cadastro de membros e congregados. Página fora do menu, do sitemap e do Google: só entra quem recebe o link ou o QR code.
+// Apresentação -> popup com os termos -> formulário em etapas -> convite para o grupo.
+// Os dados vão para /api/cadastro/ e são gerenciados em /admin/membros/.
+import { Image } from 'astro:assets';
+import '../styles/global.css';
+import Icone from '../components/Icone.astro';
+import { SITE } from '../config/site';
+import { CAMPOS, INTERESSES, MAX_FAMILIARES, OPCOES, PARENTESCOS, RELACOES } from '../lib/membros';
+import { passagem } from '../lib/biblia';
+import foto from '../assets/fotos/mart/reunidos.jpg';
+
+const v = passagem('1 Coríntios 12:27');
+const descricao = 'Faça o seu cadastro na Igreja MART e ajude a igreja a conhecer, cuidar e caminhar com você e sua família.';
+const MOTIVOS = [
+  { icone: 'coracao', titulo: 'Cuidar de você', texto: 'Saber quem é você ajuda a liderança a orar, visitar e estar por perto quando for preciso.' },
+  { icone: 'usuarios', titulo: 'Conhecer sua família', texto: 'Você pode incluir quem mora com você ou caminha junto, tudo em um cadastro só.' },
+  { icone: 'broto', titulo: 'Encontrar seu lugar', texto: 'Conte onde gostaria de servir e o que deseja aprender: ministérios, aulas, estudos.' },
+] as const;
+const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Família'];
+---
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Cadastro | {SITE.nome}</title>
+    <meta name="description" content={descricao} />
+    <meta name="theme-color" content="#fffaf4" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content={`Cadastro | ${SITE.nome}`} />
+    <meta property="og:description" content={descricao} />
+    <meta property="og:image" content={new URL('/og-padrao.jpg', SITE.urlPublica).href} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body class="flex min-h-dvh flex-col bg-creme font-sans text-tinta antialiased">
+    <header class="mx-auto flex w-full max-w-5xl items-center gap-3 px-5 py-5">
+      <img src="/marca/logo.png" alt="" class="h-9 w-auto" />
+      <span class="leading-tight"><b class="block">{SITE.nome}</b><span class="text-xs text-tinta-suave">{SITE.nomeCompleto}</span></span>
+    </header>
+
+    <main class="flex-1">
+      <!-- APRESENTAÇÃO -->
+      <div id="apresentacao">
+        <section class="mx-auto grid w-full max-w-5xl items-center gap-8 px-5 pt-2 pb-12 lg:grid-cols-2 lg:gap-12 lg:py-12">
+          <div class="lg:order-2">
+            <Image src={foto} alt="Igreja MART reunida, de mãos dadas em oração" widths={[480, 960]} sizes="(min-width: 1024px) 490px, 100vw" loading="eager" class="aspect-[4/3] w-full rounded-[2rem] object-cover" />
+          </div>
+          <div>
+            <h1 class="text-4xl leading-[1.1] font-extrabold tracking-tight text-balance sm:text-5xl">Você faz parte. <span class="destaque">Queremos te conhecer.</span></h1>
+            <p class="mt-5 max-w-lg text-lg text-tinta-suave">A igreja é feita de pessoas, e cada uma tem nome, história e família. Com o seu cadastro, conseguimos cuidar melhor de você e caminhar juntos.</p>
+            <button type="button" data-abrir class="btn btn-primario mt-7 w-full px-8 py-4 text-base sm:w-auto" disabled>Fazer meu cadastro <Icone nome="seta" class="size-5" /></button>
+            <p class="mt-3 text-sm text-tinta-suave" data-situacao>Leva uns 3 minutos. Só nome, sobrenome e telefone são obrigatórios.</p>
+            <noscript><p class="mt-3 text-sm font-bold text-red-800">Ative o JavaScript do navegador para fazer o cadastro.</p></noscript>
+          </div>
+        </section>
+
+        <section class="border-y border-tinta/8 bg-white">
+          <ul class="mx-auto grid w-full max-w-5xl gap-8 px-5 py-12 sm:grid-cols-3">
+            {MOTIVOS.map((m) => (
+              <li>
+                <Icone nome={m.icone} class="size-7 text-laranja-600" />
+                <h2 class="mt-3 text-lg font-extrabold">{m.titulo}</h2>
+                <p class="mt-1 text-tinta-suave">{m.texto}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section class="mx-auto grid w-full max-w-5xl gap-8 px-5 py-12 lg:grid-cols-2 lg:gap-12">
+          <figure>
+            <blockquote class="verso text-2xl leading-snug">“{v.texto}”</blockquote>
+            <figcaption class="mt-3 text-sm font-bold text-laranja-700">{v.referencia}</figcaption>
+          </figure>
+          <div>
+            <h2 class="text-lg font-extrabold">Seus dados ficam com a igreja</h2>
+            <p class="mt-2 text-tinta-suave">As informações são restritas à administração da MART. Não são publicadas, vendidas nem repassadas a outras pessoas, e você pode pedir para corrigir ou apagar quando quiser.</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- FORMULÁRIO -->
+      <form id="cadastro" hidden novalidate autocomplete="on" class="mx-auto w-full max-w-2xl px-5 pb-16">
+        <div class="sticky top-0 z-10 -mx-5 bg-creme/95 px-5 py-3 backdrop-blur">
+          <p class="flex justify-between text-sm font-bold"><span data-nome-etapa>{ETAPAS[0]}</span><span class="font-semibold text-tinta-suave" data-contagem>1 de {ETAPAS.length}</span></p>
+          <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-laranja-100" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin="1" aria-valuemax={ETAPAS.length} aria-valuenow="1" data-progresso>
+            <div class="h-full rounded-full bg-laranja-500 transition-[width] duration-300" style="width:20%"></div>
+          </div>
+        </div>
+
+        <!-- 1 -->
+        <section data-etapa={ETAPAS[0]} class="space-y-5 pt-5">
+          <h2 class="titulo" tabindex="-1">Vamos começar pelo básico</h2>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <label class="rot">Primeiro nome<input name="nome" required minlength="2" maxlength={CAMPOS.nome[1]} autocomplete="given-name" class="campo" /></label>
+            <label class="rot">Último nome<input name="sobrenome" required minlength="2" maxlength={CAMPOS.sobrenome[1]} autocomplete="family-name" class="campo" /></label>
+          </div>
+          <label class="rot">Celular (WhatsApp)<input name="telefone" type="tel" inputmode="tel" required autocomplete="tel-national" placeholder="(11) 98765-4321" class="campo" data-telefone /></label>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <label class="rot"><span>Data de nascimento <i>opcional</i></span><input name="nascimento" inputmode="numeric" autocomplete="bday" placeholder="dd/mm/aaaa" maxlength="10" class="campo" data-data /></label>
+            <label class="rot"><span>Sexo <i>opcional</i></span><select name="sexo" class="campo"><option value="">Selecione</option>{OPCOES.sexo.map((o) => <option>{o}</option>)}</select></label>
+          </div>
+        </section>
+
+        <!-- 2 -->
+        <section data-etapa={ETAPAS[1]} hidden class="space-y-5 pt-5">
+          <div><h2 class="titulo" tabindex="-1">Como falamos com você?</h2><p class="mt-2 text-tinta-suave">Daqui para a frente tudo é opcional. Preencha o que quiser.</p></div>
+          <label class="rot">E-mail<input name="email" type="email" maxlength={CAMPOS.email[1]} autocomplete="email" class="campo" /></label>
+          <label class="rot">Rua e número<input name="endereco" maxlength={CAMPOS.endereco[1]} autocomplete="street-address" class="campo" /></label>
+          <div class="grid gap-5 sm:grid-cols-[1fr_1fr_8.5rem]">
+            <label class="rot">Bairro<input name="bairro" maxlength={CAMPOS.bairro[1]} class="campo" /></label>
+            <label class="rot">Cidade<input name="cidade" maxlength={CAMPOS.cidade[1]} autocomplete="address-level2" class="campo" /></label>
+            <label class="rot">CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" class="campo" data-cep /></label>
+          </div>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <label class="rot">Estado civil<select name="estado_civil" class="campo"><option value="">Selecione</option>{OPCOES.estado_civil.map((o) => <option>{o}</option>)}</select></label>
+            <label class="rot">Profissão<input name="profissao" maxlength={CAMPOS.profissao[1]} autocomplete="organization-title" class="campo" /></label>
+          </div>
+        </section>
+
+        <!-- 3 -->
+        <section data-etapa={ETAPAS[2]} hidden class="space-y-7 pt-5">
+          <h2 class="titulo" tabindex="-1">Sua caminhada com Deus e com a igreja</h2>
+          <fieldset><legend class="font-bold">Qual é a sua relação com a MART?</legend>
+            <div class="mt-3 grid gap-2 sm:grid-cols-2">{Object.entries(RELACOES).map(([valor, texto]) => <label class="opcao"><input type="radio" name="relacao" value={valor} />{texto}</label>)}</div>
+          </fieldset>
+          <label class="rot" data-se="relacao=Membro|Congrega" hidden>Desde quando?<input name="desde" maxlength={CAMPOS.desde[1]} placeholder="Ex.: 2019" class="campo" /></label>
+          <label class="rot" data-se="relacao=Visitante|Não frequenta" hidden>Como conheceu a MART?<select name="como_conheceu" class="campo"><option value="">Selecione</option>{OPCOES.como_conheceu.map((o) => <option>{o}</option>)}</select></label>
+          <fieldset><legend class="font-bold">Você já aceitou a Jesus?</legend>
+            <div class="mt-3 grid grid-cols-2 gap-2">{OPCOES.aceitou_jesus.map((o) => <label class="opcao"><input type="radio" name="aceitou_jesus" value={o} />{o}</label>)}</div>
+          </fieldset>
+          <fieldset><legend class="font-bold">É batizado(a) nas águas?</legend>
+            <div class="mt-3 grid grid-cols-2 gap-2">{OPCOES.batizado.map((o) => <label class="opcao"><input type="radio" name="batizado" value={o} />{o}</label>)}</div>
+          </fieldset>
+          <fieldset data-se="batizado=Não" hidden><legend class="font-bold">Gostaria de se batizar?</legend>
+            <div class="mt-3 grid gap-2 sm:grid-cols-3">{OPCOES.quer_batizar.map((o) => <label class="opcao"><input type="radio" name="quer_batizar" value={o} />{o}</label>)}</div>
+          </fieldset>
+          <label class="rot">Já participou de outra igreja? Qual?<input name="igreja_anterior" maxlength={CAMPOS.igreja_anterior[1]} class="campo" /></label>
+        </section>
+
+        <!-- 4 -->
+        <section data-etapa={ETAPAS[3]} hidden class="space-y-7 pt-5">
+          <div><h2 class="titulo" tabindex="-1">Onde você se vê participando?</h2><p class="mt-2 text-tinta-suave">Marque quantos quiser e escreva outros, se não encontrar na lista.</p></div>
+          {Object.entries(INTERESSES).map(([grupo, itens]) => (
+            <fieldset><legend class="font-bold">{grupo}</legend>
+              <div class="mt-3 flex flex-wrap gap-2">{itens.map((o) => <label class="ficha"><input type="checkbox" name="interesses" value={o} class="sr-only" />{o}</label>)}</div>
+            </fieldset>
+          ))}
+          <div>
+            <label class="rot" for="outro-interesse">Outras áreas, dons ou ideias</label>
+            <div class="mt-2 flex gap-2">
+              <input id="outro-interesse" maxlength="60" placeholder="Ex.: aula de violão" enterkeyhint="done" class="campo mt-0 min-w-0 flex-1" data-novo-interesse />
+              <button type="button" class="btn btn-contorno shrink-0" data-adicionar-interesse><Icone nome="mais" class="size-4" /> Incluir</button>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2" data-extras aria-live="polite"></div>
+          </div>
+          <label class="rot">Quer deixar um recado?<textarea name="observacao" rows="3" maxlength={CAMPOS.observacao[1]} class="campo"></textarea></label>
+        </section>
+
+        <!-- 5 -->
+        <section data-etapa={ETAPAS[4]} hidden class="space-y-5 pt-5">
+          <div><h2 class="titulo" tabindex="-1">Quer incluir sua família?</h2>
+            <p class="mt-2 text-tinta-suave">Inclua cônjuge, filhos, pais. Se alguém já tiver feito o próprio cadastro, não tem problema: nós juntamos as informações.</p></div>
+          <div class="space-y-4" data-familiares></div>
+          <button type="button" class="btn btn-contorno w-full py-3.5" data-adicionar-familiar><Icone nome="mais" class="size-4" /> <span>Incluir um familiar</span></button>
+          <p class="text-sm text-tinta-suave" data-nota-familia hidden>Inclua apenas quem concordou. Menores de 18 anos só podem ser incluídos pelo pai, pela mãe ou pelo responsável.</p>
+          <div data-turnstile class="min-h-0"></div>
+        </section>
+
+        <input name="site" tabindex="-1" autocomplete="off" aria-hidden="true" class="absolute -left-[9999px]" />
+        <p data-erro hidden role="alert" class="mt-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800"></p>
+        <div class="mt-8 flex gap-3">
+          <button type="button" data-voltar class="btn btn-contorno px-5 py-3.5"><Icone nome="setaEsq" class="size-4" /> Voltar</button>
+          <button type="submit" data-continuar class="btn btn-primario flex-1 py-3.5 text-base">Continuar</button>
+        </div>
+      </form>
+
+      <!-- FIM -->
+      <section id="fim" hidden class="mx-auto w-full max-w-xl px-5 py-12 text-center">
+        <span class="mx-auto flex size-16 items-center justify-center rounded-full bg-laranja-500"><Icone nome="check" class="size-8" /></span>
+        <h2 class="titulo mt-6" tabindex="-1"><span data-obrigado>Cadastro recebido.</span></h2>
+        <p class="mt-3 text-lg text-tinta-suave">Seu cadastro chegou à administração da igreja. É uma alegria caminhar com você.</p>
+        <div data-grupo hidden class="card mt-8 p-7">
+          <h3 class="text-xl font-extrabold">Agora, entre no grupo da MART</h3>
+          <p class="mt-2 text-tinta-suave">É por lá que avisamos dos cultos, eventos e novidades da igreja.</p>
+          <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primario mt-5 w-full py-3.5 text-base"><Icone nome="whatsapp" class="size-5" /> Entrar no grupo</a>
+        </div>
+        <a href="/" class="mt-8 inline-block text-sm font-bold text-laranja-700 underline underline-offset-4">Conhecer o site da igreja</a>
+      </section>
+    </main>
+
+    <footer class="px-5 pt-4 pb-8 text-center text-xs text-tinta-suave">{SITE.endereco.rua} · {SITE.endereco.bairro}, {SITE.endereco.cidade}</footer>
+
+    <!-- TERMOS -->
+    <dialog id="termos" aria-labelledby="termos-titulo" class="modal-story m-auto max-h-[92dvh] w-[min(94vw,36rem)] overflow-hidden rounded-3xl bg-white p-0 text-tinta">
+      <form method="dialog" class="flex max-h-[92dvh] flex-col">
+        <div class="flex items-center justify-between gap-4 border-b border-tinta/8 px-6 py-4">
+          <h2 id="termos-titulo" class="text-xl font-extrabold">Antes de começar</h2>
+          <button type="button" data-fechar class="-mr-2 rounded-full p-2 hover:bg-creme" aria-label="Fechar"><Icone nome="fechar" /></button>
+        </div>
+        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm leading-relaxed text-tinta-suave [&_b]:text-tinta">
+          <p><b>Quem vê seus dados.</b> Somente a administração da {SITE.nome}. Eles não são publicados, vendidos nem compartilhados com outras pessoas.</p>
+          <p><b>Para que servem.</b> Conhecer os membros e congregados, prestar cuidado pastoral, organizar ministérios, aulas e atividades e, se você permitir, enviar avisos da igreja.</p>
+          <p><b>Informações de fé.</b> O cadastro tem perguntas sobre a sua vida religiosa, que a lei trata como dados sensíveis. Por isso pedimos a sua autorização, e você pode deixar essas perguntas em branco.</p>
+          <p><b>Diga a verdade.</b> É proibido enviar cadastros falsos, em nome de outra pessoa sem que ela saiba ou com informações erradas de propósito. Quem faz isso prejudica a obra de Deus e o cuidado com as pessoas. Cadastros assim serão apagados.</p>
+          <p><b>Familiares e menores.</b> Inclua familiares apenas com o consentimento deles. Dados de menores de 18 anos devem ser enviados pelo pai, pela mãe ou pelo responsável.</p>
+          <p><b>Seus direitos.</b> Conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018), você pode pedir para ver, corrigir ou apagar seus dados e retirar esta autorização a qualquer momento, falando com a administração na igreja ou pelo Instagram {SITE.instagramUsuario}. Guardamos os dados enquanto você caminhar conosco ou até você pedir a exclusão.</p>
+          <p>Responsável pelos dados: {SITE.nomeCompleto}, {SITE.endereco.rua}, {SITE.endereco.cidade} - {SITE.endereco.uf}.</p>
+        </div>
+        <div class="space-y-3 border-t border-tinta/8 bg-creme px-6 py-5">
+          <label class="aceite"><input type="checkbox" id="aceito-termos" required /> <span>Li e autorizo a igreja a usar meus dados como explicado acima, inclusive os de fé.</span></label>
+          <label class="aceite"><input type="checkbox" id="aceito-verdade" required /> <span>Confirmo que vou informar dados verdadeiros e que quero fazer o cadastro.</span></label>
+          <label class="aceite"><input type="checkbox" id="aceito-avisos" /> <span>Quero receber avisos da igreja pelo WhatsApp. <span class="text-tinta-suave">(opcional)</span></span></label>
+          <button class="btn btn-primario mt-1 w-full py-3.5 text-base">Aceitar e continuar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <template id="modelo-familiar">
+      <fieldset class="card space-y-4 p-5" data-familiar>
+        <div class="flex items-center justify-between"><b data-titulo>Familiar</b><button type="button" data-remover class="-mr-2 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50"><Icone nome="lixo" class="size-4" /> Remover</button></div>
+        <label class="rot">Quem é essa pessoa para você?<select data-f="parentesco" required class="campo"><option value="">Selecione</option>{Object.keys(PARENTESCOS).map((p) => <option>{p}</option>)}</select></label>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label class="rot">Primeiro nome<input data-f="nome" required minlength="2" maxlength={CAMPOS.nome[1]} autocomplete="off" class="campo" /></label>
+          <label class="rot">Último nome<input data-f="sobrenome" required minlength="2" maxlength={CAMPOS.sobrenome[1]} autocomplete="off" class="campo" /></label>
+          <label class="rot"><span>Nascimento <i>opcional</i></span><input data-f="nascimento" data-data inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" autocomplete="off" class="campo" /></label>
+          <label class="rot"><span>Celular <i>opcional</i></span><input data-f="telefone" data-telefone type="tel" inputmode="tel" autocomplete="off" class="campo" /></label>
+        </div>
+        <label class="rot"><span>Relação com a MART <i>opcional</i></span><select data-f="relacao" class="campo"><option value="">Selecione</option>{OPCOES.relacao.map((o) => <option>{o}</option>)}</select></label>
+      </fieldset>
+    </template>
+
+    <style>
+      @reference '../styles/global.css';
+      .rot { @apply block text-sm font-bold; }
+      .rot i { @apply font-normal text-tinta-suave not-italic; }
+      /* 16px: abaixo disso o iPhone dá zoom na página ao tocar no campo */
+      .campo { @apply mt-2 w-full rounded-xl border border-tinta/20 bg-white px-4 py-3 text-base font-normal outline-none transition focus:border-laranja-500 focus:ring-2 focus:ring-laranja-200; }
+      .campo.mt-0 { margin-top: 0; }
+      .campo[aria-invalid='true'] { @apply border-red-600; }
+      .opcao { @apply flex cursor-pointer items-center gap-3 rounded-xl border border-tinta/20 bg-white px-4 py-3 text-sm font-semibold transition hover:border-laranja-400; }
+      .opcao:has(:checked) { @apply border-laranja-500 bg-laranja-50; }
+      .opcao input, .aceite input { @apply size-5 shrink-0 accent-laranja-600; }
+      .aceite { @apply flex cursor-pointer items-start gap-3 text-sm font-semibold; }
+      :global(.ficha) { @apply cursor-pointer rounded-full border border-tinta/20 bg-white px-4 py-2 text-sm font-semibold transition select-none hover:border-laranja-400; }
+      :global(.ficha:has(:checked)) { @apply border-laranja-500 bg-laranja-500; }
+      :global(.ficha:has(:focus-visible)) { @apply outline-2 outline-offset-2 outline-laranja-600; }
+    </style>
+
+    <script>
+      import { lerNascimento, MAX_FAMILIARES, MAX_INTERESSES } from '../lib/membros';
+      import { registrar } from '../scripts/estatisticas';
+
+      type Turnstile = { render: (el: HTMLElement, o: object) => string; reset: (id: string) => void };
+      const q = <T extends HTMLElement = HTMLElement>(s: string, raiz: ParentNode = document) => raiz.querySelector<T>(s)!;
+      const qs = <T extends HTMLElement = HTMLElement>(s: string, raiz: ParentNode = document) => [...raiz.querySelectorAll<T>(s)];
+
+      const apresentacao = q('#apresentacao'), form = q<HTMLFormElement>('#cadastro'), fim = q('#fim'), termos = q<HTMLDialogElement>('#termos');
+      const abrir = q<HTMLButtonElement>('[data-abrir]'), situacao = q('[data-situacao]');
+      const etapas = qs('[data-etapa]', form), continuar = q<HTMLButtonElement>('[data-continuar]'), erro = q('[data-erro]');
+      const listaFam = q('[data-familiares]'), addFam = q<HTMLButtonElement>('[data-adicionar-familiar]');
+      let etapa = 0, senha = '', chaveTs = '', respostaTs = '', idTs = '', enviando = false;
+
+      registrar();
+
+      // ---------- Abertura
+      (async () => {
+        try {
+          const r = await fetch('/api/cadastro/', { cache: 'no-store' });
+          if (!r.ok) throw new Error();
+          const d = await r.json();
+          if (!d.aberto) { situacao.textContent = 'O cadastro está fechado no momento. Fale com a administração da igreja.'; return; }
+          senha = d.senha; chaveTs = d.turnstile; abrir.disabled = false;
+        } catch {
+          situacao.textContent = 'Não conseguimos abrir o cadastro. Confira a internet e recarregue a página.';
+        }
+      })();
+      abrir.addEventListener('click', () => termos.showModal());
+      q('[data-fechar]').addEventListener('click', () => termos.close());
+      termos.addEventListener('click', (e) => { if (e.target === termos) termos.close(); });
+      q('form', termos).addEventListener('submit', () => {
+        apresentacao.hidden = true; form.hidden = false;
+        mostrar(0);
+      });
+
+      // ---------- Etapas
+      function mostrar(n: number) {
+        etapa = n;
+        etapas.forEach((s, i) => (s.hidden = i !== n));
+        q('[data-nome-etapa]').textContent = etapas[n].dataset.etapa!;
+        q('[data-contagem]').textContent = `${n + 1} de ${etapas.length}`;
+        const barra = q('[data-progresso]');
+        barra.setAttribute('aria-valuenow', String(n + 1));
+        (barra.firstElementChild as HTMLElement).style.width = `${((n + 1) / etapas.length) * 100}%`;
+        continuar.textContent = n === etapas.length - 1 ? 'Enviar cadastro' : 'Continuar';
+        erro.hidden = true;
+        scrollTo({ top: 0, behavior: 'instant' });
+        q('h2', etapas[n]).focus({ preventScroll: true });
+        if (n === etapas.length - 1) carregarTurnstile();
+      }
+      q('[data-voltar]').addEventListener('click', () => {
+        if (etapa) return mostrar(etapa - 1);
+        form.hidden = true; apresentacao.hidden = false; scrollTo({ top: 0 });
+      });
+
+      const digitos = (s: string) => s.replace(/\D/g, '');
+      function mensagem(c: HTMLInputElement) {
+        const v = c.value.trim();
+        if (c.required && !v) return 'Preencha este campo.';
+        if (!v) return '';
+        if (c.matches('[data-telefone]') && !v.startsWith('+') && ![10, 11].includes(digitos(v).replace(/^55(?=\d{10})/, '').length)) return 'Digite o telefone com DDD.';
+        if (c.matches('[data-data]') && !lerNascimento(v)) return 'Digite a data como 31/12/1990.';
+        return '';
+      }
+      function etapaValida() {
+        for (const c of qs<HTMLInputElement>('input, select, textarea', etapas[etapa])) {
+          if (c.closest('[hidden]')) continue;
+          c.setCustomValidity(mensagem(c));
+          const ok = c.checkValidity();
+          c.setAttribute('aria-invalid', String(!ok));
+          if (!ok) { c.reportValidity(); return false; }
+        }
+        return true;
+      }
+      form.addEventListener('input', (e) => {
+        const c = e.target as HTMLInputElement;
+        c.setCustomValidity(''); c.removeAttribute('aria-invalid');
+        const apagando = (e as InputEvent).inputType?.startsWith('delete');
+        if (apagando) return;
+        const d = digitos(c.value);
+        if (c.matches('[data-data]')) c.value = d.slice(0, 8).replace(/^(\d{2})(\d)/, '$1/$2').replace(/^(\d{2}\/\d{2})(\d)/, '$1/$2');
+        if (c.matches('[data-cep]')) c.value = d.slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
+        if (c.matches('[data-telefone]') && !c.value.trim().startsWith('+') && d.length <= 11)
+          c.value = d.length <= 2 ? d : d.length <= 6 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}`;
+      });
+
+      // Perguntas que só aparecem conforme a resposta anterior (data-se="campo=valor|valor")
+      form.addEventListener('change', () => {
+        const dados = new FormData(form);
+        for (const el of qs('[data-se]', form)) {
+          const [campo, valores] = el.dataset.se!.split('=');
+          el.hidden = !valores.split('|').includes(String(dados.get(campo) ?? ''));
+        }
+      });
+
+      // ---------- Interesses escritos pela pessoa
+      const novo = q<HTMLInputElement>('[data-novo-interesse]'), extras = q('[data-extras]');
+      function incluirInteresse() {
+        for (const t of novo.value.split(/[,;]/).map((x) => x.trim()).filter(Boolean)) {
+          const marcas = qs<HTMLInputElement>('[name=interesses]', form);
+          const igual = marcas.find((m) => m.value.toLowerCase() === t.toLowerCase());
+          if (igual) { igual.checked = true; continue; }
+          if (marcas.filter((m) => m.checked).length >= MAX_INTERESSES) break;
+          const l = document.createElement('label'), i = document.createElement('input');
+          l.className = 'ficha'; i.type = 'checkbox'; i.name = 'interesses'; i.value = t; i.checked = true; i.className = 'sr-only';
+          l.append(i, t);
+          extras.append(l);
+        }
+        novo.value = '';
+      }
+      q('[data-adicionar-interesse]').addEventListener('click', () => { incluirInteresse(); novo.focus(); });
+      novo.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); incluirInteresse(); } });
+
+      // ---------- Família
+      function atualizarFamilia() {
+        const l = qs('[data-familiar]', listaFam);
+        l.forEach((f, i) => (q('[data-titulo]', f).textContent = `Familiar ${i + 1}`));
+        addFam.hidden = l.length >= MAX_FAMILIARES;
+        q('span', addFam).textContent = l.length ? 'Incluir outro familiar' : 'Incluir um familiar';
+        q('[data-nota-familia]').hidden = !l.length;
+      }
+      addFam.addEventListener('click', () => {
+        const f = (q<HTMLTemplateElement>('#modelo-familiar').content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
+        q<HTMLInputElement>('[data-f=sobrenome]', f).value = q<HTMLInputElement>('[name=sobrenome]', form).value;
+        listaFam.append(f);
+        atualizarFamilia();
+        q('select', f).focus();
+      });
+      listaFam.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest('[data-remover]');
+        if (b) { b.closest('[data-familiar]')!.remove(); atualizarFamilia(); }
+      });
+
+      // ---------- Verificação da Cloudflare (só quando está configurada no painel)
+      function carregarTurnstile() {
+        if (!chaveTs || q('[data-turnstile]').dataset.pronto) return;
+        q('[data-turnstile]').dataset.pronto = '1';
+        const w = window as unknown as { turnstile: Turnstile; aoCarregarTs: () => void };
+        w.aoCarregarTs = () => {
+          idTs = w.turnstile.render(q('[data-turnstile]'), {
+            sitekey: chaveTs, action: 'cadastro', language: 'pt-br', theme: 'light',
+            callback: (t: string) => (respostaTs = t),
+            'expired-callback': () => (respostaTs = ''),
+          });
+        };
+        const s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=aoCarregarTs';
+        s.async = true;
+        s.onerror = () => { delete q('[data-turnstile]').dataset.pronto; s.remove(); };
+        document.head.append(s);
+      }
+      function refazerTurnstile() {
+        respostaTs = '';
+        if (idTs) (window as unknown as { turnstile: Turnstile }).turnstile.reset(idTs);
+        else carregarTurnstile();
+      }
+      const avisar = (t: string) => { erro.textContent = t; erro.hidden = false; erro.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+
+      // ---------- Envio
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (enviando) return;
+        if (novo.value.trim()) incluirInteresse();
+        if (!etapaValida()) return;
+        if (etapa < etapas.length - 1) return mostrar(etapa + 1);
+        if (chaveTs && !respostaTs) { carregarTurnstile(); return avisar('Aguarde a verificação de segurança terminar e toque em enviar de novo.'); }
+
+        const dados = new FormData(form);
+        const titular: Record<string, unknown> = {};
+        for (const c of qs<HTMLInputElement>('[name]', form)) {
+          if (c.name === 'interesses' || c.name === 'site' || c.closest('[data-se][hidden]')) continue;
+          titular[c.name] = dados.get(c.name) ?? '';
+        }
+        titular.interesses = dados.getAll('interesses');
+        const familiares = qs('[data-familiar]', listaFam).map((f) => Object.fromEntries(qs<HTMLInputElement>('[data-f]', f).map((c) => [c.dataset.f!, c.value])));
+
+        enviando = true; continuar.disabled = true; continuar.textContent = 'Enviando…'; erro.hidden = true;
+        try {
+          const r = await fetch('/api/cadastro/', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              senha, titular, familiares, turnstile: respostaTs, site: dados.get('site') || undefined,
+              termos: q<HTMLInputElement>('#aceito-termos').checked, verdade: q<HTMLInputElement>('#aceito-verdade').checked, avisos: q<HTMLInputElement>('#aceito-avisos').checked,
+            }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) { avisar(d.erro ?? 'Não conseguimos enviar agora. Tente de novo em instantes.'); if (respostaTs) refazerTurnstile(); return; }
+          enviado = true;
+          q('[data-obrigado]').textContent = `${String(titular.nome).trim()}, que bom ter você com a gente.`;
+          if (d.grupo) { q<HTMLAnchorElement>('[data-grupo] a').href = d.grupo; q('[data-grupo]').hidden = false; }
+          form.hidden = true; form.reset(); fim.hidden = false;
+          scrollTo({ top: 0, behavior: 'instant' });
+          q('h2', fim).focus({ preventScroll: true });
+        } catch {
+          avisar('Sem conexão. Confira a internet e toque em enviar de novo: o que você preencheu continua aqui.');
+          if (respostaTs) refazerTurnstile();
+        } finally {
+          enviando = false; continuar.disabled = false; continuar.textContent = 'Enviar cadastro';
+        }
+      });
+
+      let enviado = false;
+      addEventListener('beforeunload', (e) => { if (!form.hidden && !enviado) e.preventDefault(); });
+    </script>
+  </body>
+</html>

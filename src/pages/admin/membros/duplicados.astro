@@ -1,0 +1,73 @@
+---
+// Pares de cadastros que podem ser da mesma pessoa. A equipe decide: juntar, ligar como família ou manter separados.
+export const prerender = false;
+import Admin from '../../../layouts/Admin.astro';
+import AbasMembros from '../../../components/admin/AbasMembros.astro';
+import { todos, executar, fmtSqlite } from '../../../lib/admin/db';
+import { juntar, lerLista, nomeCompleto, vincular, SQL_DUPLICADOS, STATUS, type Membro } from '../../../lib/admin/membros';
+import { CAMPOS, NOMES_CAMPOS, PARENTESCOS, fmtTelefone } from '../../../lib/membros';
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const a = Number(f.get('a')), b = Number(f.get('b')), acao = String(f.get('acao'));
+  const volta = (msg: string, tipo = 'ok') => Astro.redirect(`/admin/membros/duplicados/?${tipo}=${encodeURIComponent(msg)}`);
+  if (acao === 'juntar-a' || acao === 'juntar-b') {
+    const [fica, sai] = acao === 'juntar-a' ? [a, b] : [b, a];
+    return (await juntar(fica, sai, Astro.locals.usuario!.nome)) ? volta('Cadastros juntados.') : volta('Um dos cadastros não existe mais.', 'erro');
+  }
+  if (acao === 'familia') {
+    const parentesco = String(f.get('parentesco'));
+    if (!Object.hasOwn(PARENTESCOS, parentesco)) return volta('Escolha o parentesco.', 'erro');
+    await vincular(a, b, parentesco);
+  }
+  await executar("UPDATE membros_duplicados SET status = 'resolvido' WHERE a_id = ? AND b_id = ?", a, b);
+  return volta(acao === 'familia' ? 'Ligados como família.' : 'Mantidos como pessoas diferentes.');
+}
+
+const pares = await todos<{ a_id: number; b_id: number; motivo: string }>(`SELECT d.a_id, d.b_id, d.motivo ${SQL_DUPLICADOS} ORDER BY d.motivo LIKE '%família', d.criado_em DESC LIMIT 50`);
+const ids = [...new Set(pares.flatMap((x) => [x.a_id, x.b_id]))];
+const pessoas = new Map<number, Membro>();
+for (let i = 0; i < ids.length; i += 50) {
+  const parte = ids.slice(i, i + 50);
+  for (const m of await todos<Membro>(`SELECT * FROM membros WHERE id IN (${parte.map(() => '?').join(',')})`, ...parte)) pessoas.set(m.id, m);
+}
+const ver = (m: Membro, c: (typeof NOMES_CAMPOS)[number]) => (c === 'telefone' ? fmtTelefone(m[c]) : c === 'nascimento' ? m[c].split('-').reverse().join('/') : m[c]);
+---
+<Admin titulo="Membros">
+  <AbasMembros atual="duplicados" />
+  <p class="mb-6 max-w-3xl text-sm text-tinta-suave">Quando há certeza, o sistema já aproveita o cadastro que existe. Aqui ficam os casos em dúvida. Ao juntar, o cadastro escolhido fica com seus dados e recebe do outro só o que estava em branco, além da família e do histórico.</p>
+  {pares.length ? (
+    <ul class="space-y-6">
+      {pares.map((x) => {
+        const a = pessoas.get(x.a_id)!, b = pessoas.get(x.b_id)!;
+        const linhas = NOMES_CAMPOS.filter((c) => c !== 'nome' && c !== 'sobrenome' && (a[c] || b[c]));
+        return (
+          <li class="adm-card">
+            <span class="adm-selo bg-laranja-50 text-laranja-800">{x.motivo}</span>
+            <form method="post" class="mt-3">
+              <input type="hidden" name="a" value={a.id} /><input type="hidden" name="b" value={b.id} />
+              <div class="overflow-x-auto"><table class="adm-tabela min-w-[36rem] table-fixed">
+                <thead><tr><td class="w-40"></td>{[a, b].map((m) => <td><a href={`/admin/membros/ficha/?id=${m.id}`} class="text-base font-extrabold hover:underline">{nomeCompleto(m)}</a><span class="block text-xs text-tinta-suave">{STATUS[m.status][0]} · {fmtSqlite(m.criado_em)} · {m.origem}</span></td>)}</tr></thead>
+                <tbody>
+                  {linhas.map((c) => <tr class:list={[a[c] && a[c] === b[c] && 'font-bold']}><td class="text-xs font-bold text-tinta-suave">{CAMPOS[c][0]}</td><td class="break-words">{ver(a, c) || '-'}</td><td class="break-words">{ver(b, c) || '-'}</td></tr>)}
+                  {(a.interesses !== '[]' || b.interesses !== '[]') && <tr><td class="text-xs font-bold text-tinta-suave">Interesses</td><td>{lerLista(a.interesses).join(', ') || '-'}</td><td>{lerLista(b.interesses).join(', ') || '-'}</td></tr>}
+                  <tr><td class="text-xs font-bold text-tinta-suave">É a mesma pessoa</td>
+                    <td><button name="acao" value="juntar-a" class="btn btn-escuro adm-btn-p" data-confirmar={`Juntar os dois e manter este cadastro (${nomeCompleto(a)})? Não dá para desfazer.`}>Juntar e manter este</button></td>
+                    <td><button name="acao" value="juntar-b" class="btn btn-escuro adm-btn-p" data-confirmar={`Juntar os dois e manter este cadastro (${nomeCompleto(b)})? Não dá para desfazer.`}>Juntar e manter este</button></td></tr>
+                </tbody>
+              </table></div>
+              <div class="mt-4 flex flex-wrap items-end gap-2">
+                <button name="acao" value="diferentes" class="btn btn-contorno adm-btn-p">São pessoas diferentes</button>
+                <span class="flex flex-wrap items-center gap-2 text-sm sm:ml-auto">
+                  <label for={`par-${a.id}-${b.id}`}>{b.nome} (à direita) é, de {a.nome}:</label>
+                  <select name="parentesco" id={`par-${a.id}-${b.id}`} class="adm-campo mt-0! w-auto! py-1.5!"><option value="">Parentesco</option>{Object.keys(PARENTESCOS).map((p) => <option>{p}</option>)}</select>
+                  <button name="acao" value="familia" class="btn btn-contorno adm-btn-p">Ligar como família</button>
+                </span>
+              </div>
+            </form>
+          </li>
+        );
+      })}
+    </ul>
+  ) : <p class="adm-vazio">Nenhum cadastro em dúvida.</p>}
+</Admin>

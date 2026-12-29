@@ -65,6 +65,16 @@ const MIGRACOES: string[] = [
    ALTER TABLE redes_perfis ADD COLUMN bio TEXT;
    ALTER TABLE redes_perfis ADD COLUMN capa TEXT;
    UPDATE redes_perfis SET alcance = (SELECT substr(MIN(publicado_em), 1, 10) FROM redes_posts WHERE perfil_id = redes_perfis.id) WHERE historico = 1;`,
+  // 12: membros — cadastro (formulário /cadastro/ ou painel), parentes, possíveis duplicados, histórico e controle dos envios do formulário
+  `CREATE TABLE membros (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, sobrenome TEXT NOT NULL DEFAULT '', telefone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', nascimento TEXT NOT NULL DEFAULT '', sexo TEXT NOT NULL DEFAULT '', estado_civil TEXT NOT NULL DEFAULT '', profissao TEXT NOT NULL DEFAULT '', endereco TEXT NOT NULL DEFAULT '', bairro TEXT NOT NULL DEFAULT '', cidade TEXT NOT NULL DEFAULT '', cep TEXT NOT NULL DEFAULT '', relacao TEXT NOT NULL DEFAULT '', desde TEXT NOT NULL DEFAULT '', como_conheceu TEXT NOT NULL DEFAULT '', igreja_anterior TEXT NOT NULL DEFAULT '', aceitou_jesus TEXT NOT NULL DEFAULT '', batizado TEXT NOT NULL DEFAULT '', quer_batizar TEXT NOT NULL DEFAULT '', observacao TEXT NOT NULL DEFAULT '', interesses TEXT NOT NULL DEFAULT '[]', anotacao TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'novo', origem TEXT NOT NULL DEFAULT 'painel', aceita_avisos INTEGER NOT NULL DEFAULT 0, termos_versao TEXT, termos_em TEXT, pendente TEXT, criado_em TEXT DEFAULT (datetime('now')), atualizado_em TEXT DEFAULT (datetime('now')));
+   CREATE INDEX membros_status ON membros(status, nome);
+   CREATE TABLE membros_vinculos (membro_id INTEGER NOT NULL, parente_id INTEGER NOT NULL, parentesco TEXT NOT NULL, PRIMARY KEY (membro_id, parente_id));
+   CREATE INDEX membros_vinculos_parente ON membros_vinculos(parente_id);
+   CREATE TABLE membros_duplicados (a_id INTEGER NOT NULL, b_id INTEGER NOT NULL, motivo TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'aberto', criado_em TEXT DEFAULT (datetime('now')), PRIMARY KEY (a_id, b_id));
+   CREATE TABLE membros_historico (id INTEGER PRIMARY KEY, membro_id INTEGER NOT NULL, quem TEXT NOT NULL, texto TEXT NOT NULL, criado_em TEXT DEFAULT (datetime('now')));
+   CREATE INDEX membros_historico_membro ON membros_historico(membro_id);
+   CREATE TABLE membros_envios (nonce TEXT PRIMARY KEY, ip_hash TEXT, tel_hash TEXT, criado_em TEXT DEFAULT (datetime('now')));
+   CREATE INDEX membros_envios_data ON membros_envios(criado_em);`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição

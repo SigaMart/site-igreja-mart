@@ -1,0 +1,33 @@
+---
+// Cartaz A4 com o QR code do cadastro, pronto para imprimir.
+export const prerender = false;
+import '../../../styles/global.css';
+import { renderSVG } from 'uqr';
+import { SITE } from '../../../config/site';
+import { lerConfig } from '../../../lib/admin/db';
+const link = `${(await lerConfig('url_publica', SITE.urlPublica)).replace(/\/+$/, '')}/cadastro/`;
+const qr = renderSVG(link, { ecc: 'M', border: 1 });
+---
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex, nofollow" />
+    <title>Cartaz do cadastro · Igreja MART</title>
+  </head>
+  <body class="bg-areia font-sans text-tinta print:bg-white">
+    <div class="py-5 text-center print:hidden"><button type="button" class="btn btn-escuro" onclick="print()">Imprimir ou salvar em PDF</button></div>
+    <main class="cartaz mx-auto flex flex-col items-center justify-between bg-white text-center">
+      <img src="/marca/logo.png" alt="Igreja MART" class="h-[26mm] w-auto" />
+      <div>
+        <h1 class="text-[17mm] leading-[1.05] font-extrabold tracking-tight">Você faz parte.<br /><span class="text-laranja-500">Queremos te conhecer.</span></h1>
+        <p class="mt-[7mm] text-[6.5mm] leading-snug text-tinta-suave">Aponte a câmera do celular e faça o seu cadastro.<br />Você pode incluir toda a família.</p>
+      </div>
+      <div class="w-[105mm] rounded-[8mm] border-[1.6mm] border-laranja-500 p-[4mm] [&_svg]:h-auto [&_svg]:w-full" set:html={qr} />
+      <p class="text-[4.6mm] text-tinta-suave">{link.replace(/^https:\/\//, '')}<br />Seus dados ficam restritos à administração da igreja.</p>
+    </main>
+    <style>
+      .cartaz { width: 210mm; height: 296mm; padding: 16mm 14mm; }
+      @page { size: A4 portrait; margin: 0; }
+    </style>
+  </body>
+</html>

@@ -1,0 +1,212 @@
+---
+// Ficha de uma pessoa: dados, dados novos à espera de aprovação, família e histórico. Sem id: novo cadastro.
+export const prerender = false;
+import Admin from '../../../layouts/Admin.astro';
+import Icone from '../../../components/Icone.astro';
+import { banco, todos, um, executar, fmtDataHora, fmtSqlite } from '../../../lib/admin/db';
+import {
+  detectarDuplicados, excluirMembro, historico, inserir, lerLista, lerPendente, levarParaContatos, nomeCompleto, parentesDe,
+  validar, vincular, SQL_DUPLICADOS, STATUS, type Membro,
+} from '../../../lib/admin/membros';
+import { CAMPOS, INTERESSES, NOMES_CAMPOS, OPCOES, PARENTESCOS, fmtTelefone, idade, type Campo } from '../../../lib/membros';
+
+const id = Number(Astro.url.searchParams.get('id')) || 0;
+const quem = Astro.locals.usuario!.nome;
+const ir = (n: number, msg: string, tipo = 'ok') => Astro.redirect(`/admin/membros/ficha/?id=${n}&${tipo}=${encodeURIComponent(msg)}`);
+const m = id ? await um<Membro>('SELECT * FROM membros WHERE id = ?', id) : null;
+if (id && !m) return Astro.redirect('/admin/membros/?erro=Cadastro+não+encontrado.');
+
+let erro = '', digitado: Record<string, string> | null = null;
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const t = (k: string) => String(f.get(k) ?? '').trim();
+  const acao = t('acao');
+  if (acao === 'salvar') {
+    const bruto = Object.fromEntries(NOMES_CAMPOS.map((c) => [c, t(c)]));
+    try {
+      const d = validar({ ...bruto, interesses: t('interesses').split(',') }, false);
+      const avisos = f.get('aceita_avisos') ? 1 : 0;
+      if (m) {
+        await executar(`UPDATE membros SET ${NOMES_CAMPOS.map((c) => `${c} = ?`).join(', ')}, interesses = ?, anotacao = ?, aceita_avisos = ?, atualizado_em = datetime('now') WHERE id = ?`,
+          ...NOMES_CAMPOS.map((c) => d[c]), JSON.stringify(d.interesses), t('anotacao').slice(0, 4000), avisos, id);
+        const mudou = NOMES_CAMPOS.filter((c) => m[c] !== d[c]).map((c) => CAMPOS[c][0]);
+        if (mudou.length) await historico(id, quem, `Alterou: ${mudou.join(', ')}.`);
+        // Deixou de aceitar avisos: vale também para os envios de WhatsApp
+        if (m.aceita_avisos && !avisos && m.telefone) await executar('UPDATE contatos SET aceita_whatsapp = 0 WHERE telefone = ?', m.telefone);
+        await levarParaContatos(id);
+        await detectarDuplicados(id);
+        return ir(id, 'Cadastro salvo.');
+      }
+      const novo = await inserir(d, { origem: 'painel', status: 'confirmado', avisos, anotacao: t('anotacao').slice(0, 4000) });
+      await historico(novo, quem, 'Cadastrou pelo painel.');
+      await levarParaContatos(novo);
+      await detectarDuplicados(novo);
+      return ir(novo, 'Cadastro criado.');
+    } catch (e) {
+      erro = (e as Error).message;
+      digitado = { ...bruto, interesses: t('interesses'), anotacao: t('anotacao'), aceita_avisos: t('aceita_avisos') };
+    }
+  } else if (m) {
+    switch (acao) {
+      case 'confirmado': case 'arquivado': case 'novo':
+        await executar("UPDATE membros SET status = ?, atualizado_em = datetime('now') WHERE id = ?", acao, id);
+        await historico(id, quem, acao === 'confirmado' ? 'Confirmou o cadastro.' : acao === 'arquivado' ? 'Arquivou o cadastro.' : 'Reativou o cadastro.');
+        await levarParaContatos(id);
+        if (acao === 'novo') await detectarDuplicados(id);
+        return ir(id, acao === 'confirmado' ? 'Cadastro confirmado.' : acao === 'arquivado' ? 'Cadastro arquivado.' : 'Cadastro reativado.');
+      case 'excluir':
+        await excluirMembro(id);
+        return Astro.redirect('/admin/membros/?ok=Cadastro+excluído.');
+      case 'aplicar': case 'ignorar': {
+        const pend = lerPendente(m.pendente) as Record<string, string>;
+        const escolhidos = f.getAll('campo').map(String).filter((c) => c in pend && (c in CAMPOS || c === 'interesses' || c === 'aceita_avisos'));
+        if (acao === 'aplicar' && !escolhidos.length) return ir(id, 'Marque o que deseja aprovar.', 'erro');
+        const db = await banco();
+        if (acao === 'aplicar') {
+          await db.prepare(`UPDATE membros SET ${escolhidos.map((c) => `${c} = ?`).join(', ')}, pendente = NULL, atualizado_em = datetime('now') WHERE id = ?`)
+            .bind(...escolhidos.map((c) => (c === 'aceita_avisos' ? 1 : pend[c])), id).run();
+          await historico(id, quem, `Aprovou: ${escolhidos.map((c) => CAMPOS[c as Campo]?.[0] ?? (c === 'interesses' ? 'Interesses' : 'Receber avisos')).join(', ')}.`);
+          await levarParaContatos(id);
+          await detectarDuplicados(id);
+          return ir(id, 'Dados atualizados.');
+        }
+        await executar('UPDATE membros SET pendente = NULL WHERE id = ?', id);
+        await historico(id, quem, 'Descartou os dados novos.');
+        return ir(id, 'Dados novos descartados.');
+      }
+      case 'vincular': {
+        const outro = Number(t('parente').match(/#(\d+)$/)?.[1]);
+        if (!outro || outro === id || !Object.hasOwn(PARENTESCOS, t('parentesco')) || !(await um('SELECT 1 FROM membros WHERE id = ?', outro))) return ir(id, 'Escolha uma pessoa da lista e o parentesco.', 'erro');
+        await vincular(id, outro, t('parentesco'));
+        return ir(id, 'Familiar ligado.');
+      }
+      case 'desvincular': {
+        const outro = Number(t('parente'));
+        await executar('DELETE FROM membros_vinculos WHERE (membro_id = ? AND parente_id = ?) OR (membro_id = ? AND parente_id = ?)', id, outro, outro, id);
+        return ir(id, 'Ligação desfeita. O cadastro da pessoa continua.');
+      }
+    }
+  }
+}
+
+const val = (c: Campo) => digitado?.[c] ?? (c === 'telefone' ? fmtTelefone(m?.telefone ?? '') : m?.[c] ?? '');
+const pendente = m ? lerPendente(m.pendente) : {};
+const parentes = m ? await parentesDe(id) : [];
+const duplicados = m ? (await um<{ n: number }>(`SELECT COUNT(*) n ${SQL_DUPLICADOS} AND (d.a_id = ? OR d.b_id = ?)`, id, id))!.n : 0;
+const passos = m ? await todos<{ quem: string; texto: string; criado_em: string }>('SELECT quem, texto, criado_em FROM membros_historico WHERE membro_id = ? ORDER BY id DESC LIMIT 30', id) : [];
+const outros = m ? await todos<{ id: number; nome: string; sobrenome: string }>("SELECT id, nome, sobrenome FROM membros WHERE id != ? AND status != 'arquivado' ORDER BY nome, sobrenome", id) : [];
+const fmtData = (d: string) => d.split('-').reverse().join('/');
+const mostrar = (c: string, v: string | number | undefined) => !v ? '(vazio)' : c === 'telefone' ? fmtTelefone(String(v)) : c === 'nascimento' ? fmtData(String(v)) : c === 'interesses' ? lerLista(String(v)).join(', ') || '(vazio)' : c === 'aceita_avisos' ? 'Sim' : String(v);
+const rotulo = (c: string) => CAMPOS[c as Campo]?.[0] ?? (c === 'interesses' ? 'Interesses' : 'Receber avisos');
+const anos = m ? idade(m.nascimento) : null;
+
+const GRUPOS: { titulo: string; campos: Campo[] }[] = [
+  { titulo: 'Dados básicos', campos: ['nome', 'sobrenome', 'telefone', 'email', 'nascimento', 'sexo', 'estado_civil', 'profissao'] },
+  { titulo: 'Endereço', campos: ['endereco', 'bairro', 'cidade', 'cep'] },
+  { titulo: 'Igreja', campos: ['relacao', 'desde', 'como_conheceu', 'igreja_anterior', 'aceitou_jesus', 'batizado', 'quer_batizar'] },
+];
+const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).join(', ');
+---
+<Admin titulo={m ? nomeCompleto(m) : 'Novo cadastro'}>
+  <a slot="acoes" href="/admin/membros/" class="btn btn-contorno adm-btn-p"><Icone nome="setaEsq" class="size-4" /> Todos os membros</a>
+  {erro && <p role="alert" class="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{erro}</p>}
+
+  {m && (
+    <div class="mb-6 flex flex-wrap items-center gap-2 text-sm text-tinta-suave">
+      <span class={`adm-selo ${STATUS[m.status][1]}`}>{STATUS[m.status][0]}</span>
+      {anos !== null && <span>{anos} {anos === 1 ? 'ano' : 'anos'}</span>}
+      <span>Cadastro em {fmtSqlite(m.criado_em)} ({m.origem})</span>
+      <form method="post" class="flex flex-wrap gap-2 sm:ml-auto">
+        {m.telefone && <a href={`https://wa.me/${m.telefone}`} target="_blank" rel="noopener" class="btn btn-contorno adm-btn-p"><Icone nome="whatsapp" class="size-4" /> WhatsApp</a>}
+        {m.status === 'novo' && <button name="acao" value="confirmado" class="btn btn-primario adm-btn-p"><Icone nome="check" class="size-4" /> Confirmar cadastro</button>}
+        {m.status !== 'arquivado' ? <button name="acao" value="arquivado" class="btn btn-contorno adm-btn-p">Arquivar</button> : <button name="acao" value="novo" class="btn btn-contorno adm-btn-p">Reativar</button>}
+        <button name="acao" value="excluir" class="btn btn-contorno adm-btn-p text-red-700" data-confirmar={`Excluir de vez o cadastro de ${nomeCompleto(m)}? Não dá para desfazer.`}>Excluir</button>
+      </form>
+    </div>
+  )}
+  {duplicados > 0 && (
+    <a href="/admin/membros/duplicados/" class="mb-6 flex items-center gap-3 rounded-2xl bg-laranja-50 p-4 text-sm font-semibold text-laranja-800">
+      <Icone nome="usuarios" class="size-5" /> Esta pessoa pode ter mais de um cadastro. Conferir <Icone nome="seta" class="ml-auto size-4" />
+    </a>
+  )}
+
+  {m && Object.keys(pendente).length > 0 && (
+    <form method="post" class="adm-card mb-6 border-amber-300">
+      <h2 class="font-extrabold">Dados novos para aprovar</h2>
+      <p class="mt-1 text-sm text-tinta-suave">Chegaram pelo formulário e são diferentes do cadastro atual. Nada muda até você aprovar, e o que ficar desmarcado é descartado.</p>
+      <div class="mt-3 overflow-x-auto"><table class="adm-tabela">
+        <thead><tr><th class="w-10"><span class="sr-only">Aprovar</span></th><th>Campo</th><th>Hoje</th><th>Novo</th></tr></thead>
+        <tbody>{Object.entries(pendente).map(([c, v]) => (
+          <tr><td><input type="checkbox" name="campo" value={c} checked id={`p-${c}`} class="size-4 accent-laranja-500" /></td><td><label for={`p-${c}`} class="font-bold">{rotulo(c)}</label></td><td class="text-tinta-suave">{mostrar(c, m[c as Campo])}</td><td>{mostrar(c, v)}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <div class="mt-4 flex gap-2"><button name="acao" value="aplicar" class="btn btn-escuro">Aprovar marcados</button><button name="acao" value="ignorar" class="btn btn-contorno" data-confirmar="Descartar todos os dados novos?">Descartar tudo</button></div>
+    </form>
+  )}
+
+  <div class:list={['grid gap-6', m && 'lg:grid-cols-[1fr_20rem]']}>
+    <form method="post" class="adm-card min-w-0 space-y-7" data-aguardar>
+      <input type="hidden" name="acao" value="salvar" />
+      {GRUPOS.map((g) => (
+        <fieldset>
+          <legend class="font-extrabold">{g.titulo}</legend>
+          <div class="mt-3 grid gap-4 sm:grid-cols-2">
+            {g.campos.map((c) => (
+              <label class="adm-rotulo">{CAMPOS[c][0]}
+                {c in OPCOES ? (
+                  <select name={c} class="adm-campo"><option value=""></option>{OPCOES[c as keyof typeof OPCOES].map((o) => <option selected={val(c) === o}>{o}</option>)}</select>
+                ) : (
+                  <input name={c} value={val(c)} maxlength={c === 'telefone' ? 25 : CAMPOS[c][1]} required={c === 'nome' || c === 'sobrenome'} type={c === 'nascimento' ? 'date' : c === 'email' ? 'email' : c === 'telefone' ? 'tel' : 'text'} class="adm-campo" autocomplete="off" />
+                )}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <fieldset class="space-y-4">
+        <legend class="font-extrabold">Participação e observações</legend>
+        <label class="adm-rotulo">Interesses e ministérios<textarea name="interesses" rows="2" class="adm-campo">{interessesTxt}</textarea>
+          <span class="adm-dica">Separe por vírgula. Exemplos: {Object.values(INTERESSES).flat().slice(0, 6).join(', ')}.</span></label>
+        <label class="adm-rotulo">Recado deixado no cadastro<textarea name="observacao" rows="2" maxlength={CAMPOS.observacao[1]} class="adm-campo">{val('observacao')}</textarea></label>
+        <label class="adm-rotulo">Anotações da administração<textarea name="anotacao" rows="3" maxlength="4000" class="adm-campo">{digitado?.anotacao ?? m?.anotacao}</textarea></label>
+        <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="aceita_avisos" checked={digitado ? !!digitado.aceita_avisos : !!m?.aceita_avisos} class="mt-0.5 size-4 accent-laranja-500" />
+          <span><b>Aceita receber avisos</b><span class="adm-dica">Ao confirmar o cadastro, entra em Contatos com a etiqueta “membros”.</span></span></label>
+      </fieldset>
+      <button class="btn btn-escuro">{m ? 'Salvar alterações' : 'Cadastrar'}</button>
+    </form>
+
+    {m && (
+      <aside class="min-w-0 space-y-6">
+        <section class="adm-card">
+          <h2 class="font-extrabold">Família</h2>
+          {parentes.length ? (
+            <ul class="mt-2 divide-y divide-tinta/8 text-sm">
+              {parentes.map((x) => (
+                <li class="flex items-center gap-2 py-2.5">
+                  <span class="min-w-0 flex-1"><a href={`/admin/membros/ficha/?id=${x.id}`} class="font-bold hover:underline">{nomeCompleto(x)}</a><span class="block text-xs text-tinta-suave">{x.parentesco}</span></span>
+                  <form method="post"><input type="hidden" name="parente" value={x.id} /><button name="acao" value="desvincular" class="rounded-full p-1.5 text-tinta-suave hover:bg-creme" aria-label={`Desfazer ligação com ${nomeCompleto(x)}`} data-confirmar={`Desfazer a ligação com ${nomeCompleto(x)}?`}><Icone nome="fechar" class="size-4" /></button></form>
+                </li>
+              ))}
+            </ul>
+          ) : <p class="mt-2 text-sm text-tinta-suave">Ninguém ligado ainda.</p>}
+          <form method="post" class="mt-4 space-y-3 border-t border-tinta/8 pt-4">
+            <label class="adm-rotulo">Ligar a outra pessoa<input name="parente" list="pessoas" required class="adm-campo" placeholder="Digite o nome" autocomplete="off" /></label>
+            <label class="adm-rotulo">Que é, de {m.nome}<select name="parentesco" class="adm-campo">{Object.keys(PARENTESCOS).map((p) => <option>{p}</option>)}</select></label>
+            <button name="acao" value="vincular" class="btn btn-contorno adm-btn-p">Ligar</button>
+            <datalist id="pessoas">{outros.map((o) => <option value={`${nomeCompleto(o)} #${o.id}`} />)}</datalist>
+          </form>
+        </section>
+        <section class="adm-card">
+          <h2 class="font-extrabold">Autorização de uso dos dados</h2>
+          <p class="mt-2 text-sm text-tinta-suave">{m.termos_em ? `A própria pessoa aceitou os termos em ${fmtDataHora(m.termos_em)} (versão ${m.termos_versao}).` : 'A própria pessoa ainda não aceitou os termos. Foi incluída por um familiar ou pelo painel.'}</p>
+        </section>
+        {passos.length > 0 && (
+          <section class="adm-card">
+            <h2 class="font-extrabold">Histórico</h2>
+            <ul class="mt-2 space-y-3 text-sm">{passos.map((h) => <li><span class="block text-xs text-tinta-suave">{fmtSqlite(h.criado_em)} · {h.quem}</span>{h.texto}</li>)}</ul>
+          </section>
+        )}
+      </aside>
+    )}
+  </div>
+</Admin>

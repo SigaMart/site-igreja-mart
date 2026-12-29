@@ -16,8 +16,8 @@ export default defineConfig({
     sitemap({
       // Capítulos da Bíblia ficam em um sitemap próprio, gerado automaticamente.
       changefreq: 'weekly',
-      // O painel administrativo fica fora do Google
-      filter: (pagina) => !pagina.includes('/admin/'),
+      // O painel e o cadastro de membros (só por link ou QR code) ficam fora do Google
+      filter: (pagina) => !/\/(admin|cadastro)\//.test(pagina),
     }),
   ],
   vite: {

@@ -1,0 +1,16 @@
+---
+// Navegação da área de membros do painel.
+import { um } from '../../lib/admin/db';
+import { SQL_DUPLICADOS } from '../../lib/admin/membros';
+interface Props { atual: 'lista' | 'duplicados' | 'divulgar' }
+const { atual } = Astro.props;
+const dup = (await um<{ n: number }>(`SELECT COUNT(*) n ${SQL_DUPLICADOS}`))?.n ?? 0;
+const ABAS = [['lista', '/admin/membros/', 'Pessoas', 0], ['duplicados', '/admin/membros/duplicados/', 'Possíveis duplicados', dup], ['divulgar', '/admin/membros/divulgar/', 'Link e QR code', 0]] as const;
+---
+<nav class="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-tinta/10" aria-label="Membros">
+  {ABAS.map(([k, href, rotulo, n]) => (
+    <a href={href} aria-current={atual === k ? 'page' : undefined} class:list={['-mb-px shrink-0 border-b-2 px-4 py-2.5 text-sm font-bold', atual === k ? 'border-laranja-500 text-laranja-700' : 'border-transparent text-tinta-suave hover:text-tinta']}>
+      {rotulo}{n > 0 && <span class="adm-selo ml-2 bg-laranja-500 text-tinta">{n}</span>}
+    </a>
+  ))}
+</nav>
