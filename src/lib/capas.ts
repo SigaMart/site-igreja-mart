@@ -19,7 +19,7 @@ const CW = W - 144; // largura útil das capas de versículo
 const DOMINIO = SITE.url.replace(/^https?:\/\//, '');
 
 export type Capa =
-  | { tipo: 'pagina'; eyebrow: string; titulo: string; texto?: string; foto: string }
+  | { tipo: 'pagina'; eyebrow: string; titulo: string; texto?: string; foto: string; centralizar?: boolean } // centralizar: quando o recorte automático corta as pessoas
   | { tipo: 'home'; eyebrow: string; titulo: string; destaque: string; tituloFim: string; chips: string[]; foto: string }
   | { tipo: 'verso'; eyebrow: string; texto: string; referencia: string }
   | { tipo: 'livro'; eyebrow: string; titulo: string; destaque?: string; subtitulo?: string; trecho?: string; referencia?: string; foto: string };
@@ -61,8 +61,8 @@ export function caminhoImagem(img: ImageMetadata | string) {
   return decodeURIComponent(img.src.replace(/^\/@fs\//, '').split('?')[0]);
 }
 
-const fotoBase64 = async (arquivo: string) =>
-  `data:image/jpeg;base64,${(await sharp(arquivo).resize(500, H, { fit: 'cover', position: 'attention' }).jpeg({ quality: 82 }).toBuffer()).toString('base64')}`;
+const fotoBase64 = async (arquivo: string, position = 'attention') =>
+  `data:image/jpeg;base64,${(await sharp(arquivo).resize(500, H, { fit: 'cover', position }).jpeg({ quality: 82 }).toBuffer()).toString('base64')}`;
 
 // Paisagem de fundo inteira (as capas da Bíblia repetem poucas fotos: guarda em memória)
 const fundos = new Map<string, Promise<string>>();
@@ -157,7 +157,7 @@ async function layout(c: Capa, logo: string, logoBranco: string): Promise<No> {
         ),
       ),
       h('div', { position: 'relative', width: 500, height: H },
-        img(await fotoBase64(c.foto), { width: 500, height: H, objectFit: 'cover' }),
+        img(await fotoBase64(c.foto, c.centralizar ? 'centre' : 'attention'), { width: 500, height: H, objectFit: 'cover' }),
         h('div', { position: 'absolute', left: 0, top: 0, width: 8, height: H, background: COR.laranja }),
         h('div', { position: 'absolute', right: 28, bottom: 28, padding: '10px 18px', borderRadius: 999, background: 'rgba(255,255,255,0.94)', fontSize: 20, fontWeight: 800, color: COR.laranjaEsc }, DOMINIO),
       ),

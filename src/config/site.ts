@@ -7,8 +7,7 @@ export const SITE = {
   sigla: 'MART',
   url: 'https://igrejamart.com.br',
   // Endereço onde o site está no ar de verdade (usado nas imagens de compartilhamento do WhatsApp).
-  // Quando o domínio igrejamart.com.br estiver apontado para a Cloudflare, troque para 'https://igrejamart.com.br'.
-  urlPublica: 'https://site-igreja-mart.sigamart-contato.workers.dev',
+  urlPublica: 'https://igrejamart.com.br',
   descricao:
     'Igreja MART (Ministério Apostólico Restauração do Templo), no bairro Fundação, em São Caetano do Sul (SP). Uma igreja que prega o evangelho completo, busca a presença de Deus e vê vidas restauradas. Cultos aos domingos, terças e quartas.',
   tipo: 'Igreja cristã',

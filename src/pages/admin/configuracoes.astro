@@ -187,7 +187,7 @@ const creditosPorVez = perfisRedes.reduce((n, p) => n + custoRotina(p.rede), 0);
         <label class="adm-rotulo sm:col-span-2">Token do GitHub<input name="github_token" type="password" class="adm-campo" autocomplete="off" placeholder={temToken ? '•••••• (já configurado; preencha só para trocar)' : 'github_pat_…'} />
           <span class="adm-dica">Crie em GitHub → Settings → Developer settings → Fine-grained tokens, só para este repositório, com permissão “Contents: Read and write”.</span></label>
         <label class="adm-rotulo sm:col-span-2">Endereço público do site<input name="url_publica" type="url" class="adm-campo" value={urlPub} />
-          <span class="adm-dica">Usado nos links de mídia enviados pelo WhatsApp. Troque quando o domínio igrejamart.com.br estiver no ar.</span></label>
+          <span class="adm-dica">Usado nos links enviados pelo WhatsApp e no QR code do cadastro.</span></label>
         <div class="sm:col-span-2"><button class="btn btn-escuro">Salvar</button></div>
       </form>
     </section>

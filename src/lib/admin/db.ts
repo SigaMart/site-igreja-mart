@@ -81,6 +81,8 @@ const MIGRACOES: string[] = [
    ALTER TABLE membros_envios ADD COLUMN vezes INTEGER NOT NULL DEFAULT 1;
    ALTER TABLE membros_envios ADD COLUMN ocupado INTEGER;
    ALTER TABLE membros_envios ADD COLUMN concluido INTEGER NOT NULL DEFAULT 0;`,
+  // 14: o site passou para igrejamart.com.br — esquece o endereço provisório salvo nas configurações
+  `DELETE FROM config WHERE chave = 'url_publica' AND valor LIKE '%.workers.dev%';`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição

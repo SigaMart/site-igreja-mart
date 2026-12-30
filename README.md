@@ -90,6 +90,6 @@ As tabelas do banco são criadas sozinhas no primeiro acesso (`src/lib/admin/db.
 ## Próximos passos
 
 - [x] GitHub e publicação na Cloudflare
-- [ ] Apontar o domínio igrejamart.com.br
+- [x] Apontar o domínio igrejamart.com.br
 - [x] Pedido de oração gravado no banco
 - [x] Painel administrativo
