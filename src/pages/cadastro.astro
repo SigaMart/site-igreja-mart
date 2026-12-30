@@ -17,7 +17,7 @@ const MOTIVOS = [
   { icone: 'usuarios', titulo: 'Conhecer sua família', texto: 'Você pode incluir quem mora com você ou caminha junto, tudo em um cadastro só.' },
   { icone: 'broto', titulo: 'Encontrar seu lugar', texto: 'Conte onde gostaria de servir e o que deseja aprender: ministérios, aulas, estudos.' },
 ] as const;
-const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Família'];
+const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Família'];
 ---
 <!doctype html>
 <html lang="pt-BR">
@@ -86,7 +86,7 @@ const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Famíl
       <!-- FORMULÁRIO -->
       <form id="cadastro" hidden novalidate autocomplete="on" class="mx-auto w-full max-w-2xl px-5 pb-16">
         <div class="sticky top-0 z-10 -mx-5 bg-creme/95 px-5 py-3 backdrop-blur">
-          <p class="flex justify-between text-sm font-bold"><span data-nome-etapa>{ETAPAS[0]}</span><span class="font-semibold text-tinta-suave" data-contagem>1 de {ETAPAS.length}</span></p>
+          <p class="flex justify-between text-sm font-bold"><span data-nome-etapa>{ETAPAS[0]}</span><span class="font-semibold text-tinta-suave"><span data-salvo role="status"></span><span data-contagem>1 de {ETAPAS.length}</span></span></p>
           <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-laranja-100" role="progressbar" aria-label="Progresso do cadastro" aria-valuemin="1" aria-valuemax={ETAPAS.length} aria-valuenow="1" data-progresso>
             <div class="h-full rounded-full bg-laranja-500 transition-[width] duration-300" style="width:20%"></div>
           </div>
@@ -100,21 +100,28 @@ const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Famíl
             <label class="rot">Último nome<input name="sobrenome" required minlength="2" maxlength={CAMPOS.sobrenome[1]} autocomplete="family-name" class="campo" /></label>
           </div>
           <label class="rot">Celular (WhatsApp)<input name="telefone" type="tel" inputmode="tel" required autocomplete="tel-national" placeholder="(11) 98765-4321" class="campo" data-telefone /></label>
+          <label class="rot"><span>E-mail <i>opcional</i></span><input name="email" type="email" maxlength={CAMPOS.email[1]} autocomplete="email" class="campo" /></label>
           <div class="grid gap-5 sm:grid-cols-2">
             <label class="rot"><span>Data de nascimento <i>opcional</i></span><input name="nascimento" inputmode="numeric" autocomplete="bday" placeholder="dd/mm/aaaa" maxlength="10" class="campo" data-data /></label>
             <label class="rot"><span>Sexo <i>opcional</i></span><select name="sexo" class="campo"><option value="">Selecione</option>{OPCOES.sexo.map((o) => <option>{o}</option>)}</select></label>
           </div>
+          <div data-turnstile></div>
         </section>
 
         <!-- 2 -->
         <section data-etapa={ETAPAS[1]} hidden class="space-y-5 pt-5">
-          <div><h2 class="titulo" tabindex="-1">Como falamos com você?</h2><p class="mt-2 text-tinta-suave">Daqui para a frente tudo é opcional. Preencha o que quiser.</p></div>
-          <label class="rot">E-mail<input name="email" type="email" maxlength={CAMPOS.email[1]} autocomplete="email" class="campo" /></label>
-          <label class="rot">Rua e número<input name="endereco" maxlength={CAMPOS.endereco[1]} autocomplete="street-address" class="campo" /></label>
-          <div class="grid gap-5 sm:grid-cols-[1fr_1fr_8.5rem]">
+          <div><h2 class="titulo" tabindex="-1">Onde você mora?</h2><p class="mt-2 text-tinta-suave">O básico já está salvo. Daqui para a frente tudo é opcional, e cada etapa é salva quando você continua.</p></div>
+          <div class="grid gap-5 sm:grid-cols-[10rem_1fr] sm:items-end">
+            <label class="rot">CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" class="campo" data-cep /></label>
+            <p class="text-sm text-tinta-suave sm:pb-3.5" data-situacao-cep aria-live="polite">Digite o CEP e preenchemos o endereço.</p>
+          </div>
+          <div class="grid gap-5 sm:grid-cols-[1fr_12rem]">
+            <label class="rot">Rua<input name="rua" maxlength="115" autocomplete="address-line1" class="campo" /></label>
+            <label class="rot">Número e complemento<input name="numero" maxlength="40" autocomplete="off" placeholder="Ex.: 120, apto 3" class="campo" /></label>
+          </div>
+          <div class="grid gap-5 sm:grid-cols-2">
             <label class="rot">Bairro<input name="bairro" maxlength={CAMPOS.bairro[1]} class="campo" /></label>
             <label class="rot">Cidade<input name="cidade" maxlength={CAMPOS.cidade[1]} autocomplete="address-level2" class="campo" /></label>
-            <label class="rot">CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" class="campo" data-cep /></label>
           </div>
           <div class="grid gap-5 sm:grid-cols-2">
             <label class="rot">Estado civil<select name="estado_civil" class="campo"><option value="">Selecione</option>{OPCOES.estado_civil.map((o) => <option>{o}</option>)}</select></label>
@@ -168,7 +175,6 @@ const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Famíl
           <div class="space-y-4" data-familiares></div>
           <button type="button" class="btn btn-contorno w-full py-3.5" data-adicionar-familiar><Icone nome="mais" class="size-4" /> <span>Incluir um familiar</span></button>
           <p class="text-sm text-tinta-suave" data-nota-familia hidden>Inclua apenas quem concordou. Menores de 18 anos só podem ser incluídos pelo pai, pela mãe ou pelo responsável.</p>
-          <div data-turnstile class="min-h-0"></div>
         </section>
 
         <input name="site" tabindex="-1" autocomplete="off" aria-hidden="true" class="absolute -left-[9999px]" />
@@ -205,6 +211,7 @@ const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Famíl
         <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm leading-relaxed text-tinta-suave [&_b]:text-tinta">
           <p><b>Quem vê seus dados.</b> Somente a administração da {SITE.nome}. Eles não são publicados, vendidos nem compartilhados com outras pessoas.</p>
           <p><b>Para que servem.</b> Conhecer os membros e congregados, prestar cuidado pastoral, organizar ministérios, aulas e atividades e, se você permitir, enviar avisos da igreja.</p>
+          <p><b>Como são salvos.</b> Cada etapa é salva quando você toca em continuar, mesmo que não termine o cadastro. Para preencher o endereço, só o CEP é consultado em um serviço público de endereços.</p>
           <p><b>Informações de fé.</b> O cadastro tem perguntas sobre a sua vida religiosa, que a lei trata como dados sensíveis. Por isso pedimos a sua autorização, e você pode deixar essas perguntas em branco.</p>
           <p><b>Diga a verdade.</b> É proibido enviar cadastros falsos, em nome de outra pessoa sem que ela saiba ou com informações erradas de propósito. Quem faz isso prejudica a obra de Deus e o cuidado com as pessoas. Cadastros assim serão apagados.</p>
           <p><b>Familiares e menores.</b> Inclua familiares apenas com o consentimento deles. Dados de menores de 18 anos devem ser enviados pelo pai, pela mãe ou pelo responsável.</p>
@@ -263,7 +270,7 @@ const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Famíl
       const abrir = q<HTMLButtonElement>('[data-abrir]'), situacao = q('[data-situacao]');
       const etapas = qs('[data-etapa]', form), continuar = q<HTMLButtonElement>('[data-continuar]'), erro = q('[data-erro]');
       const listaFam = q('[data-familiares]'), addFam = q<HTMLButtonElement>('[data-adicionar-familiar]');
-      let etapa = 0, senha = '', chaveTs = '', respostaTs = '', idTs = '', enviando = false;
+      let etapa = 0, senha = '', chaveTs = '', respostaTs = '', idTs = '', enviando = false, salvo = false, alterado = false;
 
       registrar();
 
@@ -296,13 +303,14 @@ const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Famíl
         const barra = q('[data-progresso]');
         barra.setAttribute('aria-valuenow', String(n + 1));
         (barra.firstElementChild as HTMLElement).style.width = `${((n + 1) / etapas.length) * 100}%`;
-        continuar.textContent = n === etapas.length - 1 ? 'Enviar cadastro' : 'Continuar';
+        continuar.textContent = n === etapas.length - 1 ? 'Concluir cadastro' : 'Continuar';
         erro.hidden = true;
         scrollTo({ top: 0, behavior: 'instant' });
         q('h2', etapas[n]).focus({ preventScroll: true });
-        if (n === etapas.length - 1) carregarTurnstile();
+        if (!salvo) carregarTurnstile();
       }
       q('[data-voltar]').addEventListener('click', () => {
+        if (enviando) return;
         if (etapa) return mostrar(etapa - 1);
         form.hidden = true; apresentacao.hidden = false; scrollTo({ top: 0 });
       });
@@ -329,14 +337,56 @@ const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Famíl
       form.addEventListener('input', (e) => {
         const c = e.target as HTMLInputElement;
         c.setCustomValidity(''); c.removeAttribute('aria-invalid');
+        alterado = true; q('[data-salvo]').textContent = '';
         const apagando = (e as InputEvent).inputType?.startsWith('delete');
         if (apagando) return;
         const d = digitos(c.value);
         if (c.matches('[data-data]')) c.value = d.slice(0, 8).replace(/^(\d{2})(\d)/, '$1/$2').replace(/^(\d{2}\/\d{2})(\d)/, '$1/$2');
         if (c.matches('[data-cep]')) c.value = d.slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
+        if (c.matches('[data-cep]') && d.length === 8) buscarCep(d);
         if (c.matches('[data-telefone]') && !c.value.trim().startsWith('+') && d.length <= 11)
           c.value = d.length <= 2 ? d : d.length <= 6 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}`;
       });
+
+      // ---------- Endereço pelo CEP (ViaCEP e, se falhar, BrasilAPI). Sem resposta, a pessoa digita normalmente.
+      type Endereco = { rua: string; bairro: string; cidade: string };
+      let cepAtual = '', preenchido: Partial<Endereco> = {};
+      const consultar = async (url: string) => {
+        const r = await fetch(url, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: AbortSignal.timeout(6000) });
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error();
+        return r.json();
+      };
+      async function enderecoDoCep(cep: string): Promise<Endereco | null> {
+        try {
+          const d = await consultar(`https://viacep.com.br/ws/${cep}/json/`);
+          return !d || d.erro ? null : { rua: d.logradouro ?? '', bairro: d.bairro ?? '', cidade: d.localidade ?? '' };
+        } catch {
+          const d = await consultar(`https://brasilapi.com.br/api/cep/v1/${cep}`);
+          return d && { rua: d.street ?? '', bairro: d.neighborhood ?? '', cidade: d.city ?? '' };
+        }
+      }
+      async function buscarCep(cep: string) {
+        if (cep === cepAtual) return;
+        cepAtual = cep;
+        const aviso = q('[data-situacao-cep]');
+        aviso.textContent = 'Buscando o endereço…';
+        let e: Endereco | null;
+        try { e = await enderecoDoCep(cep); } catch {
+          if (cepAtual === cep) { cepAtual = ''; aviso.textContent = 'Não conseguimos buscar agora. Preencha o endereço abaixo.'; }
+          return;
+        }
+        if (cepAtual !== cep) return; // já digitou outro CEP
+        if (!e) { aviso.textContent = 'CEP não encontrado. Confira ou preencha o endereço abaixo.'; return; }
+        for (const k of ['rua', 'bairro', 'cidade'] as const) {
+          const c = q<HTMLInputElement>(`[name=${k}]`, form);
+          // CEP geral da cidade vem sem rua: só apaga o que veio do CEP anterior, nunca o que a pessoa digitou
+          if (e[k] || c.value === preenchido[k]) c.value = e[k];
+        }
+        preenchido = e; alterado = true;
+        aviso.textContent = e.rua ? 'Endereço preenchido. Falta só o número.' : 'Este CEP é geral. Complete a rua e o bairro.';
+        if (document.activeElement === q('[data-cep]', form)) q(e.rua ? '[name=numero]' : '[name=rua]', form).focus();
+      }
 
       // Perguntas que só aparecem conforme a resposta anterior (data-se="campo=valor|valor")
       form.addEventListener('change', () => {
@@ -416,8 +466,8 @@ const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Famíl
         if (enviando) return;
         if (novo.value.trim()) incluirInteresse();
         if (!etapaValida()) return;
-        if (etapa < etapas.length - 1) return mostrar(etapa + 1);
-        if (chaveTs && !respostaTs) { carregarTurnstile(); return avisar('Aguarde a verificação de segurança terminar e toque em enviar de novo.'); }
+        const final = etapa === etapas.length - 1;
+        if (chaveTs && !salvo && !respostaTs) { carregarTurnstile(); return avisar('Aguarde a verificação de segurança terminar e toque em continuar de novo.'); }
 
         const dados = new FormData(form);
         const titular: Record<string, unknown> = {};
@@ -426,35 +476,37 @@ const ETAPAS = ['Sobre você', 'Contato', 'Caminhada', 'Participação', 'Famíl
           titular[c.name] = dados.get(c.name) ?? '';
         }
         titular.interesses = dados.getAll('interesses');
-        const familiares = qs('[data-familiar]', listaFam).map((f) => Object.fromEntries(qs<HTMLInputElement>('[data-f]', f).map((c) => [c.dataset.f!, c.value])));
+        titular.endereco = [titular.rua, titular.numero].map((x) => String(x).trim()).filter(Boolean).join(', ');
+        const familiares = !final ? [] : qs('[data-familiar]', listaFam).map((f) => Object.fromEntries(qs<HTMLInputElement>('[data-f]', f).map((c) => [c.dataset.f!, c.value])));
 
-        enviando = true; continuar.disabled = true; continuar.textContent = 'Enviando…'; erro.hidden = true;
+        enviando = true; continuar.disabled = true; continuar.textContent = 'Salvando…'; erro.hidden = true;
         try {
           const r = await fetch('/api/cadastro/', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              senha, titular, familiares, turnstile: respostaTs, site: dados.get('site') || undefined,
+              senha, titular, familiares, parcial: !final, turnstile: salvo ? '' : respostaTs, site: dados.get('site') || undefined,
               termos: q<HTMLInputElement>('#aceito-termos').checked, verdade: q<HTMLInputElement>('#aceito-verdade').checked, avisos: q<HTMLInputElement>('#aceito-avisos').checked,
             }),
           });
           const d = await r.json().catch(() => ({}));
-          if (!r.ok) { avisar(d.erro ?? 'Não conseguimos enviar agora. Tente de novo em instantes.'); if (respostaTs) refazerTurnstile(); return; }
-          enviado = true;
+          if (!r.ok) { avisar(d.erro ?? 'Não conseguimos salvar agora. Tente de novo em instantes.'); if (!salvo && respostaTs) refazerTurnstile(); return; }
+          salvo = true; alterado = false;
+          if (!final) { mostrar(etapa + 1); q('[data-salvo]').textContent = 'Salvo · '; return; }
           q('[data-obrigado]').textContent = `${String(titular.nome).trim()}, que bom ter você com a gente.`;
           if (d.grupo) { q<HTMLAnchorElement>('[data-grupo] a').href = d.grupo; q('[data-grupo]').hidden = false; }
           form.hidden = true; form.reset(); fim.hidden = false;
           scrollTo({ top: 0, behavior: 'instant' });
           q('h2', fim).focus({ preventScroll: true });
         } catch {
-          avisar('Sem conexão. Confira a internet e toque em enviar de novo: o que você preencheu continua aqui.');
-          if (respostaTs) refazerTurnstile();
+          avisar('Sem conexão. Confira a internet e toque de novo: o que você preencheu continua aqui.');
+          if (!salvo && respostaTs) refazerTurnstile();
         } finally {
-          enviando = false; continuar.disabled = false; continuar.textContent = 'Enviar cadastro';
+          enviando = false; continuar.disabled = false; continuar.textContent = etapa === etapas.length - 1 ? 'Concluir cadastro' : 'Continuar';
         }
       });
 
-      let enviado = false;
-      addEventListener('beforeunload', (e) => { if (!form.hidden && !enviado) e.preventDefault(); });
+      // Só avisa ao sair se houver algo que ainda não foi salvo
+      addEventListener('beforeunload', (e) => { if (!form.hidden && alterado) e.preventDefault(); });
     </script>
   </body>
 </html>

@@ -37,7 +37,7 @@ export async function conferirSenha(senha: string) {
   if (!m || !(await crypto.subtle.verify('HMAC', await chave(), assinatura!, new TextEncoder().encode(`${m[1]}.${m[2]}`)))) throw new Error('Não foi possível validar o formulário. Recarregue a página e tente de novo.');
   const tempo = Date.now() - Number(m[1]);
   if (tempo > VALIDADE) throw new Error('A página ficou aberta por muito tempo. Recarregue e preencha de novo.');
-  if (tempo < TEMPO_MINIMO) throw new Error('Foi rápido demais. Aguarde alguns segundos e toque em enviar de novo.');
+  if (tempo < TEMPO_MINIMO) throw new Error('Foi rápido demais. Aguarde alguns segundos e toque de novo.');
   return m[2];
 }
 

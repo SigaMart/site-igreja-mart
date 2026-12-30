@@ -128,14 +128,14 @@ export async function vincular(membroId: number, parenteId: number, parentesco: 
  * Completa um cadastro que já existia com o que chegou pelo formulário, sem nunca apagar nem trocar nada sozinho:
  * o formulário é aberto, então o que diverge (ou qualquer mudança em cadastro já confirmado) espera a equipe aprovar.
  */
-async function completar(id: number, d: Dados, quem: string, opc: { avisos?: number; termos?: boolean }) {
+async function completar(id: number, d: Dados, quem: string, opc: { avisos?: number; termos?: boolean; continuacao?: boolean }) {
   const m = (await um<Membro>('SELECT * FROM membros WHERE id = ?', id))!;
   const direto: Record<string, string | number> = {};
   const pendente = lerPendente(m.pendente);
   const espera: string[] = [];
   const mudar = (c: Campo | 'interesses' | 'aceita_avisos', valor: string, vazio: boolean, rotulo: string) => {
     if (vazio && m.status === 'novo') direto[c] = c === 'aceita_avisos' ? 1 : valor;
-    else { pendente[c] = valor; espera.push(rotulo); }
+    else if (pendente[c] !== valor) { pendente[c] = valor; espera.push(rotulo); }
   };
   for (const c of NOMES_CAMPOS) {
     if (!d[c] || d[c] === m[c]) continue;
@@ -153,35 +153,71 @@ async function completar(id: number, d: Dados, quem: string, opc: { avisos?: num
   await executar(`UPDATE membros SET ${colunas.map((c) => `${c} = ?, `).join('')}pendente = ?, atualizado_em = datetime('now') WHERE id = ?`,
     ...Object.values(direto), Object.keys(pendente).length ? JSON.stringify(pendente) : null, id);
   const feitos = colunas.filter((c) => !c.startsWith('termos')).map((c) => (c in CAMPOS ? CAMPOS[c as Campo][0] : c === 'interesses' ? 'Interesses' : 'Receber avisos'));
+  // Etapa seguinte do mesmo formulário, sem novidade: não enche o histórico
+  if (opc.continuacao && !feitos.length && !espera.length) return;
   await historico(id, quem, [
     feitos.length ? `Completou: ${feitos.join(', ')}.` : '',
     espera.length ? `Aguardando aprovação: ${espera.join(', ')}.` : '',
   ].filter(Boolean).join(' ') || 'Enviou o cadastro de novo, sem novidades.');
 }
 
-/** Grava o que veio do formulário público: a pessoa e os familiares, aproveitando cadastros que já existem. */
-export async function registrarFormulario(titular: Dados, familiares: (Dados & { parentesco: string })[], avisos: boolean) {
+/** A pessoa voltou e corrigiu o que ela mesma acabou de enviar: vale o que está no formulário agora. */
+async function regravar(id: number, d: Dados, avisos: boolean) {
+  await executar(`UPDATE membros SET ${NOMES_CAMPOS.map((c) => `${c} = ?`).join(', ')}, interesses = ?, aceita_avisos = ?, atualizado_em = datetime('now') WHERE id = ? AND status = 'novo'`,
+    ...NOMES_CAMPOS.map((c) => d[c]), JSON.stringify(d.interesses), avisos ? 1 : 0, id);
+  // Os avisos de duplicado são refeitos com os dados corrigidos
+  await executar("DELETE FROM membros_duplicados WHERE status = 'aberto' AND (a_id = ? OR b_id = ?)", id, id);
+}
+
+/** Descarta o cadastro criado há pouco pelo formulário quando se descobre que a pessoa já tinha outro. */
+async function trocarPor(id: number, existente: number) {
+  await executar('UPDATE OR IGNORE membros_vinculos SET membro_id = ? WHERE membro_id = ? AND parente_id != ?', existente, id, existente);
+  await executar('UPDATE OR IGNORE membros_vinculos SET parente_id = ? WHERE parente_id = ? AND membro_id != ?', existente, id, existente);
+  await excluirMembro(id);
+}
+
+/** Cadastro que este formulário já está preenchendo. "novo": foi o próprio formulário que criou. */
+export type EmAndamento = { id: number; novo: boolean };
+
+/**
+ * Grava uma etapa do formulário público, aproveitando cadastros que já existem.
+ * Cada etapa traz tudo o que foi preenchido até ali; os familiares só entram na última (final).
+ */
+export async function registrarFormulario(titular: Dados, familiares: (Dados & { parentesco: string })[], avisos: boolean, anterior: EmAndamento | null, final: boolean): Promise<EmAndamento> {
   const base = await carregarBase();
   const porId = new Map(base.pessoas.map((p) => [p.id, p]));
   const usados = new Set<number>();
+  // Excluído, arquivado ou juntado pela equipe no meio do preenchimento: procura de novo
+  const atual = anterior && porId.has(anterior.id) ? anterior : null;
+  const opc = { avisos: avisos ? 1 : 0, termos: true, continuacao: !!atual };
 
   // O filho já cadastrado pelo pai é reconhecido se o filho também informar o pai (ou vice-versa)
   const parenteEmComum = (p: Resumo) => [...base.familia(p.id)].some((x) => {
     const parente = porId.get(x);
     return !!parente && familiares.some((f) => compararNomes(nomeCompleto(parente), nomeCompleto(f)) === 'mesmo' && !divergem(parente.nascimento, f.nascimento));
   });
-  const achado = reconhecer(base, titular, usados, parenteEmComum);
-  let id: number;
+  const meu = atual?.novo && (await um<{ status: string }>('SELECT status FROM membros WHERE id = ?', atual.id))?.status === 'novo';
+  if (atual) usados.add(atual.id);
+  // O e-mail e a família só chegam nas etapas seguintes e podem revelar um cadastro que já existia
+  const achado = !atual || meu ? reconhecer(base, titular, usados, parenteEmComum) : undefined;
+  let id: number, novo = false;
   if (achado) {
     id = achado.id;
-    await completar(id, titular, 'Formulário (a própria pessoa)', { avisos: avisos ? 1 : 0, termos: true });
+    await completar(id, titular, 'Formulário (a própria pessoa)', opc);
+    if (atual) await trocarPor(atual.id, id);
+  } else if (atual) {
+    id = atual.id; novo = atual.novo;
+    if (meu) await regravar(id, titular, avisos);
+    else await completar(id, titular, 'Formulário (a própria pessoa)', opc);
   } else {
     id = await inserir(titular, { origem: 'formulário', avisos: avisos ? 1 : 0, termos: true });
-    await historico(id, 'Formulário', 'Cadastro enviado pela própria pessoa.');
+    novo = true;
+    await historico(id, 'Formulário', 'Cadastro iniciado pela própria pessoa.');
   }
+  if (final) await historico(id, 'Formulário', 'Cadastro concluído: a pessoa passou por todas as etapas.');
   usados.add(id);
 
-  const familia = achado ? base.familia(id) : new Set<number>();
+  const familia = base.familia(id);
   const tocados = [id];
   for (const f of familiares) {
     const existe = reconhecer(base, f, usados, (p) => familia.has(p.id));
@@ -200,7 +236,7 @@ export async function registrarFormulario(titular: Dados, familiares: (Dados & {
   }
   const depois = await carregarBase();
   for (const t of tocados) await detectarDuplicados(t, depois);
-  return id;
+  return { id, novo };
 }
 
 /** Junta dois cadastros da mesma pessoa: fica o "manter", completado com o que só o outro tinha. */

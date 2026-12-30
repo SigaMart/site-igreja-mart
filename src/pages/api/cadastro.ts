@@ -1,5 +1,6 @@
 // Formulário público de cadastro (/cadastro/).
 // GET: diz se o cadastro está aberto e entrega a senha do formulário. POST: grava.
+// Cada etapa do formulário é gravada (parcial: true); a última conclui e devolve o convite do grupo.
 // A resposta nunca conta se alguém já era cadastrado (evita que descubram quem frequenta a igreja).
 import type { APIRoute } from 'astro';
 import { executar, lerConfig, um } from '../../lib/admin/db';
@@ -46,28 +47,40 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return json({ erro: (e as Error).message }, 400);
   }
 
-  // Mesmo envio repetido (internet caiu na resposta, toque duplo): já está gravado
-  if (await um('SELECT 1 FROM membros_envios WHERE nonce = ?', nonce)) return sucesso();
+  const final = c.parcial !== true;
+  type Envio = { membro_id: number | null; novo: number; concluido: number };
+  const envio = await um<Envio>('SELECT membro_id, novo, concluido FROM membros_envios WHERE nonce = ?', nonce);
+  // Última etapa repetida (internet caiu na resposta, toque duplo): já está gravado
+  if (envio?.concluido) return sucesso();
 
-  const ip = request.headers.get('cf-connecting-ip') ?? clientAddress ?? '';
-  const ipHash = await codificar(`ip:${ip}`), telHash = await codificar(`tel:${titular.telefone}`);
-  if (!(await dentroDoLimite(ipHash, telHash))) return json({ erro: 'Recebemos muitos cadastros agora. Tente de novo mais tarde.' }, 429);
+  const ocupado = () => json({ erro: 'Ainda estamos salvando. Aguarde um instante e toque de novo.' }, 409);
+  if (envio) {
+    // Etapas seguintes: a verificação já foi feita na primeira. Uma gravação por vez, com um teto por formulário.
+    const vez = await executar('UPDATE membros_envios SET ocupado = unixepoch(), vezes = vezes + 1 WHERE nonce = ? AND vezes < 60 AND (ocupado IS NULL OR ocupado < unixepoch() - 30)', nonce);
+    if (!vez.meta.changes) return ocupado();
+  } else {
+    const ip = request.headers.get('cf-connecting-ip') ?? clientAddress ?? '';
+    const ipHash = await codificar(`ip:${ip}`), telHash = await codificar(`tel:${titular.telefone}`);
+    if (!(await dentroDoLimite(ipHash, telHash))) return json({ erro: 'Recebemos muitos cadastros agora. Tente de novo mais tarde.' }, 429);
 
-  const ts = await turnstile();
-  if (ts) {
-    const humano = await conferirTurnstile(ts.secreta, String(c.turnstile ?? ''), ip).catch((e) => { console.error('turnstile', e); return false; });
-    if (!humano) return json({ erro: 'A verificação de segurança não foi concluída. Aguarde ela carregar e tente de novo.', verificar: true }, 403);
+    const ts = await turnstile();
+    if (ts) {
+      const humano = await conferirTurnstile(ts.secreta, String(c.turnstile ?? ''), ip).catch((e) => { console.error('turnstile', e); return false; });
+      if (!humano) return json({ erro: 'A verificação de segurança não foi concluída. Aguarde ela carregar e tente de novo.' }, 403);
+    }
+    const reserva = await executar('INSERT OR IGNORE INTO membros_envios (nonce, ip_hash, tel_hash, ocupado) VALUES (?, ?, ?, unixepoch())', nonce, ipHash, telHash);
+    if (!reserva.meta.changes) return ocupado();
   }
 
-  const reserva = await executar('INSERT OR IGNORE INTO membros_envios (nonce, ip_hash, tel_hash) VALUES (?, ?, ?)', nonce, ipHash, telHash);
-  if (!reserva.meta.changes) return sucesso();
   try {
-    await registrarFormulario(titular, familiares, c.avisos === true);
+    const r = await registrarFormulario(titular, final ? familiares : [], c.avisos === true, envio?.membro_id ? { id: envio.membro_id, novo: !!envio.novo } : null, final);
+    await executar('UPDATE membros_envios SET membro_id = ?, novo = ?, concluido = ?, ocupado = NULL WHERE nonce = ?', r.id, r.novo ? 1 : 0, final ? 1 : 0, nonce);
   } catch (e) {
     console.error('cadastro', e);
-    await executar('DELETE FROM membros_envios WHERE nonce = ?', nonce);
-    return json({ erro: 'Não conseguimos gravar agora. Tente de novo em instantes.', verificar: true }, 500);
+    await executar(envio ? 'UPDATE membros_envios SET ocupado = NULL WHERE nonce = ?' : 'DELETE FROM membros_envios WHERE nonce = ?', nonce);
+    return json({ erro: 'Não conseguimos gravar agora. Tente de novo em instantes.' }, 500);
   }
+  if (!final) return json({ ok: true });
   await executar("DELETE FROM membros_envios WHERE criado_em < datetime('now', '-2 days')");
   return sucesso();
 };

@@ -2,7 +2,7 @@
 // Sem acesso ao banco: é usado pela página pública (/cadastro/), pela API e pelo painel.
 
 /** Mude sempre que o texto dos termos mudar: fica gravado em cada cadastro qual versão a pessoa aceitou. */
-export const TERMOS_VERSAO = '2026-12';
+export const TERMOS_VERSAO = '2026-12-30';
 
 /** Relação com a igreja: valor gravado -> como a pessoa lê no formulário. */
 export const RELACOES = {

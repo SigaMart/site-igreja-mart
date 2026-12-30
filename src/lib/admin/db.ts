@@ -75,6 +75,12 @@ const MIGRACOES: string[] = [
    CREATE INDEX membros_historico_membro ON membros_historico(membro_id);
    CREATE TABLE membros_envios (nonce TEXT PRIMARY KEY, ip_hash TEXT, tel_hash TEXT, criado_em TEXT DEFAULT (datetime('now')));
    CREATE INDEX membros_envios_data ON membros_envios(criado_em);`,
+  // 13: formulário salvo a cada etapa — cada envio lembra qual cadastro está preenchendo (novo = foi este envio que criou)
+  `ALTER TABLE membros_envios ADD COLUMN membro_id INTEGER;
+   ALTER TABLE membros_envios ADD COLUMN novo INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE membros_envios ADD COLUMN vezes INTEGER NOT NULL DEFAULT 1;
+   ALTER TABLE membros_envios ADD COLUMN ocupado INTEGER;
+   ALTER TABLE membros_envios ADD COLUMN concluido INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição
