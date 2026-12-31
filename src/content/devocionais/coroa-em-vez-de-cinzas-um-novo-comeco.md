@@ -9,20 +9,12 @@ pergunta: "Que passo prático você pode dar neste início de ano para buscar ma
 rascunho: true
 ---
 
-Todo primeiro dia do ano traz o desejo de recomeçar melhor. Fazemos planos, traçamos metas e olhamos para o futuro com expectativa. Mas, antes de pensar no que vamos conquistar, existe uma pergunta ainda mais importante: como queremos caminhar com Deus em 2027?
-
-Em Isaías 61, o profeta anuncia boas-novas aos mansos, cura para os feridos de coração, liberdade aos cativos e consolo para todos os que choram. Séculos depois, Jesus leu essa passagem na sinagoga e declarou que a promessa estava se cumprindo ali mesmo.
-
-## Um ano aberto pela graça
-
-Um detalhe marcante daquela leitura é que Jesus parou antes de citar o dia da vingança. Ele deixou aberto o **tempo da graça**, para que qualquer pessoa possa viver o Evangelho hoje.
-
-Quando a Bíblia fala em boas-novas aos pobres, ela lembra que o maior vazio não é o financeiro, mas o de uma vida sem esperança e sem direção. Assim como Jesus entrou na casa de Zaqueu e restaurou a visão de Bartimeu, Ele continua pronto para dar nova identidade a quem se aproxima d'Ele.
-
-No antigo costume de Israel, as pessoas vestiam pano de saco e jogavam cinzas sobre si em tempos de perda ou vergonha. A promessa de Deus é **trocar as cinzas por coroa**, o pranto por alegria e o espírito angustiado por louvor.
-
-## Buscar mais de Deus desde o primeiro dia
-
-Não precisamos carregar o peso do ano passado para dentro de 2027. Ao **buscar mais de Deus** no começo desta jornada, permitimos que Ele restaure a nossa visão, alinhe os nossos projetos e encha o nosso coração de esperança na eternidade.
-
-Comece o ano com o coração aberto: separe um tempo diário para a Palavra, converse com o Senhor em oração e entregue a Ele cada decisão. Quando colocamos Deus no centro, o ano novo deixa de ser apenas uma troca de calendário e se torna um tempo real de restauração.
+<p>Todo primeiro dia do ano traz o desejo de recomeçar melhor. Fazemos planos, traçamos metas e olhamos para o futuro com expectativa. Mas, antes de pensar no que vamos conquistar, existe uma pergunta ainda mais importante: como queremos caminhar com Deus em 2027?</p>
+<p>Em Isaías 61, o profeta anuncia boas-novas aos mansos, cura para os feridos de coração, liberdade aos cativos e consolo para todos os que choram. Séculos depois, Jesus leu essa passagem na sinagoga e declarou que a promessa estava se cumprindo ali mesmo.</p>
+<h2>Um ano aberto pela graça</h2>
+<p>Um detalhe marcante daquela leitura é que Jesus parou antes de citar o dia da vingança. Ele deixou aberto o <strong>tempo da graça</strong>, para que qualquer pessoa possa viver o Evangelho hoje.</p>
+<p>Quando a Bíblia fala em boas-novas aos pobres, ela lembra que o maior vazio não é o financeiro, mas o de uma vida sem esperança e sem direção. Assim como Jesus entrou na casa de Zaqueu e restaurou a visão de Bartimeu, Ele continua pronto para dar nova identidade a quem se aproxima d'Ele.</p>
+<p>No antigo costume de Israel, as pessoas vestiam pano de saco e jogavam cinzas sobre si em tempos de perda ou vergonha. A promessa de Deus é <strong>trocar as cinzas por coroa</strong>, o pranto por alegria e o espírito angustiado por louvor.</p>
+<h2>Buscar mais de Deus desde o primeiro dia</h2>
+<p>Não precisamos carregar o peso do ano passado para dentro de 2027. Ao <strong>buscar mais de Deus</strong> no começo desta jornada, permitimos que Ele restaure a nossa visão, alinhe os nossos projetos e encha o nosso coração de esperança na eternidade.</p>
+<p>Comece o ano com o coração aberto: separe um tempo diário para a Palavra, converse com o Senhor em oração e entregue a Ele cada decisão. Quando colocamos Deus no centro, o ano novo deixa de ser apenas uma troca de calendário e se torna um tempo real de restauração.</p>
