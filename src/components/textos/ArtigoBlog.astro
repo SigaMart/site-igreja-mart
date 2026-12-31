@@ -1,0 +1,53 @@
+---
+import Base from '../../layouts/Base.astro';
+import Capa from './Capa.astro';
+import Compartilhar from '../Compartilhar.astro';
+import { SITE } from '../../config/site';
+import { schemaArtigo } from '../../lib/schema';
+import { dataLonga, diaIso, type CartaoTexto } from '../../lib/textos';
+
+/** imagem: foto para o Google. capaSocial: só quando a capa de compartilhamento da página ainda não foi gerada. */
+interface Props { p: CartaoTexto; outros: CartaoTexto[]; imagem: string; capaSocial?: string }
+const { p, outros, imagem, capaSocial } = Astro.props;
+const url = `/blog/${p.id}/`;
+const dataBR = dataLonga(p.data);
+const migalhas = [{ nome: 'Blog', url: '/blog/' }, { nome: p.titulo, url }];
+---
+<Base
+  titulo={p.titulo}
+  descricao={p.descricao}
+  tipo="article"
+  imagem={capaSocial}
+  migalhas={migalhas}
+  jsonLd={[schemaArtigo({ titulo: p.titulo, descricao: p.descricao, url, data: p.data, autor: p.autor, imagem })]}
+>
+  <article class="py-14">
+    <header class="container-site max-w-3xl">
+      <nav aria-label="Você está em" class="text-sm text-tinta-suave">
+        <a href="/" class="hover:text-laranja-700">Início</a> / <a href="/blog/" class="hover:text-laranja-700">Blog</a>
+      </nav>
+      <p class="mt-8 text-sm font-bold tracking-wider text-laranja-700 uppercase">{p.categoria}</p>
+      <h1 class="titulo mt-3">{p.titulo}</h1>
+      <p class="mt-4 text-base text-tinta-suave sm:text-lg">{p.descricao}</p>
+      <p class="mt-4 text-sm text-tinta-suave">Por {p.autor} · <time datetime={diaIso(p.data)}>{dataBR}</time></p>
+    </header>
+    <div class="container-site mt-10 max-w-5xl">
+      <Capa capa={p.capa} alt={p.imagemAlt} sizes="(min-width: 1024px) 1000px, 100vw" class="aspect-[2/1] w-full rounded-[2rem] object-cover" loading="eager" />
+    </div>
+    <div class="container-site max-w-3xl">
+      <div class="prosa mt-12"><slot /></div>
+      <section class="mt-12 border-t border-tinta/10 pt-8">
+        <h2 class="font-extrabold">Gostou? Compartilhe</h2>
+        <div class="mt-4"><Compartilhar texto={`*${p.titulo}*\n\n${p.descricao}`} url={SITE.url + url} titulo={p.titulo} /></div>
+      </section>
+      {outros.length > 0 && (
+        <section class="mt-14">
+          <h2 class="text-xl font-extrabold">Continue lendo</h2>
+          <ul class="mt-5 grid gap-4 sm:grid-cols-2">
+            {outros.map((o) => <li><a href={`/blog/${o.id}/`} class="card group block p-5"><span class="text-sm font-bold text-laranja-700 uppercase">{o.categoria}</span><span class="mt-1 block font-bold group-hover:text-laranja-700">{o.titulo}</span></a></li>)}
+          </ul>
+        </section>
+      )}
+    </div>
+  </article>
+</Base>

@@ -5,6 +5,7 @@ import type { UsuarioSessao } from './lib/admin/auth';
 export const onRequest = defineMiddleware(async (ctx, next) => {
   if (ctx.isPrerendered) return next();
   const p = ctx.url.pathname;
+  if (p.startsWith('/ao-vivo/')) ctx.locals.caminho = p.slice('/ao-vivo'.length);
   const protegido = (p.startsWith('/admin') && !p.startsWith('/admin/entrar')) || p.startsWith('/api/admin');
   if (!protegido) return next();
 

@@ -89,6 +89,8 @@ const MIGRACOES: string[] = [
   `ALTER TABLE membros ADD COLUMN chefe_familia INTEGER NOT NULL DEFAULT 0;`,
   // 17: cargo na igreja, definido pela administração
   `ALTER TABLE membros ADD COLUMN cargo TEXT NOT NULL DEFAULT '';`,
+  // 18: textos salvos no painel, mostrados na hora até o site ser gerado de novo
+  `CREATE TABLE textos (tipo TEXT NOT NULL, id TEXT NOT NULL, md TEXT NOT NULL, sha TEXT NOT NULL, capa TEXT, excluido INTEGER NOT NULL DEFAULT 0, salvo_em TEXT NOT NULL, PRIMARY KEY (tipo, id));`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição

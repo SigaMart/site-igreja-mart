@@ -1,7 +1,7 @@
 ---
 // Barra de navegação fixa no rodapé da tela (só celular/tablet)
 import Icone from './Icone.astro';
-const atual = Astro.url.pathname;
+const atual = Astro.locals.caminho ?? Astro.url.pathname;
 const ITENS = [
   { href: '/', label: 'Início', icone: 'casa' },
   { href: '/cultos/', label: 'Cultos', icone: 'calendario' },

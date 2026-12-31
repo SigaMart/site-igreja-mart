@@ -1,0 +1,13 @@
+---
+// Lista de blog ou devocionais com o que acabou de ser salvo (chamada por src/lib/ao-vivo.ts).
+export const prerender = false;
+import ListaBlog from '../../../components/textos/ListaBlog.astro';
+import ListaDevocionais from '../../../components/textos/ListaDevocionais.astro';
+import { listaAoVivo, passagemDoSite } from '../../../lib/ao-vivo';
+
+const tipo = Astro.params.tipo!;
+if (tipo !== 'blog' && tipo !== 'devocionais') return new Response('Não encontrado', { status: 404 });
+const lista = await listaAoVivo(tipo, Astro.url);
+const verso = tipo === 'devocionais' && lista[0] ? await passagemDoSite(lista[0].versiculo, Astro.url) : null;
+---
+{tipo === 'blog' ? <ListaBlog posts={lista} /> : <ListaDevocionais lista={lista} vHoje={verso!} />}

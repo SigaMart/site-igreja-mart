@@ -23,9 +23,10 @@ interface Props {
 
 const { titulo, descricao = SITE.descricao, imagem, tipo = 'website', migalhas, jsonLd = [], semIndex = false, tituloCompleto = false } = Astro.props;
 const tituloFinal = tituloCompleto ? titulo : `${titulo} | ${SITE.nome}`;
-const canonica = new URL(Astro.url.pathname, SITE.url).href;
+const caminho = Astro.locals.caminho ?? Astro.url.pathname;
+const canonica = new URL(caminho, SITE.url).href;
 // Capa de compartilhamento: gerada para cada página em /capas/.../capa.jpg (src/pages/capas)
-const capa = imagem ?? (semIndex ? '/og-padrao.jpg' : `/capas${Astro.url.pathname}capa.jpg`);
+const capa = imagem ?? (semIndex ? '/og-padrao.jpg' : `/capas${caminho}capa.jpg`);
 const imagemAbs = new URL(capa, SITE.urlPublica).href;
 const logoOtim = await getImage({ src: logoClara, width: 512, format: 'png' });
 const culto = await getImage({ src: fotoCulto, width: 1200, format: 'jpg' });

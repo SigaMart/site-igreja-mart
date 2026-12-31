@@ -4,7 +4,7 @@ import { fmtDataHora, utcParaBr } from '../../admin/db';
 import { corrigirVersiculos, lerCorrecoes, textoOriginal, type LivroPublicado } from '../../admin/biblia-correcoes';
 import { TIPOS } from '../../admin/conteudo';
 import { listarConteudo } from '../../admin/conteudo-lista';
-import { excluirConteudo, lerConteudo, salvarConteudo } from '../../admin/conteudo-salvar';
+import { avisoPublicado, excluirConteudo, lerConteudo, salvarConteudo } from '../../admin/conteudo-salvar';
 import { listar, slugificar } from '../../admin/github';
 import { assistenteConteudo, sugerirMensagem, type CamposConteudo } from '../../admin/ia';
 import { lerAsset } from '../../admin/midia';
@@ -24,11 +24,11 @@ const referencia = (t: string) => {
 };
 const livroPublicado = (ctx: Contexto, s: string) => lerAsset<LivroPublicado>(ctx.url, `/dados/biblia/${s}.json`);
 const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const DEMORA = 'O site atualiza em cerca de 2 minutos.';
+const DEMORA = 'O site atualiza em alguns minutos.';
 
 export const CONTEUDO = [
   ferramenta({
-    nome: 'conteudo_listar', titulo: 'Devocionais e blog', tipo: 'leitura', externo: true, descricao: 'Lista os devocionais ou os textos do blog, dos mais novos para os mais antigos, com a data e a situação: no site, publicando (até 2 minutos), agendado ou rascunho.', entrada: { tipo, busca: opcional.texto('Parte do título ou do endereço', 100), limite: limite(50, 300) },
+    nome: 'conteudo_listar', titulo: 'Devocionais e blog', tipo: 'leitura', externo: true, descricao: 'Lista os devocionais ou os textos do blog, dos mais novos para os mais antigos, com a data e a situação: no site, publicando (alguns minutos), agendado ou rascunho.', entrada: { tipo, busca: opcional.texto('Parte do título ou do endereço', 100), limite: limite(50, 300) },
     executar: async (a, ctx) => {
       const { textos, erro } = await listarConteudo(a.tipo, ctx.url);
       const lista = textos.filter((x) => !a.busca || semAcento(`${x.titulo} ${x.id}`).includes(semAcento(a.busca)));
@@ -44,7 +44,7 @@ export const CONTEUDO = [
   }),
   ferramenta({
     nome: 'conteudo_salvar', titulo: 'Publicar ou alterar devocional ou texto', tipo: 'escrita', externo: true,
-    descricao: 'Antes de escrever, leia orientacoes. Sem id cria; com id altera só os campos enviados. Vai para o site em cerca de 2 minutos, ou na data marcada, se for futura; sem data, publica agora. Devocional exige titulo, versiculo (só a referência: o texto vem da Bíblia do site), descricao, oracao, pergunta e texto. Blog exige titulo, categoria, descricao, imagem, imagemAlt e texto.',
+    descricao: 'Antes de escrever, leia orientacoes. Sem id cria; com id altera só os campos enviados. Aparece no site na hora, ou na data marcada, se for futura; sem data, publica agora. Devocional exige titulo, versiculo (só a referência: o texto vem da Bíblia do site), descricao, oracao, pergunta e texto. Blog exige titulo, categoria, descricao, imagem, imagemAlt e texto.',
     entrada: {
       tipo, id: slug.optional(), titulo: opcional.texto('Título', 200), texto: z.string().max(200_000).optional().describe('Texto em Markdown, sem repetir o título'), descricao: opcional.texto('Resumo de 1 ou 2 frases, para o Google e o WhatsApp', 600),
       data: dataHora('Só para marcar dia e hora; em branco publica agora (devocionais costumam sair às 06:20)').optional(), autor: opcional.texto('Autor; em branco usa o nome da equipe', 120), rascunho: opcional.sim('true só se a pessoa pedir rascunho: o texto fica guardado e NÃO aparece no site. false publica um rascunho'),
@@ -72,13 +72,13 @@ export const CONTEUDO = [
         if (s && (await lerConteudo(t, s))) throw new Error(`Já existe um ${t.singular} com o endereço "${s}". Para alterar, envie id="${s}"; para criar outro, informe um endereco diferente.`);
       }
       const r = await salvarConteudo(t, a.id ?? '', dados, a.texto ?? atual?.corpo ?? '', a.imagem_arquivo ? await lerArquivo(a.imagem_arquivo, ctx) : null, a.endereco ?? '');
-      return { id: r.slug, titulo: dados.titulo, endereco: `${ctx.origem}${t.url}${r.slug}/`, situacao: dados.rascunho ? `Guardado como RASCUNHO: não aparece no site. Diga isso à pessoa e pergunte se quer publicar; para publicar, chame conteudo_salvar com id="${r.slug}" e rascunho=false.` : r.futuro ? `Agendado: aparece no site em ${fmtDataHora(r.quandoUtc)}.` : `Publicado. ${DEMORA} Até lá o endereço ainda não abre.` };
+      return { id: r.slug, titulo: dados.titulo, endereco: `${ctx.origem}${t.url}${r.slug}/`, situacao: dados.rascunho ? `Guardado como RASCUNHO: não aparece no site. Diga isso à pessoa e pergunte se quer publicar; para publicar, chame conteudo_salvar com id="${r.slug}" e rascunho=false.` : r.futuro ? `Agendado: aparece no site em ${fmtDataHora(r.quandoUtc)}.` : `Publicado. ${avisoPublicado(r.naHora)}` };
     },
   }),
   ferramenta({
     nome: 'conteudo_excluir', titulo: 'Excluir devocional ou texto', tipo: 'exclusao', externo: true, descricao: 'Tira um texto do site. Para só esconder, use conteudo_salvar com rascunho=true.', entrada: { tipo, id: slug },
     confirmar: async (a) => `Vai excluir ${a.tipo === 'blog' ? 'o texto' : 'o devocional'} "${existe(await lerConteudo(TIPOS[a.tipo], a.id), 'Texto').dados.titulo}". O endereço para de funcionar.`,
-    executar: async (a) => { existe(await lerConteudo(TIPOS[a.tipo], a.id), 'Texto'); await excluirConteudo(TIPOS[a.tipo], a.id); return `Excluído. ${DEMORA}`; },
+    executar: async (a) => { existe(await lerConteudo(TIPOS[a.tipo], a.id), 'Texto'); await excluirConteudo(TIPOS[a.tipo], a.id); return 'Excluído. Já saiu do site; a página inicial atualiza em alguns minutos.'; },
   }),
   ferramenta({
     nome: 'conteudo_ia', titulo: 'Assistente de IA do painel', tipo: 'escrita', externo: true, descricao: 'Usa a OpenAI configurada no painel (tem custo) para formatar o texto ou sugerir campos. Não salva nada. Normalmente você mesmo pode escrever; use só se a pessoa pedir a IA do painel.',

@@ -65,6 +65,9 @@ Em `/admin/` a equipe gerencia o site sem mexer em código:
 | Link bio | Página `/links/` para a bio do Instagram: apresentação, aviso em destaque e botões em ordem | Banco D1 |
 | Encurtador | Links curtos `/l/codigo/` com métricas de cada clique (data/hora, IP, cidade, aparelho, sistema, navegador, origem) e planilha CSV | Banco D1 |
 
+**Publicação na hora:** ao salvar, o texto vai para o GitHub (cópia definitiva) e para a tabela `textos` do banco. O Worker monta a página
+do blog ou dos devocionais com ele até a Cloudflare terminar de gerar o site (`src/lib/ao-vivo.ts`). Página inicial, RSS e sitemap esperam o site novo.
+
 **Publicação agendada:** devocionais e textos do blog com data futura só aparecem no site na hora marcada.
 O agendador grava `src/data/publicacao.json` no GitHub nessa hora, e a Cloudflare gera o site de novo.
 

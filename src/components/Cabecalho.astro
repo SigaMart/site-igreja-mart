@@ -4,7 +4,7 @@ import { NAV, SITE, fmtHora } from '../config/site';
 import Icone from './Icone.astro';
 import logo from '../assets/logo/logo-clara.png';
 
-const atual = Astro.url.pathname;
+const atual = Astro.locals.caminho ?? Astro.url.pathname;
 const ativo = (href: string) => atual.startsWith(href);
 
 // Itens do menu de tela cheia (celular)

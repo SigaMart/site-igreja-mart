@@ -8,7 +8,7 @@ import SeletorImagem from '../../../components/admin/SeletorImagem.astro';
 import EditorVisual from '../../../components/admin/EditorVisual.astro';
 import BuscarVersiculo from '../../../components/admin/BuscarVersiculo.astro';
 import { TIPOS } from '../../../lib/admin/conteudo';
-import { excluirConteudo, lerConteudo, salvarConteudo } from '../../../lib/admin/conteudo-salvar';
+import { avisoPublicado, excluirConteudo, lerConteudo, salvarConteudo } from '../../../lib/admin/conteudo-salvar';
 import { utcParaBr, todos, fmtDataHora } from '../../../lib/admin/db';
 import { lerAsset } from '../../../lib/admin/midia';
 import { criarEnvio } from '../../../lib/admin/envios';
@@ -38,12 +38,12 @@ if (Astro.request.method === 'POST') {
   try {
     if (t('acao') === 'excluir') {
       await excluirConteudo(tipo, id);
-      return Astro.redirect(`/admin/${chaveTipo}/?ok=${encodeURIComponent('Excluído. O site atualiza em cerca de 2 minutos.')}`);
+      return Astro.redirect(`/admin/${chaveTipo}/?ok=${encodeURIComponent('Excluído. Já saiu do site; a página inicial atualiza em alguns minutos.')}`);
     }
     for (const c of tipo.campos) dados[c.k] = c.tipo === 'check' ? (f.get(c.k) ? 'true' : '') : t(c.k);
     corpo = String(f.get('corpo') ?? '');
     const arq = f.get('imagem_arquivo');
-    const { slug, quandoUtc, futuro } = await salvarConteudo(tipo, id, dados, corpo, arq instanceof File ? arq : null, t('slug'));
+    const { slug, quandoUtc, futuro, naHora } = await salvarConteudo(tipo, id, dados, corpo, arq instanceof File ? arq : null, t('slug'));
 
     // Mensagem no WhatsApp (popup ao agendar)
     let msgWa = '';
@@ -60,7 +60,7 @@ if (Astro.request.method === 'POST') {
       const r = await criarEnvio(envio);
       msgWa = ` Mensagem no WhatsApp agendada para ${fmtDataHora(r.quando)}.`;
     }
-    const msg = futuro ? `Agendado! Aparece no site em ${fmtDataHora(quandoUtc)}.${msgWa}` : `Salvo! O site atualiza em cerca de 2 minutos.${msgWa}`;
+    const msg = futuro ? `Agendado! Aparece no site em ${fmtDataHora(quandoUtc)}.${msgWa}` : dados.rascunho ? 'Rascunho salvo. Ele não aparece no site.' : `Salvo! ${avisoPublicado(naHora)}${msgWa}`;
     return Astro.redirect(`/admin/${chaveTipo}/editar/?id=${slug}&ok=${encodeURIComponent(msg)}`);
   } catch (e) {
     erro = e instanceof Error ? e.message : String(e);

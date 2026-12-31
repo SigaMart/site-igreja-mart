@@ -36,6 +36,6 @@ const SELOS = { rascunho: 'bg-tinta/5 text-tinta-suave', agendado: 'bg-blue-50 t
       </table>
     </div>
   ) : <p class="adm-vazio">Nada por aqui ainda.</p>}
-  <p class="mt-6 text-xs text-tinta-suave">Ao salvar, o site é atualizado em cerca de 2 minutos. Rascunhos não aparecem no site: para publicar, abra em Editar, desmarque “Rascunho” e salve.</p>
+  <p class="mt-6 text-xs text-tinta-suave">Ao salvar, o texto aparece no site na hora. A página inicial atualiza em alguns minutos. Rascunhos não aparecem no site: para publicar, abra em Editar, desmarque “Rascunho” e salve.</p>
   {publicando && <script is:inline>setTimeout(() => location.reload(), 30000);</script>}
 </Admin>

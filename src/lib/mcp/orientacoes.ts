@@ -7,7 +7,7 @@ const PUBLICAR = `Como publicar:
 1. Escreva tudo e mostre à pessoa o título, o resumo, o texto e a capa ou o versículo antes de salvar.
 2. Pergunte: publicar agora, marcar dia e hora ou deixar como rascunho? Se ela já disse, não pergunte de novo.
 3. Salve uma vez só, com conteudo_salvar. Publicar agora: não envie "data" nem "rascunho". Marcar: envie "data" futura. Rascunho: rascunho=true, só se a pessoa escolher.
-4. Conte o resultado com o título, a situação e o endereço. O site leva cerca de 2 minutos para atualizar: até lá o endereço ainda não abre.
+4. Conte o resultado com o título, a situação e o endereço. O texto publicado abre na hora; a página inicial do site atualiza em alguns minutos.
 5. Para publicar um rascunho: conteudo_salvar com o id e rascunho=false.`;
 
 const MARKDOWN = `Formato do texto: Markdown. Não repita o título no começo. Parágrafos curtos, de 2 a 4 linhas. Subtítulos com "## " (não use "# " nem "### "). **Negrito** só nas ideias principais. Evite travessões e listas longas.

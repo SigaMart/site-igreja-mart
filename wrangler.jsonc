@@ -14,6 +14,8 @@
     // (sem isso, o navegador recebia a página 404 do site estático).
     // Links curtos (/l/) e o link bio (/bio/; /links/ redireciona para ele) também são dinâmicos.
     "run_worker_first": ["/admin/*", "/admin", "/api/*", "/midia/*", "/audio/*", "/l/*", "/bio", "/bio/*", "/links", "/links/*",
+      // Textos salvos no painel aparecem na hora (src/lib/ao-vivo.ts)
+      "/blog/*", "/devocionais/*", "/ao-vivo/*", "/_image", "/_image/*",
       // MCP do painel e o login dele (OAuth)
       "/mcp", "/mcp/", "/oauth/*", "/.well-known/oauth-*", "/.well-known/openid-configuration"]
   },

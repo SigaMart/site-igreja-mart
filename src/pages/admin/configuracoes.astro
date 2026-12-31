@@ -164,7 +164,7 @@ const creditosPorVez = perfisRedes.reduce((n, p) => n + custoRotina(p.rede), 0);
     <!-- GITHUB E SITE -->
     <section class="adm-card" data-painel="site" hidden>
       <h2 class="text-lg font-extrabold">Publicação do site</h2>
-      <p class="mt-1 text-sm text-tinta-suave">Devocionais, blog e correções da Bíblia são salvos no GitHub, e a Cloudflare atualiza o site em cerca de 2 minutos.</p>
+      <p class="mt-1 text-sm text-tinta-suave">Devocionais, blog e correções da Bíblia são salvos no GitHub, e a Cloudflare gera o site de novo em alguns minutos. Devocionais e blog aparecem na hora, sem esperar.</p>
       <form method="post" class="mt-5 grid gap-4 sm:grid-cols-2">
         <input type="hidden" name="acao" value="github" />
         <label class="adm-rotulo">Repositório<input name="github_repo" class="adm-campo" value={repo} /></label>

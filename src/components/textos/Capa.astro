@@ -1,0 +1,6 @@
+---
+import type { Capa } from '../../lib/textos';
+interface Props { capa: Capa | null; alt: string; sizes: string; class?: string; loading?: 'eager' | 'lazy' }
+const { capa, alt, sizes, class: classe, loading = 'lazy' } = Astro.props;
+---
+{capa && <img src={capa.src} srcset={capa.srcset} sizes={capa.srcset && sizes} width={capa.largura} height={capa.altura} alt={alt} loading={loading} decoding="async" class={classe} />}

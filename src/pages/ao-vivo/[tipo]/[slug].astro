@@ -1,0 +1,21 @@
+---
+// Texto do blog ou devocional que acabou de ser salvo, antes de o site ser gerado de novo (chamada por src/lib/ao-vivo.ts).
+export const prerender = false;
+import { marked } from 'marked';
+import ArtigoBlog from '../../../components/textos/ArtigoBlog.astro';
+import ArtigoDevocional from '../../../components/textos/ArtigoDevocional.astro';
+import { listaAoVivo, passagemDoSite, textoAoVivo } from '../../../lib/ao-vivo';
+import { SITE } from '../../../config/site';
+
+const { tipo, slug } = Astro.params;
+if (tipo !== 'blog' && tipo !== 'devocionais') return new Response('Não encontrado', { status: 404 });
+const t = await textoAoVivo(tipo, slug!, Astro.url);
+if (!t) return new Response('Não encontrado', { status: 404 });
+const lista = await listaAoVivo(tipo, Astro.url), i = lista.findIndex((x) => x.id === slug);
+const html = marked.parse(t.corpo, { async: false }) as string;
+const imagem = t.cartao.capa ? SITE.urlPublica + t.cartao.capa.src : `/capas/${tipo}/capa.jpg`;
+const verso = tipo === 'devocionais' ? await passagemDoSite(t.cartao.versiculo, Astro.url) : null;
+---
+{tipo === 'blog'
+  ? <ArtigoBlog p={t.cartao} outros={lista.filter((o) => o.id !== slug).slice(0, 2)} imagem={imagem} capaSocial={imagem}><Fragment set:html={html} /></ArtigoBlog>
+  : <ArtigoDevocional d={t.cartao} oracao={t.dados.oracao ?? ''} pergunta={t.dados.pergunta ?? ''} v={verso!} anterior={lista[i + 1]} proximo={lista[i - 1]} capaSocial={imagem}><Fragment set:html={html} /></ArtigoDevocional>}

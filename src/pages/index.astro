@@ -16,6 +16,7 @@ import fotoHero from '../assets/fotos/mart/louvor-culto.jpg';
 import fotoComunidade from '../assets/fotos/mart/pregacao.jpg';
 import fotoJovens from '../assets/fotos/mart/jovens-amigas.jpg';
 import { publicado } from '../lib/publicado';
+import { dataLonga } from '../lib/textos';
 
 const devocionais = (await getCollection('devocionais', publicado)).sort((a, b) => +b.data.data - +a.data.data);
 const posts = (await getCollection('blog', publicado)).sort((a, b) => +b.data.data - +a.data.data).slice(0, 3);
@@ -26,7 +27,7 @@ const ageu = passagem('Ageu 2:9');
 const ide = passagem('Marcos 16:15');
 ide.texto = ide.texto.replace(/^E disse-lhes:\s*/, ''); // destaca só a fala de Jesus
 const promessas = passagem('2 Coríntios 1:20');
-const dataBR = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const dataBR = (d: Date) => dataLonga(d, false, false);
 ---
 <Base
   titulo="Igreja MART | Igreja em São Caetano do Sul"
