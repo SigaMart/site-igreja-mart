@@ -11,7 +11,9 @@ import type { APIRoute } from 'astro';
 import { um, todos, executar, banco, brParaUtc } from '../../../lib/admin/db';
 import { guardarMidia, apagarMidia, linkMidia } from '../../../lib/admin/midia';
 import { urlPublica } from '../../../lib/admin/fila';
-import { conversas, mensagens, midiaDaMensagem, contatosDoWhatsApp, grupos, enviar, tipoDaMidia, apagarParaTodos, type Canal } from '../../../lib/admin/whatsapp';
+import { previaLink } from '../../../lib/admin/previa-link';
+import { conversasComNomes } from '../../../lib/admin/whatsapp-grupos';
+import { mensagens, midiaDaMensagem, contatosDoWhatsApp, grupos, enviar, tipoDaMidia, apagarParaTodos, type Canal } from '../../../lib/admin/whatsapp';
 import { env } from 'cloudflare:workers';
 
 export const prerender = false;
@@ -22,31 +24,11 @@ const canalAtual = () => um<Canal>('SELECT * FROM canais ORDER BY id LIMIT 1');
 /** Nos envios, contatos ficam só com o número; grupos com o JID completo. */
 const destinoDoJid = (jid: string) => (jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0] : jid);
 
-/** Capa de um link (og:title, og:description, og:image), guardada 1 dia no KV. */
-async function previaLink(link: string) {
-  const chave = `previa-link:${link.slice(0, 400)}`;
-  const salvo = await env.MIDIA.get(chave, 'json');
-  if (salvo) return salvo;
-  const r = await fetch(link, { headers: { 'User-Agent': 'WhatsApp/2.23 (link preview)', Accept: 'text/html' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
-  const html = (await r.text()).slice(0, 300_000);
-  const meta = (nome: string) => {
-    const m = html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${nome}["'][^>]*>`, 'i'))?.[0];
-    return m?.match(/content=["']([^"']*)["']/i)?.[1]?.trim() || '';
-  };
-  const decodificar = (t: string) => t.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-  const titulo = decodificar(meta('og:title') || html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim() || '');
-  let imagem = meta('og:image') || meta('twitter:image');
-  if (imagem) imagem = new URL(decodificar(imagem), r.url).href;
-  const dados = { url: link, titulo, descricao: decodificar(meta('og:description') || meta('description')), imagem, site: new URL(r.url).hostname.replace(/^www\./, '') };
-  await env.MIDIA.put(chave, JSON.stringify(dados), { expirationTtl: 86400 });
-  return dados;
-}
-
 export const GET: APIRoute = async ({ url }) => {
   if (url.searchParams.get('acao') === 'previa') {
     const link = url.searchParams.get('url') ?? '';
     if (!/^https?:\/\//.test(link)) return json({ erro: 'Link inválido' }, 400);
-    try { return json(await previaLink(link)); } catch { return json({ url: link, titulo: '', descricao: '', imagem: '', site: '' }); }
+    try { return json(await previaLink(link, url)); } catch { return json({ url: link, titulo: '', descricao: '', imagem: '', site: '' }); }
   }
   const c = await canalAtual();
   if (!c) return json({ erro: 'Nenhum número cadastrado. Cadastre em Configurações.' }, 404);
@@ -54,7 +36,7 @@ export const GET: APIRoute = async ({ url }) => {
   try {
     switch (p.get('acao')) {
       case 'conversas':
-        return json(await conversas(c, p.get('busca') ?? '', Number(p.get('offset')) || 0));
+        return json(await conversasComNomes(c, p.get('busca') ?? '', Number(p.get('offset')) || 0));
       case 'mensagens': {
         const jid = p.get('jid') ?? '';
         const [lista, agendadas] = await Promise.all([

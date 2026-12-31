@@ -8,8 +8,9 @@ import { abrirTexto, comLink, conferirHorario, horarioSugerido } from '../../adm
 import { guardarMidia, linkMidia } from '../../admin/midia';
 import { hojeBr, somarDias } from '../../admin/redes';
 import {
-  apagarParaTodos, conectar, contatosDoWhatsApp, conversas, desconectar, enviar, grupos, mensagens, midiaDaMensagem, status, tipoDaMidia, type Canal,
+  apagarParaTodos, conectar, contatosDoWhatsApp, desconectar, enviar, grupos, mensagens, midiaDaMensagem, status, tipoDaMidia, type Canal,
 } from '../../admin/whatsapp';
+import { conversasComNomes } from '../../admin/whatsapp-grupos';
 import { bytesParaB64, campoArquivo, lerArquivo } from '../arquivos';
 import { Conteudo, dataHora, dia, existe, ferramenta, id, limite, opcional, pular, texto } from '../tipos';
 
@@ -123,7 +124,7 @@ export const WHATSAPP = [
   ferramenta({
     nome: 'whatsapp_conversas', titulo: 'Conversas do WhatsApp', tipo: 'leitura', externo: true, descricao: 'Conversas do número da igreja, das mais recentes para as mais antigas (50 por vez).',
     entrada: { busca: opcional.texto('Nome ou número', 80), pular },
-    executar: async (a) => { const r = await conversas(await canal(), a.busca ?? '', a.pular); return { total: r.total, conversas: r.lista.map((x) => ({ ...x, quando: x.quando && utcParaBr(x.quando) })) }; },
+    executar: async (a) => { const r = await conversasComNomes(await canal(), a.busca ?? '', a.pular); return { total: r.total, conversas: r.lista.map((x) => ({ ...x, quando: x.quando && utcParaBr(x.quando) })) }; },
   }),
   ferramenta({
     nome: 'whatsapp_mensagens', titulo: 'Mensagens de uma conversa', tipo: 'leitura', externo: true, descricao: 'Mensagens de uma conversa, da mais antiga para a mais nova (as 50 últimas; use pular para ver anteriores).',

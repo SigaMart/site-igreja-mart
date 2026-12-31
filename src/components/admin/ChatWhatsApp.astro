@@ -283,7 +283,15 @@ const { agendados = 0 } = Astro.props;
     function pintarCapas(dentro: ParentNode = msgsEl) {
       dentro.querySelectorAll<HTMLElement>('[data-link]:not([data-capa])').forEach((el) => {
         el.dataset.capa = '';
-        buscarPrevia(el.dataset.link!).then((p) => { if (p && el.isConnected) el.insertAdjacentHTML('afterbegin', htmlCapa(p)); });
+        buscarPrevia(el.dataset.link!).then((p) => {
+          if (!p || !el.isConnected) return;
+          // A capa empurra o texto: quem estava no fim da conversa continua no fim
+          const noFim = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120;
+          const descer = () => { if (noFim) msgsEl.scrollTop = msgsEl.scrollHeight; };
+          el.insertAdjacentHTML('afterbegin', htmlCapa(p));
+          descer();
+          el.querySelector('img')?.addEventListener('load', descer);
+        });
       });
     }
     const attrLink = (texto: string, temMidia: boolean) => { const l = !temMidia && linkDe(texto); return l ? ` data-link="${esc(l)}"` : ''; };

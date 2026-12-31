@@ -76,6 +76,12 @@ export async function textoAoVivo(tipo: TipoTexto, id: string, url: URL) {
   const l = await um<Linha>('SELECT * FROM textos WHERE tipo = ? AND id = ?', tipo, id);
   return l && noAr(l) ? montar(l, url) : null;
 }
+/** Título, resumo e capa de um texto, mesmo que ainda esteja agendado ou em rascunho. */
+export async function cartaoDoTexto(tipo: TipoTexto, id: string, url: URL): Promise<Pick<CartaoTexto, 'titulo' | 'descricao' | 'capa'> | null> {
+  const l = (await linhasAtivas(tipo, url)).find((x) => x.id === id);
+  if (l) return l.excluido ? null : (await montar(l, url)).cartao;
+  return (await lerSite(url))[tipo]?.find((x) => x.id === id) ?? null;
+}
 /** O que está no site agora: o site gerado com as mudanças salvas por cima, do mais novo para o mais antigo. */
 export async function listaAoVivo(tipo: TipoTexto, url: URL): Promise<CartaoTexto[]> {
   const linhas = await linhasAtivas(tipo, url), trocados = new Set(linhas.map((l) => l.id));
