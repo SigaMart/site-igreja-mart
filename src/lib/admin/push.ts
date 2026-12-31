@@ -1,4 +1,4 @@
-// Notificações push (Web Push, sem Firebase): quem toca em "Receber avisos" no site fica inscrito,
+// Notificações push (Web Push, sem Firebase): quem ativou os avisos no site (botão já retirado) segue inscrito,
 // e o painel envia avisos na hora ou agendados. Tudo com WebCrypto, rodando no próprio Worker.
 //
 // - Chaves VAPID: geradas sozinhas no primeiro uso e guardadas em config (push_vapid).

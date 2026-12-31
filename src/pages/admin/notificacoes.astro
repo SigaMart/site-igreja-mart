@@ -1,6 +1,6 @@
 ---
 // Notificações push: escrever um aviso e mandar na hora ou agendar (fuso de São Paulo).
-// Quem recebe: todo mundo que tocou em "Receber avisos da igreja" no site.
+// Quem recebe: quem ativou os avisos quando o site tinha o botão (hoje não há como se inscrever pelo site).
 export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
 import Icone from '../../components/Icone.astro';
@@ -53,7 +53,7 @@ const PAGINAS = [['/', 'Página inicial'], ['/cultos/', 'Cultos'], ['/devocionai
       <p class="text-sm text-tinta-suave">Por aparelho</p>
       {porAparelho.length ? (
         <div class="mt-2 flex flex-wrap gap-2">{porAparelho.map((d) => <span class="adm-selo bg-creme text-tinta">{d.dispositivo}: <b>{d.n}</b></span>)}</div>
-      ) : <p class="mt-2 text-sm">Ninguém inscrito ainda. O botão <b>Receber avisos da igreja</b> está no rodapé do site, na página de cultos, na home e no <a href="/bio/" target="_blank" class="font-bold text-laranja-700">/bio</a>.</p>}
+      ) : <p class="mt-2 text-sm">Ninguém inscrito. O botão para receber avisos foi retirado do site.</p>}
     </div>
   </div>
 

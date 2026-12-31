@@ -1,12 +1,11 @@
 ---
 // Link bio (/bio/; o antigo /links/ redireciona para cá): página única para colocar na bio do Instagram.
-// Topo com a foto de perfil e os destaques em stories (Cultos, Avisos e os stories do painel).
+// Topo com a foto de perfil e os destaques em stories (Cultos e os stories do painel).
 // Os botões vêm do painel (Link bio) e passam pelo encurtador, então cada toque fica nas métricas do link.
 export const prerender = false;
 import '../styles/global.css';
 import '../styles/stories.css';
 import Icone from '../components/Icone.astro';
-import ReceberAvisos from '../components/ReceberAvisos.astro';
 import { SITE } from '../config/site';
 import { todos, lerConfig } from '../lib/admin/db';
 import { lerAsset } from '../lib/admin/midia';
@@ -19,7 +18,7 @@ const botoes = await todos<Pick<Link, 'codigo' | 'titulo' | 'icone'>>(
 const descricao = await lerConfig('bio_descricao', BIO_DESCRICAO);
 const destaque = await lerConfig('bio_destaque', '');
 
-// ---------- Stories: os do painel (globais ou marcados para /bio/), com Cultos e Avisos sempre presentes
+// ---------- Stories: os do painel (globais ou marcados para /bio/), com Cultos sempre presente
 const naBio = (paginas: string[]) => !paginas.length || paginas.some((p) => p === '/bio/' || (p.endsWith('*') && '/bio/'.startsWith(p.slice(0, -1))));
 const doPainel: Story[] = (await todos<{ chave: string; titulo: string; capa: string; slides: string; paginas: string | null }>(
   'SELECT chave, titulo, capa, slides, paginas FROM stories WHERE ativo = 1 ORDER BY ordem, id'))
@@ -30,24 +29,9 @@ try { padrao = await lerAsset<Story[]>(Astro.url, '/dados/stories-padrao.json');
 const base = doPainel.length ? doPainel : padrao;
 const cultos = base.find((s) => s.id === 'cultos') ?? padrao.find((s) => s.id === 'cultos');
 
-const LARANJA = 'linear-gradient(160deg, #ffb347 0%, #fb8300 55%, #c25a00 100%)';
-const avisos: Story = {
-  id: 'avisos',
-  titulo: 'Avisos',
-  capa: LARANJA,
-  slides: [
-    { fundo: LARANJA, cor: '#2a1d16', vpos: 'center', eyebrow: 'Avisos da igreja', titulo: 'Fique por dentro.', texto: 'Receba no celular os lembretes de culto, os eventos e os recados da MART.' },
-    {
-      fundo: 'linear-gradient(160deg, #fff6ea 0%, #ffe2bd 100%)', cor: '#2a1d16', vpos: 'center', duracao: 10,
-      eyebrow: 'Um toque e pronto', titulo: 'Sem cadastro e sem telefone.', texto: 'Você escolhe receber e pode desativar quando quiser.',
-      botao: { rotulo: 'Receber avisos', href: '#receber-avisos' },
-    },
-  ],
-};
 const stories: Story[] = [
   ...(cultos ? [{ ...cultos, titulo: 'Cultos' }] : []),
-  avisos,
-  ...base.filter((s) => s.id !== 'cultos' && s.id !== 'avisos'),
+  ...base.filter((s) => s.id !== 'cultos'),
 ];
 const fundoCapa = (c: string) => (/^(linear-gradient|#|rgb)/.test(c) ? c : `center / cover no-repeat url("${c.replace(/"/g, '')}")`);
 
@@ -105,7 +89,6 @@ const previa = Astro.url.searchParams.has('previa');
                   <span class="bio-anel rounded-full p-[2.5px]">
                     <span class="block rounded-full bg-creme p-[2.5px]">
                       <span class="relative flex size-[3.75rem] items-center justify-center overflow-hidden rounded-full transition group-hover:scale-105" style={`background:${fundoCapa(s.capa)}`}>
-                        {s.id === 'avisos' && <Icone nome="sino" class="size-6 text-tinta" />}
                       </span>
                     </span>
                   </span>
@@ -121,11 +104,7 @@ const previa = Astro.url.searchParams.has('previa');
         <p class="mt-6 rounded-2xl bg-laranja-500 px-4 py-3 text-center text-sm font-bold text-tinta shadow-sm shadow-laranja-500/30">{destaque}</p>
       )}
 
-      <div class="mt-3 [&_[data-botao]]:hidden [&_p]:rounded-xl [&_p]:bg-white [&_p]:px-3 [&_p]:py-2 [&_p]:text-center" id="receber-avisos">
-        <ReceberAvisos escuro={false} />
-      </div>
-
-      <nav class="mt-3 space-y-3" aria-label="Links da Igreja MART">
+      <nav class="mt-6 space-y-3" aria-label="Links da Igreja MART">
         {botoes.map((b) => (
           <a href={`/l/${b.codigo}/`} tabindex={previa ? -1 : undefined} class:list={['group flex items-center gap-3 rounded-2xl bg-white px-4 py-3 font-bold shadow-sm ring-1 shadow-tinta/5 ring-tinta/8 transition hover:-translate-y-0.5 hover:ring-laranja-400', previa && 'pointer-events-none']}>
             <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-laranja-50 text-laranja-700 transition group-hover:bg-laranja-500 group-hover:text-tinta"><Icone nome={b.icone} class="size-5" /></span>
@@ -181,15 +160,6 @@ const previa = Astro.url.searchParams.has('previa');
         }
         abrirPlayer(stories, inicio, pintar);
       });
-
-      // Botão "Receber avisos" do story: aciona a inscrição nas notificações
-      const pedirAvisos = () => {
-        if (location.hash !== '#receber-avisos') return;
-        history.replaceState(null, '', location.pathname + location.search);
-        document.querySelector<HTMLButtonElement>('#receber-avisos [data-botao]')?.click();
-      };
-      // Só pelo toque no story: o navegador exige um toque para pedir permissão de notificação
-      addEventListener('hashchange', pedirAvisos);
     </script>
     {!previa && (
       <script>
