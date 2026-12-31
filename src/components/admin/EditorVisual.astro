@@ -4,7 +4,7 @@ interface Props { name: string; valor?: string; rotulo?: string }
 const { name, valor = '', rotulo = 'Texto' } = Astro.props;
 ---
 <div data-editor-visual class="editor-caixa">
-  <span class="adm-rotulo">{rotulo}</span>
+  {rotulo && <span class="adm-rotulo">{rotulo}</span>}
   <div class="mt-1.5 overflow-hidden rounded-2xl border border-tinta/15 bg-white focus-within:border-laranja-500 focus-within:ring-2 focus-within:ring-laranja-100">
     <div data-barra-editor class="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 border-b border-tinta/10 bg-creme/95 px-2 py-1.5 backdrop-blur"></div>
     <p data-enviando hidden class="bg-laranja-50 px-4 py-1.5 text-xs font-bold text-laranja-800">Enviando imagem…</p>

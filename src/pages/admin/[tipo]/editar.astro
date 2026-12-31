@@ -8,6 +8,7 @@ import SeletorImagem from '../../../components/admin/SeletorImagem.astro';
 import EditorVisual from '../../../components/admin/EditorVisual.astro';
 import BuscarVersiculo from '../../../components/admin/BuscarVersiculo.astro';
 import { TIPOS } from '../../../lib/admin/conteudo';
+import CampoTexto from '../../../components/admin/CampoTexto.astro';
 import DiaHora from '../../../components/admin/DiaHora.astro';
 import { aplicarPublicacao, avisoSalvo, excluirConteudo, lerConteudo, salvarConteudo, type Publicacao } from '../../../lib/admin/conteudo-salvar';
 import { brParaUtc, fmtDataHora, todos, utcParaBr } from '../../../lib/admin/db';
@@ -112,49 +113,64 @@ if (dados.imagem) {
 
 const canais = await todos<{ id: number; nome: string }>('SELECT id, nome FROM canais ORDER BY id');
 const mensagens = id ? await mensagensDe(`${chaveTipo}/${id}`) : [];
+const situacao = jaNoSite ? ['No site', 'bg-green-50 text-green-700'] : modo === 'agendar' ? ['Agendado', 'bg-blue-50 text-blue-700'] : ['Rascunho', 'bg-tinta/5 text-tinta-suave'];
+const campo = (k: string) => tipo.campos.find((c) => c.k === k)!;
+const blog = chaveTipo === 'blog';
 const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
 ---
-<Admin titulo={id ? `Editar ${tipo.singular}` : `Novo ${tipo.singular}`}>
+<Admin titulo={(id && dados.titulo) || `Novo ${tipo.singular}`}>
+  <div slot="titulo" class="flex flex-wrap items-center gap-3">
+    <h1 class="text-2xl font-extrabold tracking-tight">{id ? 'Editar' : 'Novo'} {tipo.singular}</h1>
+    {id && <span class={`adm-selo ${situacao[1]}`}>{situacao[0]}</span>}
+  </div>
   <div slot="acoes" class="flex gap-2">
     {jaNoSite && <a href={`${tipo.url}${id}/`} target="_blank" class="btn btn-contorno"><Icone nome="olho" class="size-4" /> Ver no site</a>}
     <a href={`/admin/${chaveTipo}/`} class="btn btn-contorno">Voltar</a>
   </div>
   {erro && <p class="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{erro}</p>}
   <form method="post" enctype="multipart/form-data" id="editor-conteudo" data-tipo={chaveTipo} data-aguardar="Salvando…" class="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
-    <div class="min-w-0 space-y-6">
-    <div class="adm-card space-y-4">
-      <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-violet-50 to-laranja-50 p-3">
-        <span class="inline-flex items-center gap-1.5 text-sm font-bold"><Icone nome="brilho" class="size-4 text-violet-600" /> Assistente</span>
-        <button type="button" data-ia="texto" class="btn btn-contorno adm-btn-p">Formatar o texto</button>
-        <button type="button" data-ia="tudo" class="btn btn-escuro adm-btn-p">Formatar e preencher tudo</button>
-        <button type="button" data-desfazer hidden class="ml-auto text-xs font-bold text-laranja-700 underline">Desfazer</button>
-        <span data-ia-status class="w-full text-xs text-tinta-suave" hidden></span>
-      </div>
-      <EditorVisual name="corpo" valor={corpo} rotulo="Texto" />
-      <span class="adm-dica">Arraste ou cole imagens direto no texto. Para vídeos, use o botão Vídeo (link do YouTube ou arquivo).</span>
-    </div>
-      <div class="adm-card grid items-start gap-5 sm:grid-cols-2">
-        {!id && <label class="adm-rotulo">Endereço da página<input name="slug" class="adm-campo" placeholder="gerado a partir do título" /><span class="adm-dica">{tipo.url}<b>endereco</b>/</span></label>}
-        {tipo.campos.filter((c) => c.k !== 'data' && c.k !== 'rascunho').map((c) =>
-          c.tipo === 'imagem' ? (
-            <div><SeletorImagem name={c.k} valor={dados[c.k]} previa={previaImagem} rotulo={c.rotulo} modo="site" /></div>
-          ) : (
-            <label class:list={['adm-rotulo', c.tipo === 'area' && 'sm:col-span-2']}>
-              <span class="flex items-center justify-between gap-2">{c.rotulo}
-                {c.ia && <button type="button" data-ia={c.k} class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-violet-50" title="Sugerir com IA"><Icone nome="brilho" class="size-3.5" /> Sugerir</button>}
-              </span>
-              {c.k === 'versiculo' ? (
-                <span class="relative block">
-                  <input name={c.k} type="text" value={dados[c.k]} class="adm-campo !pr-12" data-campo={c.k} placeholder="Clique na lupa para escolher" />
-                  <button type="button" data-abrir-versiculo class="absolute top-1/2 right-1.5 mt-0.75 -translate-y-1/2 rounded-xl bg-laranja-500 p-2 text-tinta hover:bg-laranja-400" title="Procurar na Bíblia" aria-label="Procurar versículo na Bíblia"><Icone nome="busca" class="size-4" /></button>
-                </span>
-              ) : c.tipo === 'area' ? <textarea name={c.k} rows="3" class="adm-campo" data-campo={c.k}>{dados[c.k]}</textarea>
-                : <input name={c.k} type="text" value={dados[c.k]} class="adm-campo" data-campo={c.k} />}
-              {c.dica && <span class="adm-dica">{c.dica}</span>}
-            </label>
-          ),
-        )}
-      </div>
+    <div class="min-w-0 space-y-5">
+      <section class="adm-card space-y-5">
+        <CampoTexto c={campo('titulo')} valor={dados.titulo} grande />
+        {blog ? <CampoTexto c={campo('categoria')} valor={dados.categoria} /> : <CampoTexto c={campo('versiculo')} valor={dados.versiculo} />}
+      </section>
+
+      {blog && <section class="adm-card">
+        <h2 class="font-extrabold">Capa</h2>
+        <div class="mt-3 grid items-start gap-5 sm:grid-cols-2">
+          <SeletorImagem name="imagem" valor={dados.imagem} previa={previaImagem} rotulo={campo('imagem').rotulo} modo="site" />
+          <CampoTexto c={campo('imagemAlt')} valor={dados.imagemAlt} />
+        </div>
+      </section>}
+
+      <section class="adm-card">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="mr-auto font-extrabold">Texto</h2>
+          <button type="button" data-desfazer hidden class="px-2 text-xs font-bold text-laranja-700 underline">Desfazer</button>
+          <button type="button" data-ia="texto" class="btn btn-contorno adm-btn-p"><Icone nome="brilho" class="size-3.5 text-violet-600" /> Formatar texto</button>
+          <button type="button" data-ia="tudo" class="btn btn-contorno adm-btn-p" title="Formata o texto e preenche os outros campos"><Icone nome="brilho" class="size-3.5 text-violet-600" /> Preencher tudo</button>
+        </div>
+        <p data-ia-status class="mt-2 text-xs font-semibold text-violet-700" hidden></p>
+        <div class="mt-3"><EditorVisual name="corpo" valor={corpo} rotulo="" /></div>
+        <span class="adm-dica">Arraste ou cole imagens direto no texto.</span>
+      </section>
+
+      {!blog && <section class="adm-card space-y-5">
+        <h2 class="font-extrabold">Para terminar</h2>
+        <CampoTexto c={campo('oracao')} valor={dados.oracao} linhas={4} />
+        <CampoTexto c={campo('pergunta')} valor={dados.pergunta} />
+      </section>}
+
+      <section class="adm-card space-y-5">
+        <h2 class="font-extrabold">Divulgação e autor</h2>
+        <CampoTexto c={campo('descricao')} valor={dados.descricao} />
+        <div class="grid items-start gap-5 sm:grid-cols-2">
+          <CampoTexto c={campo('autor')} valor={dados.autor} />
+          {id
+            ? <div><span class="adm-rotulo">Endereço da página</span><p class="mt-1.5 rounded-xl bg-creme px-3.5 py-2.5 text-sm break-all text-tinta-suave">{tipo.url}{id}/</p></div>
+            : <label class="adm-rotulo">Endereço da página <span class="font-normal text-tinta-suave">(opcional)</span><input name="slug" class="adm-campo" placeholder="Em branco: sai do título" /></label>}
+        </div>
+      </section>
     </div>
 
     <div class="space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
@@ -265,6 +281,12 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
     for (const [k, val] of Object.entries(anterior)) { const el = campo(k); if (el) { el.value = val; el.dispatchEvent(new Event('input')); } }
     anterior = null; desfazer.hidden = true; status.textContent = 'Desfeito.';
   });
+
+  // Título: cresce com o texto, mas sem quebra de linha
+  const titulo = form.querySelector<HTMLTextAreaElement>('[data-uma-linha]')!;
+  titulo.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  titulo.addEventListener('input', () => { if (/\n/.test(titulo.value)) titulo.value = titulo.value.replace(/\s*\n\s*/g, ' '); });
+  if (!titulo.value) titulo.focus();
 
   // ---------- Versículo: confere na Bíblia do site e mostra o texto encontrado
   const vers = campo('versiculo') as HTMLInputElement | null;

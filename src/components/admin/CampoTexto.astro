@@ -1,0 +1,24 @@
+---
+// Um campo do editor de devocionais e blog, com "Sugerir" (IA) e, no versículo, a lupa da Bíblia. grande: o título.
+import Icone from '../Icone.astro';
+import type { Campo } from '../../lib/admin/conteudo';
+interface Props { c: Campo; valor?: string; grande?: boolean; linhas?: number; class?: string }
+const { c, valor = '', grande = false, linhas = 3, class: classe } = Astro.props;
+const id = `campo-${c.k}`;
+---
+<div class={classe}>
+  <div class="flex items-center justify-between gap-2">
+    <label for={id} class="adm-rotulo">{c.rotulo}{!c.obrigatorio && <span class="font-normal text-tinta-suave"> (opcional)</span>}</label>
+    {c.ia && <button type="button" data-ia={c.k} class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-violet-50" title="Sugerir com IA" aria-label={`Sugerir com IA: ${c.rotulo}`}><Icone nome="brilho" class="size-3.5" /> Sugerir</button>}
+  </div>
+  {grande ? (
+    <textarea id={id} name={c.k} rows="1" data-campo={c.k} data-uma-linha placeholder="Escreva o título" class="adm-campo field-sizing-content resize-none !py-3 !text-xl leading-snug font-extrabold tracking-tight placeholder:font-bold placeholder:text-tinta/30 sm:!text-2xl">{valor}</textarea>
+  ) : c.k === 'versiculo' ? (
+    <span class="relative block">
+      <input id={id} name={c.k} type="text" value={valor} class="adm-campo !pr-12" data-campo={c.k} placeholder="Clique na lupa para escolher" />
+      <button type="button" data-abrir-versiculo class="absolute top-1/2 right-1.5 mt-0.75 -translate-y-1/2 rounded-xl bg-laranja-500 p-2 text-tinta hover:bg-laranja-400" title="Procurar na Bíblia" aria-label="Procurar versículo na Bíblia"><Icone nome="busca" class="size-4" /></button>
+    </span>
+  ) : c.tipo === 'area' ? <textarea id={id} name={c.k} rows={linhas} class="adm-campo field-sizing-content" data-campo={c.k}>{valor}</textarea>
+    : <input id={id} name={c.k} type="text" value={valor} class="adm-campo" data-campo={c.k} />}
+  {c.dica && <span class="adm-dica">{c.dica}</span>}
+</div>
