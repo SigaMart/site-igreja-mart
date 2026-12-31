@@ -34,3 +34,34 @@
 .adm-vazio {
   @apply rounded-2xl border border-dashed border-tinta/15 p-10 text-center text-sm text-tinta-suave;
 }
+
+/* Menu lateral recolhido: só os ícones (no celular ele já abre e fecha pelo topo) */
+@media (width >= 64rem) {
+  .adm-menu {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(42 29 22 / 0.15) transparent;
+  }
+  html[data-menu='recolhido'] .adm-menu {
+    width: 4.5rem;
+    scrollbar-width: none;
+  }
+  /* Some da tela, mas continua sendo lido por leitores de tela */
+  html[data-menu='recolhido'] .adm-menu-texto {
+    @apply sr-only;
+  }
+  html[data-menu='recolhido'] .adm-menu summary {
+    justify-content: center;
+    padding: 1rem 0 0.25rem;
+  }
+  html[data-menu='recolhido'] .adm-menu nav a {
+    justify-content: center;
+    padding-block: 0.6rem;
+  }
+  html[data-menu='recolhido'] .adm-menu-botao {
+    top: 3.5rem;
+    right: 1rem;
+  }
+  html[data-menu='recolhido'] .adm-menu nav {
+    padding-top: 2.75rem;
+  }
+}

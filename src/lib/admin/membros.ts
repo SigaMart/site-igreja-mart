@@ -7,7 +7,7 @@ import {
 
 export type Membro = Record<Campo, string> & {
   id: number; interesses: string; anotacao: string; status: 'novo' | 'confirmado' | 'arquivado'; origem: string;
-  aceita_avisos: number; termos_versao: string | null; termos_em: string | null; pendente: string | null; criado_em: string; atualizado_em: string;
+  aceita_avisos: number; chefe_familia: number; termos_versao: string | null; termos_em: string | null; pendente: string | null; criado_em: string; atualizado_em: string;
 };
 export type Parente = { id: number; nome: string; sobrenome: string; parentesco: string; status: string };
 
@@ -21,7 +21,7 @@ export const nomeCompleto = (m: { nome: string; sobrenome: string }) => `${m.nom
 export const lerLista = (s: string | null): string[] => { try { const l = JSON.parse(s || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
 export const lerPendente = (s: string | null): Partial<Record<Campo | 'interesses' | 'aceita_avisos' | 'foto', string>> => { try { return JSON.parse(s || '{}') ?? {}; } catch { return {}; } };
 
-const TEM_FOTO = "EXISTS (SELECT 1 FROM membros_fotos f WHERE f.membro_id = m.id AND f.foto != '')";
+export const TEM_FOTO = "EXISTS (SELECT 1 FROM membros_fotos f WHERE f.membro_id = m.id AND f.foto != '')";
 const NOME_VALIDO = /^\p{L}[\p{L}\p{M}\s'’.-]*$/u;
 
 /** Confere e limpa os campos recebidos. Lança Error com uma mensagem para a pessoa quando algo está errado. */
@@ -277,9 +277,9 @@ export async function juntar(manter: number, remover: number, quem: string) {
   const pendente = { ...pendB, ...lerPendente(a.pendente) };
   const db = await banco();
   await db.batch([
-    db.prepare(`UPDATE membros SET ${NOMES_CAMPOS.map((c) => `${c} = ?`).join(', ')}, interesses = ?, anotacao = ?, status = ?, aceita_avisos = ?, termos_versao = ?, termos_em = ?, pendente = ?, atualizado_em = datetime('now') WHERE id = ?`)
+    db.prepare(`UPDATE membros SET ${NOMES_CAMPOS.map((c) => `${c} = ?`).join(', ')}, interesses = ?, anotacao = ?, status = ?, aceita_avisos = ?, chefe_familia = ?, termos_versao = ?, termos_em = ?, pendente = ?, atualizado_em = datetime('now') WHERE id = ?`)
       .bind(...NOMES_CAMPOS.map((c) => a[c] || b[c]), JSON.stringify(interesses), [a.anotacao, b.anotacao].filter(Boolean).join('\n'),
-        a.status === 'confirmado' || b.status === 'confirmado' ? 'confirmado' : a.status, a.aceita_avisos || b.aceita_avisos ? 1 : 0,
+        a.status === 'confirmado' || b.status === 'confirmado' ? 'confirmado' : a.status, a.aceita_avisos || b.aceita_avisos ? 1 : 0, a.chefe_familia || b.chefe_familia ? 1 : 0,
         a.termos_versao ?? b.termos_versao, a.termos_em ?? b.termos_em, Object.keys(pendente).length ? JSON.stringify(pendente) : null, manter),
     db.prepare('UPDATE OR IGNORE membros_vinculos SET membro_id = ? WHERE membro_id = ?').bind(manter, remover),
     db.prepare('UPDATE OR IGNORE membros_vinculos SET parente_id = ? WHERE parente_id = ?').bind(manter, remover),
@@ -333,6 +333,7 @@ export async function filtrarMembros(p: URLSearchParams, limite = 500) {
   const status = p.get('status') ?? '', q = p.get('q')?.trim() ?? '', relacao = p.get('relacao') ?? '', interesse = p.get('interesse') ?? '';
   const cond: string[] = [], params: unknown[] = [];
   if (status === 'pendente') cond.push("m.pendente IS NOT NULL AND m.status != 'arquivado'");
+  else if (status === 'chefe') cond.push("m.chefe_familia = 1 AND m.status != 'arquivado'");
   else if (Object.hasOwn(STATUS, status)) { cond.push('m.status = ?'); params.push(status); }
   else cond.push("m.status != 'arquivado'");
   if (relacao) { cond.push('m.relacao = ?'); params.push(relacao); }

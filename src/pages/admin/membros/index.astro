@@ -15,13 +15,14 @@ const membros = await filtrarMembros(p);
 const contagem = Object.fromEntries((await todos<{ status: string; n: number }>('SELECT status, COUNT(*) n FROM membros GROUP BY status')).map((x) => [x.status, x.n]));
 const ativos = (contagem.novo ?? 0) + (contagem.confirmado ?? 0);
 const pendentes = (await todos<{ n: number }>("SELECT COUNT(*) n FROM membros WHERE pendente IS NOT NULL AND status != 'arquivado'"))[0].n;
+const chefes = (await todos<{ n: number }>("SELECT COUNT(*) n FROM membros WHERE chefe_familia = 1 AND status != 'arquivado'"))[0].n;
 
 // Interesses mais citados, para o filtro
 const conta = new Map<string, number>();
 for (const m of await todos<{ interesses: string }>("SELECT interesses FROM membros WHERE status != 'arquivado' AND interesses != '[]'")) for (const i of lerLista(m.interesses)) conta.set(i, (conta.get(i) ?? 0) + 1);
 const interesses = [...conta].sort((a, b) => a[0].localeCompare(b[0]));
 
-const FILTROS = [['', 'Todos', ativos], ['novo', 'Novos', contagem.novo ?? 0], ['confirmado', 'Confirmados', contagem.confirmado ?? 0], ['pendente', 'Com dados para aprovar', pendentes], ['arquivado', 'Arquivados', contagem.arquivado ?? 0]] as const;
+const FILTROS = [['', 'Todos', ativos], ['novo', 'Novos', contagem.novo ?? 0], ['confirmado', 'Confirmados', contagem.confirmado ?? 0], ['chefe', 'Chefes de família', chefes], ['pendente', 'Com dados para aprovar', pendentes], ['arquivado', 'Arquivados', contagem.arquivado ?? 0]] as const;
 const comStatus = (s: string) => { const n = new URLSearchParams(p); n.delete('ok'); n.delete('erro'); if (s) n.set('status', s); else n.delete('status'); return `?${n}`; };
 ---
 <Admin titulo="Membros">
@@ -52,7 +53,7 @@ const comStatus = (s: string) => { const n = new URLSearchParams(p); n.delete('o
             return (
               <tr>
                 <td><div class="flex items-center gap-3"><AvatarMembro id={m.id} nome={m.nome} sobrenome={m.sobrenome} foto={!!m.tem_foto} /><div><a href={`/admin/membros/ficha/?id=${m.id}`} class="font-bold hover:underline">{nomeCompleto(m)}</a>
-                  <span class="block text-xs text-tinta-suave">{[anos !== null && `${anos} ${anos === 1 ? 'ano' : 'anos'}`, m.familia > 0 && `${m.familia} ${m.familia === 1 ? 'familiar' : 'familiares'}`].filter(Boolean).join(' · ')}</span></div></div></td>
+                  <span class="block text-xs text-tinta-suave">{[anos !== null && `${anos} ${anos === 1 ? 'ano' : 'anos'}`, m.familia > 0 && `${m.familia} ${m.familia === 1 ? 'familiar' : 'familiares'}`, !!m.chefe_familia && 'chefe de família'].filter(Boolean).join(' · ')}</span></div></div></td>
                 <td class="whitespace-nowrap">{m.telefone ? <a href={`https://wa.me/${m.telefone}`} target="_blank" rel="noopener" class="hover:underline">{fmtTelefone(m.telefone)}</a> : '-'}</td>
                 <td>{m.relacao || '-'}</td>
                 <td class="max-w-64 text-xs">{lista.slice(0, 3).join(', ')}{lista.length > 3 && ` e mais ${lista.length - 3}`}</td>

@@ -54,7 +54,7 @@ Em `/admin/` a equipe gerencia o site sem mexer em código:
 |---|---|---|
 | Calendário | Vários calendários de conteúdo (WhatsApp, Instagram, Dia a Dia…) e lembretes por WhatsApp | Banco D1 |
 | WhatsApp | Mensagens para grupos ou contatos (texto formatado, imagem, vídeo, áudio, arquivo), agora ou agendadas | Banco D1 + mídias no KV |
-| Membros | Cadastros do formulário `/cadastro/` (só por link ou QR code; salvo a cada etapa, endereço pelo CEP; foto opcional, visível só no painel), famílias, possíveis duplicados, planilha CSV, convite do grupo e proteção contra robôs (Cloudflare Turnstile) | Banco D1 |
+| Membros | Cadastros do formulário `/cadastro/` (só por link ou QR code; salvo a cada etapa, endereço pelo CEP; foto opcional, visível só no painel), famílias, dashboard, mapa de conexões e pessoas afastadas, possíveis duplicados, planilha CSV, convite do grupo e proteção contra robôs (Cloudflare Turnstile) | Banco D1 |
 | Contatos | Pessoas, etiquetas e importação em lote | Banco D1 |
 | Pedidos de oração | Pedidos enviados pelo site | Banco D1 |
 | Stories | Web Stories do site (aparecem na hora) | Banco D1 |

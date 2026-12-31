@@ -1,0 +1,151 @@
+---
+// Números dos membros: quantos são, quem chegou, perfil da igreja, aniversários e o que falta resolver.
+export const prerender = false;
+import Admin from '../../../layouts/Admin.astro';
+import Icone from '../../../components/Icone.astro';
+import AbasMembros from '../../../components/admin/AbasMembros.astro';
+import AvatarMembro from '../../../components/admin/AvatarMembro.astro';
+import ListaBarras from '../../../components/admin/ListaBarras.astro';
+import { um, utcParaBr } from '../../../lib/admin/db';
+import { nomeCompleto, SQL_DUPLICADOS } from '../../../lib/admin/membros';
+import { carregarConexoes, type Pessoa } from '../../../lib/admin/conexoes';
+import { OPCOES } from '../../../lib/membros';
+
+const { pessoas, grau, familias } = await carregarConexoes();
+const total = pessoas.length;
+const duplicados = (await um<{ n: number }>(`SELECT COUNT(*) n ${SQL_DUPLICADOS}`))!.n;
+const hoje = utcParaBr(new Date().toISOString()).slice(0, 10);
+const quantos = (f: (p: Pessoa) => unknown) => pessoas.filter(f).length;
+
+// Cadastros por mês, nos últimos 12 meses
+const porMes = new Map<string, number>();
+const [ano, mes] = hoje.split('-').map(Number);
+for (let i = 11; i >= 0; i--) porMes.set(new Date(Date.UTC(ano, mes - 1 - i, 1)).toISOString().slice(0, 7), 0);
+for (const p of pessoas) {
+  const k = utcParaBr(`${p.criado_em.replace(' ', 'T')}Z`).slice(0, 7);
+  if (porMes.has(k)) porMes.set(k, porMes.get(k)! + 1);
+}
+const meses = [...porMes].map(([k, n]) => {
+  const d = new Date(`${k}-15T12:00:00Z`);
+  return { n, curto: d.toLocaleDateString('pt-BR', { month: 'short', timeZone: 'UTC' }).replace('.', ''), longo: d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }) };
+});
+const maiorMes = Math.max(1, ...meses.map((m) => m.n));
+
+const contar = (valores: string[], max = 8) => {
+  const c = new Map<string, { nome: string; n: number }>();
+  for (const v of valores) if (v) { const k = v.toLowerCase(); c.set(k, { nome: c.get(k)?.nome ?? v, n: (c.get(k)?.n ?? 0) + 1 }); }
+  return [...c.values()].sort((a, b) => b.n - a.n).slice(0, max);
+};
+/** Na ordem das opções, com quem não respondeu no fim. */
+const porOpcao = (campo: 'sexo' | 'estado_civil' | 'relacao' | 'como_conheceu') =>
+  [...OPCOES[campo].map((o) => ({ nome: o, n: quantos((p) => p[campo] === o) })), { nome: 'Não informado', n: quantos((p) => !p[campo]) }].filter((x) => x.n);
+const FAIXAS = [['Crianças (até 11)', 0, 11], ['Adolescentes (12 a 17)', 12, 17], ['Jovens (18 a 29)', 18, 29], ['Adultos (30 a 59)', 30, 59], ['60 anos ou mais', 60, 200]] as const;
+const faixas = [...FAIXAS.map(([nome, de, ate]) => ({ nome, n: quantos((p) => p.idade !== null && p.idade >= de && p.idade <= ate) })), { nome: 'Não informado', n: quantos((p) => p.idade === null) }].filter((x) => x.n);
+
+// Aniversários de hoje até daqui a 30 dias
+const inicio = Date.parse(`${hoje}T00:00:00Z`);
+const aniversarios = pessoas.filter((p) => p.nascimento).map((p) => {
+  const [a, m, d] = p.nascimento.split('-').map(Number);
+  // 29 de fevereiro cai em 1º de março nos anos comuns
+  let quando = Date.UTC(ano, m - 1, d);
+  if (quando < inicio) quando = Date.UTC(ano + 1, m - 1, d);
+  const data = new Date(quando);
+  return { p, dias: Math.round((quando - inicio) / 86_400_000), faz: data.getUTCFullYear() - a, data: data.toISOString().slice(5, 10).split('-').reverse().join('/') };
+}).filter((x) => x.dias <= 30 && x.faz > 0).sort((a, b) => a.dias - b.dias);
+
+const batismo = pessoas.filter((p) => p.quer_batizar === 'Sim' || p.quer_batizar === 'Quero saber mais');
+const chefes = quantos((p) => p.chefe_familia);
+const isolados = quantos((p) => !grau.get(p.id));
+const novosMes = meses.at(-1)!.n;
+const NUMEROS = [
+  { rotulo: 'Pessoas', n: total, dica: novosMes ? `${novosMes} ${novosMes === 1 ? 'nova' : 'novas'} neste mês` : 'Nenhuma nova neste mês', href: '/admin/membros/' },
+  { rotulo: 'Membros', n: quantos((p) => p.relacao === 'Membro'), dica: `${quantos((p) => p.relacao === 'Congrega')} congregam`, href: '/admin/membros/?relacao=Membro' },
+  { rotulo: 'Famílias', n: familias.length, dica: `${chefes} ${chefes === 1 ? 'chefe' : 'chefes'} de família`, href: '/admin/membros/conexoes/#familias' },
+  { rotulo: 'Sem ligação', n: isolados, dica: 'sem família nem amigos', href: '/admin/membros/conexoes/#afastados' },
+];
+const RESOLVER = [
+  { n: quantos((p) => p.status === 'novo'), um: 'cadastro novo para confirmar', varios: 'cadastros novos para confirmar', href: '/admin/membros/?status=novo' },
+  { n: quantos((p) => p.pendente), um: 'cadastro com dados para aprovar', varios: 'cadastros com dados para aprovar', href: '/admin/membros/?status=pendente' },
+  { n: duplicados, um: 'possível duplicado', varios: 'possíveis duplicados', href: '/admin/membros/duplicados/' },
+  { n: familias.filter((f) => !f.temChefe).length, um: 'família sem chefe marcado', varios: 'famílias sem chefe marcado', href: '/admin/membros/conexoes/#familias' },
+].filter((x) => x.n);
+---
+<Admin titulo="Membros">
+  <AbasMembros atual="dashboard" />
+  {!total ? <p class="adm-vazio">Os números aparecem aqui assim que chegarem os primeiros cadastros.</p> : (
+  <div class="space-y-6">
+    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {NUMEROS.map((x) => (
+        <a href={x.href} class="adm-card transition hover:border-laranja-300">
+          <span class="block text-sm font-bold text-tinta-suave">{x.rotulo}</span>
+          <span class="mt-1 block text-3xl font-extrabold tracking-tight">{x.n.toLocaleString('pt-BR')}</span>
+          <span class="mt-1 block text-xs text-tinta-suave">{x.dica}</span>
+        </a>
+      ))}
+    </div>
+
+    <div class="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <section class="adm-card min-w-0">
+        <h2 class="font-extrabold">Cadastros por mês</h2>
+        <p class="text-sm text-tinta-suave">Últimos 12 meses</p>
+        <ol class="mt-5 flex h-48 items-stretch gap-1 sm:gap-2">
+          {meses.map((m) => (
+            <li class="group relative flex min-w-0 flex-1 flex-col items-center" tabindex="0" aria-label={`${m.longo}: ${m.n}`}>
+              <span class="flex w-full flex-1 flex-col items-center justify-end border-b border-tinta/15">
+                <span class="text-xs font-bold">{m.n || ''}</span>
+                <span class="mt-1 w-full max-w-6 rounded-t bg-laranja-500 group-hover:bg-laranja-600" style={`height:${(m.n / maiorMes) * 82}%`}></span>
+              </span>
+              <span class="mt-1.5 text-[0.68rem] text-tinta-suave">{m.curto}</span>
+              <span aria-hidden="true" class="pointer-events-none absolute -top-3 z-10 hidden rounded-lg bg-tinta px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white group-hover:block group-focus:block group-first:left-0 group-last:right-0">{m.longo}: {m.n}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section class="adm-card">
+        <h2 class="font-extrabold">Para resolver</h2>
+        {RESOLVER.length ? (
+          <ul class="mt-2 divide-y divide-tinta/8 text-sm">
+            {RESOLVER.map((x) => <li><a href={x.href} class="flex items-center gap-3 py-2.5 hover:underline"><b class="min-w-6 text-lg">{x.n}</b><span class="flex-1">{x.n === 1 ? x.um : x.varios}</span><Icone nome="seta" class="size-4 text-tinta-suave" /></a></li>)}
+          </ul>
+        ) : <p class="mt-2 flex items-center gap-2 text-sm text-tinta-suave"><Icone nome="check" class="size-4 text-green-700" /> Tudo em dia.</p>}
+      </section>
+    </div>
+
+    <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <ListaBarras titulo="Relação com a igreja" itens={porOpcao('relacao')} total={total} />
+      <ListaBarras titulo="Idade" itens={faixas} total={total} />
+      <ListaBarras titulo="Interesses mais citados" itens={contar(pessoas.flatMap((p) => p.interesses))} total={total} vazio="Ninguém informou interesses ainda." />
+      <ListaBarras titulo="Sexo" itens={porOpcao('sexo')} total={total} />
+      <ListaBarras titulo="Estado civil" itens={porOpcao('estado_civil')} total={total} />
+      <ListaBarras titulo="Como conheceu a MART" itens={porOpcao('como_conheceu')} total={total} />
+      <ListaBarras titulo="Bairros" itens={contar(pessoas.map((p) => p.bairro.trim()))} total={total} vazio="Ninguém informou o bairro ainda." />
+
+      <section class="adm-card">
+        <h2 class="font-extrabold">Aniversários</h2>
+        <p class="text-sm text-tinta-suave">Hoje e nos próximos 30 dias</p>
+        {aniversarios.length ? (
+          <ul class="mt-2 max-h-80 divide-y divide-tinta/8 overflow-y-auto text-sm">
+            {aniversarios.map(({ p, dias, faz, data }) => (
+              <li class="flex items-center gap-3 py-2.5"><AvatarMembro id={p.id} nome={p.nome} sobrenome={p.sobrenome} foto={!!p.tem_foto} />
+                <span class="min-w-0 flex-1"><a href={`/admin/membros/ficha/?id=${p.id}`} class="font-bold hover:underline">{nomeCompleto(p)}</a><span class="block text-xs text-tinta-suave">faz {faz} {faz === 1 ? 'ano' : 'anos'}</span></span>
+                <span class="shrink-0 text-right text-xs"><b class="block text-sm">{data}</b>{dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : `em ${dias} dias`}</span></li>
+            ))}
+          </ul>
+        ) : <p class="mt-2 text-sm text-tinta-suave">Nenhum aniversário nesse período.</p>}
+      </section>
+      <section class="adm-card">
+        <h2 class="font-extrabold">Interesse em batismo</h2>
+        {batismo.length ? (
+          <ul class="mt-2 max-h-80 divide-y divide-tinta/8 overflow-y-auto text-sm">
+            {batismo.map((p) => (
+              <li class="flex items-center gap-3 py-2.5"><AvatarMembro id={p.id} nome={p.nome} sobrenome={p.sobrenome} foto={!!p.tem_foto} />
+                <span class="min-w-0"><a href={`/admin/membros/ficha/?id=${p.id}`} class="font-bold hover:underline">{nomeCompleto(p)}</a><span class="block text-xs text-tinta-suave">{p.quer_batizar === 'Sim' ? 'Quer se batizar' : 'Quer saber mais'}</span></span></li>
+            ))}
+          </ul>
+        ) : <p class="mt-2 text-sm text-tinta-suave">Ninguém pediu ainda.</p>}
+      </section>
+    </div>
+    <p class="text-xs text-tinta-suave">Não conta os cadastros arquivados. Cada pessoa pode ter mais de um interesse.</p>
+  </div>
+  )}
+</Admin>
