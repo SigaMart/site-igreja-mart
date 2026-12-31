@@ -276,6 +276,7 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
     <script>
       import { lerNascimento, MAX_FAMILIARES, MAX_INTERESSES } from '../lib/membros';
       import { registrar } from '../scripts/estatisticas';
+      import { enderecoDoCep, fmtCep, type Endereco } from '../scripts/cep';
       import { prepararFoto } from '../scripts/foto';
 
       type Turnstile = { render: (el: HTMLElement, o: object) => string; reset: (id: string) => void };
@@ -358,30 +359,14 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
         if (apagando) return;
         const d = digitos(c.value);
         if (c.matches('[data-data]')) c.value = d.slice(0, 8).replace(/^(\d{2})(\d)/, '$1/$2').replace(/^(\d{2}\/\d{2})(\d)/, '$1/$2');
-        if (c.matches('[data-cep]')) c.value = d.slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
+        if (c.matches('[data-cep]')) c.value = fmtCep(d);
         if (c.matches('[data-cep]') && d.length === 8) buscarCep(d);
         if (c.matches('[data-telefone]') && !c.value.trim().startsWith('+') && d.length <= 11)
           c.value = d.length <= 2 ? d : d.length <= 6 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}`;
       });
 
-      // ---------- Endereço pelo CEP (ViaCEP e, se falhar, BrasilAPI). Sem resposta, a pessoa digita normalmente.
-      type Endereco = { rua: string; bairro: string; cidade: string };
+      // ---------- Endereço pelo CEP. Sem resposta, a pessoa digita normalmente.
       let cepAtual = '', preenchido: Partial<Endereco> = {};
-      const consultar = async (url: string) => {
-        const r = await fetch(url, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: AbortSignal.timeout(6000) });
-        if (r.status === 404) return null;
-        if (!r.ok) throw new Error();
-        return r.json();
-      };
-      async function enderecoDoCep(cep: string): Promise<Endereco | null> {
-        try {
-          const d = await consultar(`https://viacep.com.br/ws/${cep}/json/`);
-          return !d || d.erro ? null : { rua: d.logradouro ?? '', bairro: d.bairro ?? '', cidade: d.localidade ?? '' };
-        } catch {
-          const d = await consultar(`https://brasilapi.com.br/api/cep/v1/${cep}`);
-          return d && { rua: d.street ?? '', bairro: d.neighborhood ?? '', cidade: d.city ?? '' };
-        }
-      }
       async function buscarCep(cep: string) {
         if (cep === cepAtual) return;
         cepAtual = cep;

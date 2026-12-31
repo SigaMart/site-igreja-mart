@@ -92,7 +92,7 @@ const anos = m ? idade(m.nascimento) : null;
 
 const GRUPOS: { titulo: string; campos: Campo[] }[] = [
   { titulo: 'Dados básicos', campos: ['nome', 'sobrenome', 'telefone', 'email', 'nascimento', 'sexo', 'estado_civil', 'profissao'] },
-  { titulo: 'Endereço', campos: ['endereco', 'bairro', 'cidade', 'cep'] },
+  { titulo: 'Endereço', campos: ['cep', 'endereco', 'bairro', 'cidade'] },
   { titulo: 'Igreja', campos: ['relacao', 'desde', 'como_conheceu', 'igreja_anterior', 'aceitou_jesus', 'batizado', 'quer_batizar'] },
 ];
 const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).join(', ');
@@ -166,8 +166,9 @@ const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).jo
                 {c in OPCOES ? (
                   <select name={c} class="adm-campo"><option value=""></option>{OPCOES[c as keyof typeof OPCOES].map((o) => <option selected={val(c) === o}>{o}</option>)}</select>
                 ) : (
-                  <input name={c} value={val(c)} maxlength={c === 'telefone' ? 25 : CAMPOS[c][1]} required={c === 'nome' || c === 'sobrenome'} type={c === 'nascimento' ? 'date' : c === 'email' ? 'email' : c === 'telefone' ? 'tel' : 'text'} class="adm-campo" autocomplete="off" />
+                  <input name={c} value={val(c)} maxlength={c === 'telefone' ? 25 : CAMPOS[c][1]} required={c === 'nome' || c === 'sobrenome'} type={c === 'nascimento' ? 'date' : c === 'email' ? 'email' : c === 'telefone' ? 'tel' : 'text'} class="adm-campo" autocomplete="off" inputmode={c === 'cep' ? 'numeric' : undefined} placeholder={c === 'cep' ? '00000-000' : undefined} />
                 )}
+                {c === 'cep' && <span class="adm-dica" data-situacao-cep aria-live="polite">Digite o CEP e preenchemos o endereço.</span>}
               </label>
             ))}
           </div>
@@ -244,7 +245,39 @@ const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).jo
 </Admin>
 
 <script>
+  import { enderecoDoCep, fmtCep } from '../../../scripts/cep';
   import { prepararFoto } from '../../../scripts/foto';
+
+  // ---------- Endereço pelo CEP
+  const campoCep = document.querySelector<HTMLInputElement>('input[name=cep]')!, formFicha = campoCep.form!, avisoCep = formFicha.querySelector<HTMLElement>('[data-situacao-cep]')!;
+  const daFicha = (nome: string) => formFicha.querySelector<HTMLInputElement>(`[name=${nome}]`)!;
+  const cepInicial = campoCep.value.replace(/\D/g, '');
+  let cepAtual = daFicha('endereco').value ? cepInicial : '';
+  campoCep.addEventListener('input', async (ev) => {
+    const cep = campoCep.value.replace(/\D/g, '').slice(0, 8);
+    if (!(ev as InputEvent).inputType?.startsWith('delete')) campoCep.value = fmtCep(cep);
+    if (cep.length < 8 || cep === cepAtual) return;
+    cepAtual = cep;
+    avisoCep.textContent = 'Buscando o endereço…';
+    let e;
+    try { e = await enderecoDoCep(cep); } catch {
+      if (cepAtual === cep) { cepAtual = ''; avisoCep.textContent = 'Não conseguimos buscar agora. Preencha o endereço.'; }
+      return;
+    }
+    if (cepAtual !== cep) return; // já digitou outro CEP
+    if (!e) { avisoCep.textContent = 'CEP não encontrado. Confira ou preencha o endereço.'; return; }
+    const campo = daFicha('endereco'), virgula = campo.value.indexOf(','), numero = virgula < 0 ? '' : campo.value.slice(virgula + 1).trim();
+    const mesmaRua = campo.value.slice(0, virgula < 0 ? undefined : virgula).trim().toLowerCase() === e.rua.toLowerCase();
+    // O número continua se é a mesma rua ou se a ficha só não tinha CEP; ao mudar de endereço, o número antigo sai
+    const fica = mesmaRua || !cepInicial ? numero : '';
+    if (e.rua) campo.value = `${e.rua}, ${fica}`;
+    if (e.bairro) daFicha('bairro').value = e.bairro;
+    if (e.cidade) daFicha('cidade').value = e.cidade;
+    avisoCep.textContent = !e.rua ? 'Este CEP é geral. Confira a rua e o bairro.' : fica ? 'Endereço preenchido. Confira o número.' : 'Endereço preenchido. Falta só o número.';
+    if (document.activeElement === campoCep) { campo.focus(); campo.setSelectionRange(campo.value.length, campo.value.length); }
+  });
+  // Ficou sem número: não grava a vírgula solta
+  formFicha.addEventListener('submit', () => { const c = daFicha('endereco'); c.value = c.value.replace(/[,\s]+$/, ''); });
 
   // ---------- Cargo: "Outro" abre o campo para escrever
   const formCargo = document.querySelector<HTMLFormElement>('[data-form-cargo]');
