@@ -7,4 +7,4 @@ import { cartao } from '../../lib/textos-site';
 
 const lista = (await getCollection('devocionais', publicado)).sort((a, b) => +b.data.data - +a.data.data);
 ---
-<ListaDevocionais lista={await Promise.all(lista.map(cartao))} vHoje={passagem(lista[0].data.versiculo)} />
+<ListaDevocionais lista={await Promise.all(lista.map(cartao))} vHoje={lista[0] ? passagem(lista[0].data.versiculo) : null} />

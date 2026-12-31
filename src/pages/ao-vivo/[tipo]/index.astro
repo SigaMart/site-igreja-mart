@@ -10,4 +10,4 @@ if (tipo !== 'blog' && tipo !== 'devocionais') return new Response('Não encontr
 const lista = await listaAoVivo(tipo, Astro.url);
 const verso = tipo === 'devocionais' && lista[0] ? await passagemDoSite(lista[0].versiculo, Astro.url) : null;
 ---
-{tipo === 'blog' ? <ListaBlog posts={lista} /> : <ListaDevocionais lista={lista} vHoje={verso!} />}
+{tipo === 'blog' ? <ListaBlog posts={lista} /> : <ListaDevocionais lista={lista} vHoje={verso} />}
