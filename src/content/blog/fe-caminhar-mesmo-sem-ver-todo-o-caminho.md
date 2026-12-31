@@ -5,7 +5,6 @@ descricao: "Uma reflexão sobre o que a Bíblia ensina a respeito da fé verdade
 data: "2026-12-31T16:15:00-03:00"
 imagem: ../../assets/fotos/mart/maos-erguidas.jpg
 imagemAlt: "Pessoas adorando com as mãos erguidas na Igreja MART"
-rascunho: true
 ---
 
 <p>Todos nós já passamos por momentos em que o próximo passo parecia incerto. Nessas horas, é comum confundirmos fé com um simples pensamento positivo — a esperança vaga de que "tudo vai dar certo". Mas a Bíblia apresenta a fé de uma forma muito mais firme e profunda.</p>
