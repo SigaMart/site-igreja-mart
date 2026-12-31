@@ -47,7 +47,7 @@ export async function perguntarJson<T>(sistema: string, usuario: string): Promis
 
 // ---------- Assistente de conteúdo (devocionais e blog)
 
-const ESTILO = `Você ajuda a equipe da Igreja MART (Ministério Apostólico Restauração do Templo), em São Caetano do Sul.
+export const ESTILO = `Você ajuda a equipe da Igreja MART (Ministério Apostólico Restauração do Templo), em São Caetano do Sul.
 Escreva em português do Brasil, com tom acolhedor, simples e próximo, como uma conversa. Nada de jargão "evangeliquês",
 nada de exageros, emojis ou frases de efeito vazias. Não invente fatos, histórias ou citações que não estejam no texto.
 Versículos: use a referência no formato "Livro capítulo:versículo" (ex.: "Salmos 23:1-3").`;
@@ -57,7 +57,8 @@ export type CamposConteudo = {
   texto?: string; titulo?: string; descricao?: string; versiculo?: string; oracao?: string; pergunta?: string; categoria?: string;
 };
 
-const INSTRUCOES: Record<string, string> = {
+/** O que cada campo precisa ter (a IA do painel e as orientações do MCP usam). */
+export const CAMPOS_IA: Record<string, string> = {
   texto: `"texto": o texto principal reorganizado e formatado em Markdown. Corrija ortografia, pontuação e quebras de linha,
 divida em parágrafos curtos, use **negrito** com moderação para as ideias principais e subtítulos "## " só se o texto for longo.
 Mantenha a voz, o conteúdo e o tamanho do autor: não resuma, não acrescente ideias novas. Não repita o título nem o versículo no começo.
@@ -81,7 +82,7 @@ export async function assistenteConteudo(campos: CamposConteudo, alvo: string) {
   const sistema = `${ESTILO}
 
 Você está editando um ${tipoNome}. Responda SOMENTE com um objeto JSON com as chaves pedidas:
-${pedir.map((k) => INSTRUCOES[k]).join('\n')}
+${pedir.map((k) => CAMPOS_IA[k]).join('\n')}
 
 Os campos que o autor já preencheu são a intenção dele: respeite-os e mantenha tudo coerente entre si.
 ${alvo === 'tudo' ? 'Campos já preenchidos (exceto o texto) devem ser mantidos, só com correções de ortografia e pontuação.' : 'Se o campo pedido já tiver conteúdo, melhore-o mantendo a ideia.'}`;

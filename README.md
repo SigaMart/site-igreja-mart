@@ -87,6 +87,7 @@ O endereço `https://igrejamart.com.br/mcp` deixa um assistente (Claude, ChatGPT
 - **Conectar:** no assistente, adicione um conector com esse endereço, entre com o login do painel e escolha *Acesso total* ou *Só consulta*. No Claude Code: `claude mcp add --transport http painel-mart https://igrejamart.com.br/mcp`.
 - **Acompanhar ou encerrar:** Configurações → Assistentes (MCP). Trocar a senha ou excluir o usuário também encerra as conexões dele.
 - **Confirmação:** enviar mensagens, excluir e outras ações sem volta só acontecem na segunda chamada, com `confirmar=true`, depois de o assistente mostrar o que vai fazer.
+- **Orientações:** a ferramenta `orientacoes` ensina ao assistente o tom, os campos e o passo a passo de blog, devocionais, mensagens e stories. Para mudar, edite `src/lib/mcp/orientacoes.ts` (o estilo geral fica em `src/lib/admin/ia.ts`).
 - **Código:** `src/lib/mcp/` (`oauth.ts`: login; `servidor.ts`: protocolo; `ferramentas/`: uma por área). As ferramentas usam as mesmas funções das telas (`src/lib/admin/`). Função nova no painel: crie a ferramenta no arquivo da área.
 - **Testar no computador:** `npm run build` e `npx wrangler dev -c dist/server/wrangler.json`. No `astro dev`, os endereços `/mcp` e `/oauth/*` não respondem.
 

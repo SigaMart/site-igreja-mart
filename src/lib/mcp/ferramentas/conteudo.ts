@@ -1,8 +1,9 @@
 // Devocionais, blog, assistente de IA e Bíblia.
 import { z } from 'astro/zod';
-import { fmtDataHora, todos, utcParaBr } from '../../admin/db';
+import { fmtDataHora, utcParaBr } from '../../admin/db';
 import { corrigirVersiculos, lerCorrecoes, textoOriginal, type LivroPublicado } from '../../admin/biblia-correcoes';
 import { TIPOS } from '../../admin/conteudo';
+import { listarConteudo } from '../../admin/conteudo-lista';
 import { excluirConteudo, lerConteudo, salvarConteudo } from '../../admin/conteudo-salvar';
 import { listar, slugificar } from '../../admin/github';
 import { assistenteConteudo, sugerirMensagem, type CamposConteudo } from '../../admin/ia';
@@ -14,8 +15,6 @@ import { dataHora, existe, ferramenta, limite, opcional, texto, type Contexto } 
 type Tipo = 'devocionais' | 'blog';
 const tipo = z.enum(['devocionais', 'blog']);
 const slug = z.string().max(150).regex(/^[a-z0-9][a-z0-9-]*$/, 'Use o id de conteudo_listar').describe('Id (endereço) do texto, de conteudo_listar');
-type Item = { id: string; titulo: string; data: string; rascunho: boolean };
-const publicados = (ctx: Contexto) => lerAsset<Record<string, Item[]>>(ctx.url, '/dados/conteudo.json').catch(() => ({}) as Record<string, Item[]>);
 const camposIA = { tipo, texto: opcional.texto('Texto principal', 60_000), titulo: opcional.texto('Título', 200), descricao: opcional.texto('Resumo', 600), versiculo: opcional.texto('Referência do versículo', 100), oracao: opcional.texto('Oração', 4000), pergunta: opcional.texto('Pergunta', 500), categoria: opcional.texto('Categoria', 80) };
 
 const referencia = (t: string) => {
@@ -29,17 +28,14 @@ const DEMORA = 'O site atualiza em cerca de 2 minutos.';
 
 export const CONTEUDO = [
   ferramenta({
-    nome: 'conteudo_listar', titulo: 'Devocionais e blog', tipo: 'leitura', externo: true, descricao: 'Lista os devocionais ou os textos do blog, dos mais novos para os mais antigos, com a data e se é rascunho ou está agendado.', entrada: { tipo, busca: opcional.texto('Parte do título ou do endereço', 100), limite: limite(50, 300) },
+    nome: 'conteudo_listar', titulo: 'Devocionais e blog', tipo: 'leitura', externo: true, descricao: 'Lista os devocionais ou os textos do blog, dos mais novos para os mais antigos, com a data e a situação: no site, publicando (até 2 minutos), agendado ou rascunho.', entrada: { tipo, busca: opcional.texto('Parte do título ou do endereço', 100), limite: limite(50, 300) },
     executar: async (a, ctx) => {
-      const t = TIPOS[a.tipo], doSite = (await publicados(ctx))[a.tipo] ?? [], porId = new Map(doSite.map((p) => [p.id, p]));
-      let ids: string[], aviso: string | undefined;
-      try { ids = (await listar(t.pasta)).filter((x) => x.name.endsWith('.md')).map((x) => x.name.slice(0, -3)); } catch (e) { ids = doSite.map((p) => p.id); aviso = `Lista do último site publicado: não consegui ler o GitHub (${(e as Error).message.slice(0, 150)}).`; }
-      const agenda = new Map((await todos<{ caminho: string; quando: string }>('SELECT caminho, quando FROM publicacoes WHERE feito = 0')).map((p) => [p.caminho, p.quando]));
-      const lista = ids.map((id) => ({ id, ...porId.get(id) })).filter((x) => !a.busca || semAcento(`${x.titulo ?? ''} ${x.id}`).includes(semAcento(a.busca))).sort((x, y) => (y.data ?? '9999').localeCompare(x.data ?? '9999'));
-      return { total: lista.length, aviso, textos: lista.slice(0, a.limite).map((x) => {
-        const quando = agenda.get(`${t.url}${x.id}/`);
-        return { id: x.id, titulo: x.titulo ?? '(ainda não publicado)', data: x.data && utcParaBr(new Date(x.data).toISOString()), rascunho: !!x.rascunho, ...(quando && { agendado_para: utcParaBr(quando) }), endereco: `${ctx.origem}${t.url}${x.id}/` };
-      }) };
+      const { textos, erro } = await listarConteudo(a.tipo, ctx.url);
+      const lista = textos.filter((x) => !a.busca || semAcento(`${x.titulo} ${x.id}`).includes(semAcento(a.busca)));
+      return {
+        total: lista.length, ...(erro && { aviso: `Lista do último site publicado: não consegui ler o GitHub (${erro.slice(0, 150)}).` }),
+        textos: lista.slice(0, a.limite).map((x) => ({ id: x.id, titulo: x.titulo, data: x.quando && utcParaBr(x.quando), situacao: x.situacao, endereco: `${ctx.origem}${TIPOS[a.tipo].url}${x.id}/` })),
+      };
     },
   }),
   ferramenta({
@@ -48,10 +44,10 @@ export const CONTEUDO = [
   }),
   ferramenta({
     nome: 'conteudo_salvar', titulo: 'Publicar ou alterar devocional ou texto', tipo: 'escrita', externo: true,
-    descricao: 'Sem id cria; com id altera só os campos enviados. Vai para o site em cerca de 2 minutos, ou na data marcada, se for futura. Devocional exige titulo, versiculo (só a referência: o texto vem da Bíblia do site), descricao, data, oracao, pergunta e texto. Blog exige titulo, categoria, descricao, data, imagem, imagemAlt e texto.',
+    descricao: 'Antes de escrever, leia orientacoes. Sem id cria; com id altera só os campos enviados. Vai para o site em cerca de 2 minutos, ou na data marcada, se for futura; sem data, publica agora. Devocional exige titulo, versiculo (só a referência: o texto vem da Bíblia do site), descricao, oracao, pergunta e texto. Blog exige titulo, categoria, descricao, imagem, imagemAlt e texto.',
     entrada: {
       tipo, id: slug.optional(), titulo: opcional.texto('Título', 200), texto: z.string().max(200_000).optional().describe('Texto em Markdown, sem repetir o título'), descricao: opcional.texto('Resumo de 1 ou 2 frases, para o Google e o WhatsApp', 600),
-      data: dataHora('Quando aparece no site (devocionais costumam sair às 06:20)').optional(), autor: opcional.texto('Autor; em branco usa o nome da equipe', 120), rascunho: opcional.sim('Não aparece no site'),
+      data: dataHora('Só para marcar dia e hora; em branco publica agora (devocionais costumam sair às 06:20)').optional(), autor: opcional.texto('Autor; em branco usa o nome da equipe', 120), rascunho: opcional.sim('true só se a pessoa pedir rascunho: o texto fica guardado e NÃO aparece no site. false publica um rascunho'),
       versiculo: opcional.texto('Devocional: referência, ex.: Salmos 23:1-3', 100), oracao: opcional.texto('Devocional: oração', 4000), pergunta: opcional.texto('Devocional: pergunta para refletir', 500),
       categoria: opcional.texto('Blog: categoria', 80), imagem: opcional.texto('Blog: capa de uma foto do site (capa_blog, de fotos_listar)', 300), imagem_arquivo: campoArquivo('Blog: capa nova, em JPG, PNG ou WebP de até 8 MB').optional(), imagemAlt: opcional.texto('Blog: o que aparece na capa', 300),
       endereco: opcional.texto('Endereço desejado ao criar; em branco sai do título', 150),
@@ -65,12 +61,18 @@ export const CONTEUDO = [
       if (a.versiculo) dados.versiculo = formatarReferencia(referencia(a.versiculo));
       if (a.imagem && !/^\.\.\/\.\.\/assets\/fotos\/[\w./-]+$/.test(a.imagem)) throw new Error('Em "imagem", use o campo capa_blog de fotos_listar. Para uma foto nova, use imagem_arquivo.');
       if (a.imagem && a.imagem.slice(6).includes('..')) throw new Error('Endereço da imagem inválido.');
+      if (a.imagem) {
+        // Capa que não existe derruba a publicação do site inteiro
+        const partes = a.imagem.slice('../../'.length).split('/'), arquivo = partes.pop();
+        if (!(await listar(`src/${partes.join('/')}`)).some((x) => x.name === arquivo)) throw new Error('Essa foto não existe no site. Escolha outra em fotos_listar e copie o campo capa_blog.');
+      }
+      if (!dados.data) dados.data = utcParaBr(new Date().toISOString());
       if (!atual) {
         const s = slugificar(a.endereco || a.titulo || '');
         if (s && (await lerConteudo(t, s))) throw new Error(`Já existe um ${t.singular} com o endereço "${s}". Para alterar, envie id="${s}"; para criar outro, informe um endereco diferente.`);
       }
       const r = await salvarConteudo(t, a.id ?? '', dados, a.texto ?? atual?.corpo ?? '', a.imagem_arquivo ? await lerArquivo(a.imagem_arquivo, ctx) : null, a.endereco ?? '');
-      return { id: r.slug, endereco: `${ctx.origem}${t.url}${r.slug}/`, situacao: dados.rascunho ? 'Rascunho: não aparece no site.' : r.futuro ? `Agendado: aparece no site em ${fmtDataHora(r.quandoUtc)}.` : DEMORA };
+      return { id: r.slug, titulo: dados.titulo, endereco: `${ctx.origem}${t.url}${r.slug}/`, situacao: dados.rascunho ? `Guardado como RASCUNHO: não aparece no site. Diga isso à pessoa e pergunte se quer publicar; para publicar, chame conteudo_salvar com id="${r.slug}" e rascunho=false.` : r.futuro ? `Agendado: aparece no site em ${fmtDataHora(r.quandoUtc)}.` : `Publicado. ${DEMORA} Até lá o endereço ainda não abre.` };
     },
   }),
   ferramenta({

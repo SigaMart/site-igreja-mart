@@ -1,13 +1,21 @@
 // Resumo do painel, estatísticas do site e arquivos.
+import { z } from 'astro/zod';
 import { fmtDataHora, todos, um, utcParaBr } from '../../admin/db';
 import { guardarMidia, lerAsset } from '../../admin/midia';
 import { somarDias, hojeBr } from '../../admin/redes';
 import { campoArquivo, lerArquivo } from '../arquivos';
+import { ESTILO_GERAL, ORIENTACOES } from '../orientacoes';
 import { ferramenta, limite, opcional, periodo } from '../tipos';
 
 const n = async (sql: string, ...p: unknown[]) => (await um<{ n: number }>(sql, ...p))?.n ?? 0;
 
 export const GERAL = [
+  ferramenta({
+    nome: 'orientacoes', titulo: 'Orientações da igreja', tipo: 'leitura',
+    descricao: 'Como a igreja escreve e publica: tom, tamanho, campos, capa, versículos e o passo a passo. Leia ANTES de criar ou reescrever texto do blog, devocional, mensagem, notificação ou story.',
+    entrada: { assunto: z.enum(['blog', 'devocionais', 'mensagens', 'stories']) },
+    executar: async (a) => `${ESTILO_GERAL}\n\n${ORIENTACOES[a.assunto as keyof typeof ORIENTACOES]}`,
+  }),
   ferramenta({
     nome: 'painel_resumo', titulo: 'Resumo do painel', tipo: 'leitura',
     descricao: 'Data e hora atuais em Brasília e o que precisa de atenção: pedidos de oração e cadastros novos, dados de membros para aprovar, envios agendados e os próximos itens do calendário.',
