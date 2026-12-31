@@ -112,7 +112,7 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
 
         <!-- 2 -->
         <section data-etapa={ETAPAS[1]} hidden class="space-y-5 pt-5">
-          <div><h2 class="titulo" tabindex="-1">Onde você mora?</h2><p class="mt-2 text-tinta-suave">O básico já está salvo. Daqui para a frente tudo é opcional, e cada etapa é salva quando você continua.</p></div>
+          <div><h2 class="titulo" tabindex="-1">Onde você mora?</h2><p class="mt-2 text-tinta-suave">O básico já está salvo. Daqui para a frente tudo é <b class="text-tinta">opcional</b>, e cada etapa é salva quando você continua.</p></div>
           <div class="grid gap-5 sm:grid-cols-[10rem_1fr] sm:items-end">
             <label class="rot">CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" placeholder="00000-000" class="campo" data-cep /></label>
             <p class="text-sm text-tinta-suave sm:pb-3.5" data-situacao-cep aria-live="polite">Digite o CEP e preenchemos o endereço.</p>
@@ -126,8 +126,8 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
             <label class="rot">Cidade<input name="cidade" maxlength={CAMPOS.cidade[1]} autocomplete="address-level2" class="campo" /></label>
           </div>
           <div class="grid gap-5 sm:grid-cols-2">
-            <label class="rot">Estado civil<select name="estado_civil" class="campo"><option value="">Selecione</option>{OPCOES.estado_civil.map((o) => <option>{o}</option>)}</select></label>
-            <label class="rot">Profissão<input name="profissao" maxlength={CAMPOS.profissao[1]} autocomplete="organization-title" class="campo" /></label>
+            <label class="rot"><span>Estado civil <i>opcional</i></span><select name="estado_civil" class="campo"><option value="">Selecione</option>{OPCOES.estado_civil.map((o) => <option>{o}</option>)}</select></label>
+            <label class="rot"><span>Profissão <i>opcional</i></span><input name="profissao" maxlength={CAMPOS.profissao[1]} autocomplete="organization-title" class="campo" /></label>
           </div>
         </section>
 
