@@ -1,0 +1,15 @@
+---
+// Um quadradinho por pessoa (acima de 100 pessoas, cada um vale 1%).
+import { corDe, repartir, type Item } from '../../../lib/admin/graficos';
+interface Props { itens: Item[]; opcoes: readonly string[]; total: number }
+const { itens, opcoes, total } = Astro.props;
+const partes = Math.min(100, total), quantos = repartir(itens, partes);
+const lado = partes <= 12 ? 'size-10 rounded-xl' : partes <= 40 ? 'size-6 rounded-md' : 'size-4 rounded';
+---
+<div class="mt-4 flex flex-wrap gap-1" aria-hidden="true">
+  {itens.flatMap((x, i) => Array.from({ length: quantos[i] }, () => <span class={lado} style={`background:${corDe(opcoes, x.nome)}`} title={`${x.nome}: ${x.n}`}></span>))}
+</div>
+<ul class="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
+  {itens.map((x) => <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm" style={`background:${corDe(opcoes, x.nome)}`}></span>{x.nome} <b>{x.n}</b></li>)}
+</ul>
+<p class="mt-2 text-xs text-tinta-suave">{total > 100 ? 'Cada quadradinho vale 1% das pessoas' : 'Cada quadradinho é uma pessoa'}</p>

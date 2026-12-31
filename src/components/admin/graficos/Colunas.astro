@@ -1,0 +1,14 @@
+---
+// Colunas em pé, para categorias que têm ordem (faixas de idade).
+interface Props { itens: { nome: string; dica: string; n: number }[] }
+const { itens } = Astro.props;
+const maior = Math.max(1, ...itens.map((x) => x.n));
+---
+<ol class="mt-4 flex gap-1">
+  {itens.map((x) => (
+    <li class="min-w-0 flex-1 text-center" title={`${x.nome}, ${x.dica}: ${x.n}`}>
+      <span class="flex h-32 flex-col items-center justify-end border-b border-tinta/15"><b class="text-sm">{x.n}</b><span class="mt-1 w-full max-w-6 rounded-t bg-[#1a9c74]" style={`height:${(x.n / maior) * 80}%`}></span></span>
+      <span class="mt-1.5 block text-[0.68rem] font-bold tracking-tight">{x.nome}</span><span class="block text-[0.68rem] leading-tight text-tinta-suave">{x.dica}</span>
+    </li>
+  ))}
+</ol>

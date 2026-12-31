@@ -1,0 +1,17 @@
+---
+// Bolhas: a área acompanha a quantidade.
+import type { Item } from '../../../lib/admin/graficos';
+interface Props { itens: Item[] }
+const { itens } = Astro.props;
+const maior = Math.max(1, ...itens.map((x) => x.n));
+const bolhas = itens.map((x) => ({ ...x, d: Math.max(8, Math.round(Math.sqrt(x.n / maior) * 92)) }));
+---
+<ul class="mt-4 flex flex-wrap items-end justify-center gap-x-4 gap-y-4 text-center text-sm">
+  {bolhas.map((x) => (
+    <li class="flex max-w-28 flex-col items-center" title={`${x.nome}: ${x.n}`}>
+      {x.d < 30 && <b>{x.n}</b>}
+      <span class="flex items-center justify-center rounded-full bg-[#2a78d6] font-extrabold text-white" style={`width:${x.d}px;height:${x.d}px`}>{x.d >= 30 && x.n}</span>
+      <span class="mt-1.5 text-xs leading-tight wrap-anywhere">{x.nome}</span>
+    </li>
+  ))}
+</ul>

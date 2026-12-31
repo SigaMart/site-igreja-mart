@@ -6,6 +6,13 @@ import Icone from '../../../components/Icone.astro';
 import AbasMembros from '../../../components/admin/AbasMembros.astro';
 import AvatarMembro from '../../../components/admin/AvatarMembro.astro';
 import ListaBarras from '../../../components/admin/ListaBarras.astro';
+import Aneis from '../../../components/admin/graficos/Aneis.astro';
+import Bolhas from '../../../components/admin/graficos/Bolhas.astro';
+import Colunas from '../../../components/admin/graficos/Colunas.astro';
+import Pessoas from '../../../components/admin/graficos/Pessoas.astro';
+import Quadradinhos from '../../../components/admin/graficos/Quadradinhos.astro';
+import Rosca from '../../../components/admin/graficos/Rosca.astro';
+import { SEM_RESPOSTA } from '../../../lib/admin/graficos';
 import { um, utcParaBr } from '../../../lib/admin/db';
 import { nomeCompleto, SQL_DUPLICADOS } from '../../../lib/admin/membros';
 import { aniversariantes, carregarConexoes, type Pessoa } from '../../../lib/admin/conexoes';
@@ -30,6 +37,9 @@ const meses = [...porMes].map(([k, n]) => {
   return { n, curto: d.toLocaleDateString('pt-BR', { month: 'short', timeZone: 'UTC' }).replace('.', ''), longo: d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }) };
 });
 const maiorMes = Math.max(1, ...meses.map((m) => m.n));
+// Linha dos meses, em % da área do gráfico (sobra espaço em cima para o número)
+const xMes = (i: number) => ((i + 0.5) / 12) * 100, yMes = (n: number) => 100 - (n / maiorMes) * 82;
+const linha = meses.map((m, i) => `${i ? 'L' : 'M'}${xMes(i)} ${yMes(m.n)}`).join(' ');
 
 const contar = (valores: string[], max = 8) => {
   const c = new Map<string, { nome: string; n: number }>();
@@ -38,9 +48,11 @@ const contar = (valores: string[], max = 8) => {
 };
 /** Na ordem das opções, com quem não respondeu no fim. */
 const porOpcao = (campo: 'sexo' | 'estado_civil' | 'relacao' | 'como_conheceu') =>
-  [...OPCOES[campo].map((o) => ({ nome: o, n: quantos((p) => p[campo] === o) })), { nome: 'Não informado', n: quantos((p) => !p[campo]) }].filter((x) => x.n);
-const FAIXAS = [['Crianças (até 11)', 0, 11], ['Adolescentes (12 a 17)', 12, 17], ['Jovens (18 a 29)', 18, 29], ['Adultos (30 a 59)', 30, 59], ['60 anos ou mais', 60, 200]] as const;
-const faixas = [...FAIXAS.map(([nome, de, ate]) => ({ nome, n: quantos((p) => p.idade !== null && p.idade >= de && p.idade <= ate) })), { nome: 'Não informado', n: quantos((p) => p.idade === null) }].filter((x) => x.n);
+  [...OPCOES[campo].map((o) => ({ nome: o, n: quantos((p) => p[campo] === o) })), { nome: SEM_RESPOSTA, n: quantos((p) => !p[campo]) }].filter((x) => x.n);
+const FAIXAS = [['Crianças', 'até 11', 0, 11], ['Adolesc.', '12 a 17', 12, 17], ['Jovens', '18 a 29', 18, 29], ['Adultos', '30 a 59', 30, 59], ['Idosos', '60+', 60, 200]] as const;
+const faixas = FAIXAS.map(([nome, dica, de, ate]) => ({ nome, dica, n: quantos((p) => p.idade !== null && p.idade >= de && p.idade <= ate) }));
+const semIdade = quantos((p) => p.idade === null);
+const cargos = contar(pessoas.map((p) => p.cargo), 12), bairros = contar(pessoas.map((p) => p.bairro.trim()), 6);
 
 // Aniversários de hoje até daqui a 30 dias
 const aniversarios = aniversariantes(pessoas, hoje, 30);
@@ -80,18 +92,25 @@ const RESOLVER = [
       <section class="adm-card min-w-0">
         <h2 class="font-extrabold">Cadastros por mês</h2>
         <p class="text-sm text-tinta-suave">Últimos 12 meses</p>
-        <ol class="mt-5 flex h-48 items-stretch gap-1 sm:gap-2">
-          {meses.map((m) => (
-            <li class="group relative flex min-w-0 flex-1 flex-col items-center" tabindex="0" aria-label={`${m.longo}: ${m.n}`}>
-              <span class="flex w-full flex-1 flex-col items-center justify-end border-b border-tinta/15">
-                <span class="text-xs font-bold">{m.n || ''}</span>
-                <span class="mt-1 w-full max-w-6 rounded-t bg-laranja-500 group-hover:bg-laranja-600" style={`height:${(m.n / maiorMes) * 82}%`}></span>
-              </span>
-              <span class="mt-1.5 text-[0.68rem] text-tinta-suave">{m.curto}</span>
-              <span aria-hidden="true" class="pointer-events-none absolute -top-3 z-10 hidden rounded-lg bg-tinta px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white group-hover:block group-focus:block group-first:left-0 group-last:right-0">{m.longo}: {m.n}</span>
-            </li>
-          ))}
-        </ol>
+        <div class="relative mt-5">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-x-0 top-0 h-40 w-full" aria-hidden="true">
+            <path d={`${linha} L${xMes(11)} 100 L${xMes(0)} 100 Z`} fill="#fb8300" fill-opacity=".12" />
+            <path d={linha} fill="none" stroke="#dd6d00" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+          </svg>
+          <ol class="relative flex">
+            {meses.map((m, i) => (
+              <li class="group relative min-w-0 flex-1 text-center" tabindex="0" aria-label={`${m.longo}: ${m.n}`}>
+                <span class="relative block h-40 border-b border-tinta/15">
+                  <span class="absolute inset-y-0 left-1/2 hidden w-px bg-tinta/15 group-hover:block group-focus:block"></span>
+                  <span class="absolute left-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-laranja-600 ring-2 ring-white" style={`top:${yMes(m.n)}%`}></span>
+                  {m.n > 0 && (i === 11 || m.n === maiorMes) && <b class="absolute left-1/2 -translate-x-1/2 text-xs" style={`bottom:${100 - yMes(m.n) + 5}%`}>{m.n}</b>}
+                </span>
+                <span class="mt-1.5 block text-[0.68rem] text-tinta-suave">{m.curto}</span>
+                <span aria-hidden="true" class="pointer-events-none absolute -top-4 left-1/2 z-10 hidden -translate-x-1/2 rounded-lg bg-tinta px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white group-first:left-0 group-first:translate-x-0 group-last:right-0 group-last:left-auto group-last:translate-x-0 group-hover:block group-focus:block">{m.longo}: {m.n}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
       <section class="adm-card">
         <h2 class="font-extrabold">Para resolver</h2>
@@ -103,17 +122,43 @@ const RESOLVER = [
       </section>
     </div>
 
-    <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-      <ListaBarras titulo="Relação com a igreja" itens={porOpcao('relacao')} total={total} />
-      <ListaBarras titulo="Cargos na igreja" itens={contar(pessoas.map((p) => p.cargo), 12)} total={total} vazio="Nenhum cargo definido ainda. Defina na ficha de cada pessoa." />
-      <ListaBarras titulo="Idade" itens={faixas} total={total} />
-      <ListaBarras titulo="Interesses mais citados" itens={contar(pessoas.flatMap((p) => p.interesses))} total={total} vazio="Ninguém informou interesses ainda." />
-      <ListaBarras titulo="Sexo" itens={porOpcao('sexo')} total={total} />
-      <ListaBarras titulo="Estado civil" itens={porOpcao('estado_civil')} total={total} />
-      <ListaBarras titulo="Como conheceu a MART" itens={porOpcao('como_conheceu')} total={total} />
-      <ListaBarras titulo="Bairros" itens={contar(pessoas.map((p) => p.bairro.trim()))} total={total} vazio="Ninguém informou o bairro ainda." />
+    <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-6">
+      <section class="adm-card min-w-0 lg:col-span-2">
+        <h2 class="font-extrabold">Relação com a igreja</h2>
+        <Rosca itens={porOpcao('relacao')} opcoes={OPCOES.relacao} total={total} unidade={total === 1 ? 'pessoa' : 'pessoas'} />
+      </section>
+      <section class="adm-card min-w-0 lg:col-span-2">
+        <h2 class="font-extrabold">Idade</h2>
+        <Colunas itens={faixas} />
+        {semIdade > 0 && <p class="mt-3 text-xs text-tinta-suave">{semIdade} sem data de nascimento</p>}
+      </section>
+      <section class="adm-card min-w-0 md:max-lg:col-span-2 lg:col-span-2">
+        <h2 class="font-extrabold">Homens e mulheres</h2>
+        <Pessoas itens={porOpcao('sexo')} total={total} />
+      </section>
+      <div class="min-w-0 *:h-full lg:col-span-3"><ListaBarras titulo="Interesses mais citados" itens={contar(pessoas.flatMap((p) => p.interesses))} total={total} vazio="Ninguém informou interesses ainda." /></div>
+      <section class="adm-card min-w-0 lg:col-span-3">
+        <h2 class="font-extrabold">Cargos na igreja</h2>
+        {cargos.length ? (
+          <ul class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {cargos.map((c) => <li><a href={`/admin/membros/?cargo=${encodeURIComponent(c.nome)}`} class="flex h-full items-center gap-3 rounded-2xl bg-laranja-50 p-3.5 transition hover:bg-laranja-100"><b class="text-2xl font-extrabold text-laranja-800">{c.n}</b><span class="min-w-0 text-sm leading-tight font-semibold wrap-anywhere">{c.nome}</span></a></li>)}
+          </ul>
+        ) : <p class="mt-2 text-sm text-tinta-suave">Nenhum cargo definido ainda. Defina na ficha de cada pessoa.</p>}
+      </section>
+      <section class="adm-card min-w-0 lg:col-span-2">
+        <h2 class="font-extrabold">Estado civil</h2>
+        <Quadradinhos itens={porOpcao('estado_civil')} opcoes={OPCOES.estado_civil} total={total} />
+      </section>
+      <section class="adm-card min-w-0 lg:col-span-2">
+        <h2 class="font-extrabold">Como conheceu a MART</h2>
+        <Aneis itens={porOpcao('como_conheceu')} total={total} />
+      </section>
+      <section class="adm-card min-w-0 md:max-lg:col-span-2 lg:col-span-2">
+        <h2 class="font-extrabold">Bairros</h2>
+        {bairros.length ? <Bolhas itens={bairros} /> : <p class="mt-2 text-sm text-tinta-suave">Ninguém informou o bairro ainda.</p>}
+      </section>
 
-      <section class="adm-card">
+      <section class="adm-card min-w-0 lg:col-span-3">
         <h2 class="font-extrabold">Aniversários</h2>
         <p class="text-sm text-tinta-suave">Hoje e nos próximos 30 dias</p>
         {aniversarios.length ? (
@@ -126,7 +171,7 @@ const RESOLVER = [
           </ul>
         ) : <p class="mt-2 text-sm text-tinta-suave">Nenhum aniversário nesse período.</p>}
       </section>
-      <section class="adm-card">
+      <section class="adm-card min-w-0 lg:col-span-3">
         <h2 class="font-extrabold">Interesse em batismo</h2>
         {batismo.length ? (
           <ul class="mt-2 max-h-80 divide-y divide-tinta/8 overflow-y-auto text-sm">
