@@ -3,27 +3,18 @@
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
-import { todos, executar, utcParaBr, brParaUtc } from '../../../lib/admin/db';
+import { todos, utcParaBr, brParaUtc } from '../../../lib/admin/db';
+import { excluirCalendario, salvarCalendario } from '../../../lib/admin/calendario';
 
 type Cal = { id: number; nome: string; cor: string };
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const t = (k: string) => String(f.get(k) ?? '').trim();
   if (t('acao') === 'calendario' && t('nome')) {
-    if (Number(t('id'))) await executar('UPDATE calendarios SET nome = ?, cor = ? WHERE id = ?', t('nome'), t('cor') || '#f97316', Number(t('id')));
-    else {
-      // Cor sorteada (de preferência uma que ainda não está em uso); dá para trocar depois
-      const PALETA = ['#2563eb', '#7c3aed', '#db2777', '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#0d9488', '#0891b2', '#4f46e5', '#c026d3', '#65a30d'];
-      const usadas = new Set((await todos<{ cor: string }>('SELECT cor FROM calendarios')).map((c) => c.cor.toLowerCase()));
-      const livres = PALETA.filter((c) => !usadas.has(c));
-      const opcoes = livres.length ? livres : PALETA;
-      await executar('INSERT INTO calendarios (nome, cor, ordem) VALUES (?, ?, 99)', t('nome'), opcoes[Math.floor(Math.random() * opcoes.length)]);
-    }
+    const id = Number(t('id')) || 0;
+    await salvarCalendario(id, t('nome'), id ? t('cor') : '');
   }
-  if (t('acao') === 'excluir-calendario') {
-    await executar('DELETE FROM eventos WHERE calendario_id = ?', Number(t('id')));
-    await executar('DELETE FROM calendarios WHERE id = ?', Number(t('id')));
-  }
+  if (t('acao') === 'excluir-calendario') await excluirCalendario(Number(t('id')));
   return Astro.redirect(`/admin/calendario/${Astro.url.search}`);
 }
 

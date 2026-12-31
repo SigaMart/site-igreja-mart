@@ -1,0 +1,81 @@
+---
+// Autoriza um assistente de IA (MCP) a usar o painel em nome de quem está logado. O middleware exige o login antes.
+export const prerender = false;
+import '../../styles/global.css';
+import '../../styles/admin.css';
+import { um } from '../../lib/admin/db';
+import { criarCodigo, enderecoVolta, lerPedido } from '../../lib/mcp/oauth';
+
+const lido = await lerPedido(Astro.url);
+if ('volta' in lido) return Astro.redirect(lido.volta);
+const pedido = 'pedido' in lido ? lido.pedido : null;
+let erro = 'erro' in lido ? lido.erro : '';
+
+const eu = await um<{ id: number; nome: string; email: string }>('SELECT id, nome, email FROM usuarios WHERE id = ?', Astro.locals.usuario!.id);
+if (!eu) return Astro.redirect('/admin/entrar/?sair=1');
+
+if (pedido && Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  const voltar = (d: Record<string, string>) => Astro.redirect(enderecoVolta(pedido.redirect, pedido.state, Astro.url, d), 303);
+  if (f.get('acao') !== 'autorizar') return voltar({ error: 'access_denied', error_description: 'A pessoa nao autorizou.' });
+  // Quem pediu só consulta não recebe mais do que isso
+  const escopo = f.get('acesso') === 'total' && pedido.escopo === 'painel' ? 'painel' : 'painel:leitura';
+  return voltar({ code: await criarCodigo(pedido, eu.id, escopo) });
+}
+
+const destino = pedido ? new URL(pedido.redirect) : null;
+const noComputador = destino && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(destino.hostname);
+// (Referrer-Policy: com "no-referrer" o navegador mandaria Origin: null e o Astro recusaria o formulário.)
+// Ninguém pode pôr esta tela dentro de outro site para enganar o clique
+Astro.response.headers.set('X-Frame-Options', 'DENY');
+Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+Astro.response.headers.set('Referrer-Policy', 'same-origin');
+---
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Autorizar assistente · Painel MART</title>
+    <link rel="icon" href="/favicon-32.png" />
+  </head>
+  <body class="flex min-h-screen items-center justify-center bg-creme p-4 font-sans text-tinta antialiased">
+    {!pedido ? (
+      <main class="adm-card w-full max-w-md">
+        <h1 class="text-xl font-extrabold">Não foi possível conectar</h1>
+        <p class="mt-2 text-sm text-tinta-suave">{erro}</p>
+        <a href="/admin/" class="btn btn-contorno mt-5">Ir para o painel</a>
+      </main>
+    ) : (
+      <form method="post" class="adm-card w-full max-w-md space-y-5">
+        <div>
+          <img src="/marca/logo.png" alt="" class="h-9 w-auto" />
+          <h1 class="mt-4 text-xl leading-snug font-extrabold wrap-anywhere">Permitir que {pedido.cliente.nome} use o painel?</h1>
+          <p class="mt-1.5 text-sm text-tinta-suave">Você está como <b class="text-tinta">{eu.nome}</b> ({eu.email}). O assistente vai agir em seu nome.</p>
+        </div>
+        <fieldset class="space-y-2 text-sm">
+          <legend class="adm-rotulo mb-2">O que ele pode fazer</legend>
+          {pedido.escopo === 'painel' && (
+            <label class="flex cursor-pointer gap-3 rounded-xl border border-tinta/10 p-3.5 has-checked:border-laranja-400 has-checked:bg-laranja-50">
+              <input type="radio" name="acesso" value="total" checked class="mt-0.5 accent-laranja-500" />
+              <span><b>Acesso total</b><span class="block text-tinta-suave">Consultar, criar, alterar e excluir em todas as áreas, inclusive enviar mensagens.</span></span>
+            </label>
+          )}
+          <label class="flex cursor-pointer gap-3 rounded-xl border border-tinta/10 p-3.5 has-checked:border-laranja-400 has-checked:bg-laranja-50">
+            <input type="radio" name="acesso" value="consulta" checked={pedido.escopo !== 'painel'} class="mt-0.5 accent-laranja-500" />
+            <span><b>Só consulta</b><span class="block text-tinta-suave">Ver as informações, sem mudar nada.</span></span>
+          </label>
+        </fieldset>
+        <div class="rounded-xl bg-creme px-4 py-3 text-sm">
+          <p>Dados de membros, pedidos de oração e conversas que ele consultar são enviados para a empresa do assistente.</p>
+          <p class="mt-2">Ao autorizar, você volta para <b class="wrap-anywhere">{noComputador ? 'um programa neste computador' : destino!.host || destino!.protocol.replace(':', '')}</b>. Só continue se foi você quem começou esta conexão.</p>
+        </div>
+        <div class="flex gap-3">
+          <button name="acao" value="recusar" class="btn btn-contorno flex-1">Cancelar</button>
+          <button name="acao" value="autorizar" class="btn btn-primario flex-1">Autorizar</button>
+        </div>
+      </form>
+    )}
+  </body>
+</html>

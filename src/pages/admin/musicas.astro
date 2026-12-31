@@ -4,8 +4,10 @@
 export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
 import Icone from '../../components/Icone.astro';
-import { todos, um, executar } from '../../lib/admin/db';
-import { guardarMidia, apagarMidia, baixarAudio, LIMITE_MB } from '../../lib/admin/midia';
+import { todos, executar } from '../../lib/admin/db';
+import { baixarAudio, LIMITE_MB } from '../../lib/admin/midia';
+import { excluirAudio, guardarAudio, limparCacheMusicas, salvarAudio, salvarTrecho } from '../../lib/admin/musicas';
+import { mover } from '../../lib/admin/ordem';
 
 type Audio = { id: number; titulo: string; artista: string | null; chave: string; mime: string; duracao: number; trechos: number };
 type Trecho = { id: number; titulo: string; artista: string | null; chave: string; inicio: number; fim: number; ativo: number; ordem: number; audio_id: number; audio_titulo: string | null };
@@ -29,22 +31,18 @@ if (Astro.request.method === 'POST') {
   const seg = (k: string) => Math.max(0, Number(txt(k).replace(',', '.')) || 0);
   const voltar = txt('voltar');
   // A lista do site fica 1 minuto em cache: limpa para a mudança aparecer na hora
-  await (globalThis as unknown as { caches?: { default: Cache } }).caches?.default.delete(new URL('/api/musicas/', Astro.url).href).catch(() => {});
+  await limparCacheMusicas(Astro.url);
   try {
     // ----- Biblioteca (áudios brutos)
     if (acao === 'enviar') {
       let arq = f.get('arquivo') as File | null;
       if (!arq?.size && txt('link')) arq = await baixarAudio(txt('link'));
       if (!arq?.size) throw new Error('Arraste o arquivo de áudio ou cole um link.');
-      if (!arq.type.startsWith('audio/')) throw new Error('O arquivo precisa ser de áudio (MP3 ou M4A).');
-      const m = await guardarMidia(arq);
-      const titulo = txt('titulo') || arq.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
-      const r = await executar('INSERT INTO audios (titulo, artista, chave, mime, duracao) VALUES (?, ?, ?, ?, ?)', titulo, txt('artista'), m.chave, m.mime, seg('duracao'));
-      return ir('', { audio: r.meta.last_row_id, ok: 'Áudio enviado. Agora marque o trecho e salve.' });
+      const novo = await guardarAudio(arq, { titulo: txt('titulo'), artista: txt('artista'), duracao: seg('duracao') });
+      return ir('', { audio: novo, ok: 'Áudio enviado. Agora marque o trecho e salve.' });
     }
     if (acao === 'audio-salvar') {
-      await executar('UPDATE audios SET titulo = ?, artista = ? WHERE id = ?', txt('titulo') || 'Sem título', txt('artista'), audioId);
-      await executar('UPDATE musicas SET artista = ? WHERE audio_id = ?', txt('artista'), audioId);
+      await salvarAudio(audioId, txt('titulo'), txt('artista'));
       return ir('', { audio: audioId, ok: 'Dados do áudio salvos.' });
     }
     if (acao === 'duracao') {
@@ -52,25 +50,18 @@ if (Astro.request.method === 'POST') {
       return new Response(null, { status: 204 });
     }
     if (acao === 'audio-excluir') {
-      const a = await um<Audio>('SELECT * FROM audios WHERE id = ?', audioId);
-      await executar('DELETE FROM musicas WHERE audio_id = ?', audioId);
-      await executar('DELETE FROM audios WHERE id = ?', audioId);
-      await apagarMidia(a?.chave);
+      await excluirAudio(audioId);
       return ir('', { ok: 'Áudio e trechos excluídos.' });
     }
 
     // ----- Trechos
-    let inicio = seg('inicio'), fim = seg('fim');
-    if (fim && fim <= inicio) fim = 0;
+    const trecho = { titulo: txt('titulo'), inicio: seg('inicio'), fim: seg('fim'), ativo: !!f.get('ativo') };
     if (acao === 'trecho-novo' || (acao === 'trecho-salvar' && !id)) {
-      const a = await um<Audio>('SELECT * FROM audios WHERE id = ?', audioId);
-      if (!a) throw new Error('Áudio não encontrado.');
-      await executar('INSERT INTO musicas (audio_id, titulo, artista, chave, mime, inicio, fim, ativo, ordem) VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM musicas))',
-        a.id, txt('titulo') || a.titulo, a.artista ?? '', a.chave, a.mime, inicio, fim, f.get('ativo') ? 1 : 0);
-      return ir('', { audio: a.id, ok: 'Trecho salvo.' });
+      await salvarTrecho(0, audioId, trecho);
+      return ir('', { audio: audioId, ok: 'Trecho salvo.' });
     }
     if (acao === 'trecho-salvar') {
-      await executar('UPDATE musicas SET titulo = ?, inicio = ?, fim = ?, ativo = ? WHERE id = ?', txt('titulo') || 'Sem título', inicio, fim, f.get('ativo') ? 1 : 0, id);
+      await salvarTrecho(id, audioId, trecho);
       return ir('', { audio: audioId, ok: 'Alterações salvas.' });
     }
     if (acao === 'trecho-ativo') {
@@ -85,9 +76,7 @@ if (Astro.request.method === 'POST') {
       return ir(p.toString(), { ok: 'Trecho excluído.' });
     }
     if (acao === 'subir' || acao === 'descer') {
-      const lista = await todos<Trecho>('SELECT id, ordem FROM musicas ORDER BY ordem, id');
-      const i = lista.findIndex((m) => m.id === id), j = acao === 'subir' ? i - 1 : i + 1;
-      if (i >= 0 && lista[j]) { [lista[i], lista[j]] = [lista[j], lista[i]]; for (const [n, m] of lista.entries()) await executar('UPDATE musicas SET ordem = ? WHERE id = ?', n + 1, m.id); }
+      await mover('musicas', id, acao === 'subir' ? -1 : 1);
       return ir(voltar);
     }
   } catch (e) {

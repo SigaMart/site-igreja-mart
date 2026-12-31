@@ -3,32 +3,18 @@
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
-import { banco, todos, executar } from '../../../lib/admin/db';
-import { limparCacheStories } from '../../../lib/admin/stories';
-import { lerAsset } from '../../../lib/admin/midia';
-import type { Story } from '../../../scripts/stories/tipos';
+import { todos, executar } from '../../../lib/admin/db';
+import { importarStoriesPadrao, limparCacheStories } from '../../../lib/admin/stories';
+import { mover } from '../../../lib/admin/ordem';
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   const id = Number(f.get('id'));
   switch (f.get('acao')) {
-    case 'importar': {
-      const padrao = await lerAsset<Story[]>(Astro.url, '/dados/stories-padrao.json');
-      const db = await banco();
-      await db.batch(padrao.map((s, i) => db.prepare('INSERT OR IGNORE INTO stories (chave, titulo, capa, slides, ordem) VALUES (?,?,?,?,?)')
-        .bind(s.id, s.titulo, s.capa, JSON.stringify(s.slides), i + 1)));
-      break;
-    }
+    case 'importar': await importarStoriesPadrao(Astro.url); break;
     case 'ativo': await executar('UPDATE stories SET ativo = 1 - ativo WHERE id = ?', id); break;
     case 'subir':
-    case 'descer': {
-      const lista = await todos<{ id: number }>('SELECT id FROM stories ORDER BY ordem, id');
-      const i = lista.findIndex((s) => s.id === id), j = f.get('acao') === 'subir' ? i - 1 : i + 1;
-      if (i >= 0 && j >= 0 && j < lista.length) [lista[i], lista[j]] = [lista[j], lista[i]];
-      const db = await banco();
-      await db.batch(lista.map((s, k) => db.prepare('UPDATE stories SET ordem = ? WHERE id = ?').bind(k + 1, s.id)));
-      break;
-    }
+    case 'descer': await mover('stories', id, f.get('acao') === 'subir' ? -1 : 1); break;
     case 'excluir': await executar('DELETE FROM stories WHERE id = ?', id); break;
   }
   await limparCacheStories(Astro.url);

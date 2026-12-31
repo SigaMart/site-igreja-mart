@@ -171,3 +171,23 @@ async function inserirDestinos(envioId: number, destinos: Map<string, string>) {
 
 /** Compatível com o uso antigo (lembretes do calendário). */
 export const criarEnvio = (f: FormData, eventoId: number | null = null) => salvarEnvio(f, { eventoId });
+
+// ---------- Ações sobre um envio (usadas pela tela do WhatsApp e pelo MCP)
+/** Para o que ainda não saiu. Devolve false se já não dava mais para cancelar. */
+export const cancelarEnvio = async (id: number) =>
+  (await executar("UPDATE envios SET status = 'cancelado' WHERE id = ? AND status IN ('agendado','enviando')", id)).meta.changes > 0;
+
+export async function reenviarErros(id: number) {
+  await executar("UPDATE envio_destinos SET status = 'pendente', erro = NULL WHERE envio_id = ? AND status = 'erro'", id);
+  await executar("UPDATE envios SET status = 'agendado', erros = 0, agendado_para = ? WHERE id = ?", new Date().toISOString(), id);
+}
+
+/** Apaga o envio e a mídia. Devolve false se ele está saindo neste momento (ou não existe). */
+export async function excluirEnvio(id: number) {
+  const e = await um<{ status: string; midia_chave: string | null }>('SELECT status, midia_chave FROM envios WHERE id = ?', id);
+  if (!e || e.status === 'enviando') return false;
+  await apagarMidia(e.midia_chave);
+  await executar('DELETE FROM envio_destinos WHERE envio_id = ?', id);
+  await executar('DELETE FROM envios WHERE id = ?', id);
+  return true;
+}

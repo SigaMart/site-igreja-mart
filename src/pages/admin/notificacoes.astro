@@ -4,8 +4,8 @@
 export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
 import Icone from '../../components/Icone.astro';
-import { todos, um, executar, brParaUtc, utcParaBr, fmtDataHora } from '../../lib/admin/db';
-import { processarPush } from '../../lib/admin/push';
+import { todos, um, executar, utcParaBr, fmtDataHora } from '../../lib/admin/db';
+import { criarAviso } from '../../lib/admin/push';
 
 const aqui = '/admin/notificacoes/';
 if (Astro.request.method === 'POST') {
@@ -15,20 +15,10 @@ if (Astro.request.method === 'POST') {
   try {
     switch (t('acao')) {
       case 'criar': {
-        const titulo = t('titulo').slice(0, 80), corpo = t('corpo').slice(0, 300);
-        if (!titulo || !corpo) throw new Error('Preencha o título e a mensagem.');
-        let url = t('url') || '/';
-        if (!/^(\/|https:\/\/)/.test(url)) url = '/' + url.replace(/^\/+/, '');
         const agendar = t('quando') === 'agendar';
         if (agendar && !t('agendado_para')) throw new Error('Escolha a data e a hora do envio.');
-        const quando = agendar ? brParaUtc(t('agendado_para')) : new Date().toISOString();
-        if (agendar && Date.parse(quando) < Date.now() - 60_000) throw new Error('Escolha uma data e hora no futuro.');
-        await executar('INSERT INTO push_envios (titulo, corpo, url, agendado_para) VALUES (?, ?, ?, ?)', titulo, corpo, url, quando);
-        if (!agendar) {
-          await processarPush();
-          return voltar('Aviso enviado. Se houver muitos inscritos, o restante sai no próximo minuto.');
-        }
-        return voltar(`Aviso agendado para ${fmtDataHora(quando)}.`);
+        const { quando } = await criarAviso({ titulo: t('titulo'), corpo: t('corpo'), url: t('url'), agendadoPara: agendar ? t('agendado_para') : '' });
+        return voltar(agendar ? `Aviso agendado para ${fmtDataHora(quando)}.` : 'Aviso enviado. Se houver muitos inscritos, o restante sai no próximo minuto.');
       }
       case 'cancelar':
         await executar("UPDATE push_envios SET status = 'cancelado' WHERE id = ? AND status = 'agendado'", Number(t('id')));

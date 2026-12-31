@@ -5,7 +5,8 @@ export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
 import Icone from '../../components/Icone.astro';
 import { todos, um, executar, lerConfig, gravarConfig, utcParaBr } from '../../lib/admin/db';
-import { BIO_DESCRICAO, ICONES_LINK, gerarCodigo, limparDestino, type Link } from '../../lib/admin/links';
+import { BIO_DESCRICAO, ICONES_LINK, adicionarBotao, type Link } from '../../lib/admin/links';
+import { mover } from '../../lib/admin/ordem';
 
 const volta = (msg: string, chave = 'ok') => Astro.redirect(`/admin/link-bio/?${chave}=${encodeURIComponent(msg)}`);
 
@@ -19,27 +20,16 @@ if (Astro.request.method === 'POST') {
       await gravarConfig('bio_destaque', t('destaque'));
       return volta('Textos salvos.');
     case 'adicionar': {
-      const destino = limparDestino(t('destino'));
-      if (!destino || !t('titulo')) return volta('Preencha o texto do botão e um endereço válido.', 'erro');
-      let codigo: string;
-      do codigo = gerarCodigo(); while (await um('SELECT 1 FROM links WHERE codigo = ?', codigo));
-      await executar("INSERT INTO links (codigo, destino, titulo, icone, bio, bio_ordem) VALUES (?,?,?,?,1,(SELECT COALESCE(MAX(bio_ordem), 0) + 1 FROM links WHERE bio = 1))",
-        codigo, destino, t('titulo'), t('icone') || 'link');
+      try { await adicionarBotao({ destino: t('destino'), titulo: t('titulo'), icone: t('icone') }); } catch (e) { return volta((e as Error).message, 'erro'); }
       return volta('Botão adicionado.');
     }
     case 'tirar':
       await executar('UPDATE links SET bio = 0 WHERE id = ?', id);
       return volta('Botão retirado do link bio. O link curto continua funcionando.');
     case 'cima':
-    case 'baixo': {
-      // Reordena todos os botões de 1 em diante e troca o escolhido com o vizinho
-      const lista = await todos<{ id: number }>('SELECT id FROM links WHERE bio = 1 ORDER BY bio_ordem, id');
-      const i = lista.findIndex((l) => l.id === id);
-      const j = t('acao') === 'cima' ? i - 1 : i + 1;
-      if (i >= 0 && j >= 0 && j < lista.length) [lista[i], lista[j]] = [lista[j], lista[i]];
-      for (const [n, l] of lista.entries()) await executar('UPDATE links SET bio_ordem = ? WHERE id = ?', n + 1, l.id);
+    case 'baixo':
+      await mover('bio', id, t('acao') === 'cima' ? -1 : 1);
       return Astro.redirect('/admin/link-bio/');
-    }
   }
 }
 

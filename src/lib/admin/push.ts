@@ -5,7 +5,7 @@
 // - Conteúdo criptografado conforme RFC 8291 (aes128gcm); assinatura VAPID conforme RFC 8292.
 // - Cada rodada do agendador manda para até POR_RODADA inscritos (limite de requisições do Worker).
 import { SITE } from '../../config/site';
-import { lerConfig, todos, um, executar } from './db';
+import { brParaUtc, lerConfig, todos, um, executar } from './db';
 
 const POR_RODADA = 40;
 const enc = new TextEncoder();
@@ -133,3 +133,16 @@ export async function gravarInscricao(s: { endpoint?: string; keys?: { p256dh?: 
 }
 
 export const removerInscricao = (endpoint: string) => executar('DELETE FROM push_inscricoes WHERE endpoint = ?', endpoint);
+
+/** Cria um aviso (tela de Notificações e MCP). `agendadoPara` em horário de Brasília; vazio = sai agora. */
+export async function criarAviso(d: { titulo: string; corpo: string; url: string; agendadoPara: string }) {
+  const titulo = d.titulo.slice(0, 80), corpo = d.corpo.slice(0, 300);
+  if (!titulo || !corpo) throw new Error('Preencha o título e a mensagem.');
+  let url = d.url || '/';
+  if (!/^(\/|https:\/\/)/.test(url)) url = '/' + url.replace(/^\/+/, '');
+  const quando = d.agendadoPara ? brParaUtc(d.agendadoPara) : new Date().toISOString();
+  if (d.agendadoPara && Date.parse(quando) < Date.now() - 60_000) throw new Error('Escolha uma data e hora no futuro.');
+  const r = await executar('INSERT INTO push_envios (titulo, corpo, url, agendado_para) VALUES (?, ?, ?, ?)', titulo, corpo, url, quando);
+  if (!d.agendadoPara) await processarPush();
+  return { id: Number(r.meta.last_row_id), quando };
+}

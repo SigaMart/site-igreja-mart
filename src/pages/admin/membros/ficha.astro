@@ -4,11 +4,11 @@ export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
 import AvatarMembro from '../../../components/admin/AvatarMembro.astro';
-import { banco, todos, um, executar, fmtDataHora, fmtSqlite } from '../../../lib/admin/db';
+import { todos, um, executar, fmtDataHora, fmtSqlite } from '../../../lib/admin/db';
 import {
-  detectarDuplicados, excluirMembro, gravarFoto, historico, inserir, lerLista, lerPendente, levarParaContatos, nomeCompleto, parentesDe,
-  validar, vincular, SQL_DUPLICADOS, STATUS, type Membro,
+  excluirMembro, gravarFoto, historico, lerLista, lerPendente, nomeCompleto, parentesDe, vincular, SQL_DUPLICADOS, STATUS, type Membro,
 } from '../../../lib/admin/membros';
+import { marcarChefe, mudarSituacao, resolverPendente, salvarFicha } from '../../../lib/admin/ficha';
 import { CAMPOS, INTERESSES, NOMES_CAMPOS, OPCOES, PARENTESCOS, fmtTelefone, idade, lerFoto, type Campo } from '../../../lib/membros';
 
 const id = Number(Astro.url.searchParams.get('id')) || 0;
@@ -26,24 +26,8 @@ if (Astro.request.method === 'POST') {
   if (acao === 'salvar') {
     const bruto = Object.fromEntries(NOMES_CAMPOS.map((c) => [c, t(c)]));
     try {
-      const d = validar({ ...bruto, interesses: t('interesses').split(',') }, false);
-      const avisos = f.get('aceita_avisos') ? 1 : 0;
-      if (m) {
-        await executar(`UPDATE membros SET ${NOMES_CAMPOS.map((c) => `${c} = ?`).join(', ')}, interesses = ?, anotacao = ?, aceita_avisos = ?, atualizado_em = datetime('now') WHERE id = ?`,
-          ...NOMES_CAMPOS.map((c) => d[c]), JSON.stringify(d.interesses), t('anotacao').slice(0, 4000), avisos, id);
-        const mudou = NOMES_CAMPOS.filter((c) => m[c] !== d[c]).map((c) => CAMPOS[c][0]);
-        if (mudou.length) await historico(id, quem, `Alterou: ${mudou.join(', ')}.`);
-        // Deixou de aceitar avisos: vale também para os envios de WhatsApp
-        if (m.aceita_avisos && !avisos && m.telefone) await executar('UPDATE contatos SET aceita_whatsapp = 0 WHERE telefone = ?', m.telefone);
-        await levarParaContatos(id);
-        await detectarDuplicados(id);
-        return ir(id, 'Cadastro salvo.');
-      }
-      const novo = await inserir(d, { origem: 'painel', status: 'confirmado', avisos, anotacao: t('anotacao').slice(0, 4000) });
-      await historico(novo, quem, 'Cadastrou pelo painel.');
-      await levarParaContatos(novo);
-      await detectarDuplicados(novo);
-      return ir(novo, 'Cadastro criado.');
+      const salvo = await salvarFicha(id, { ...(bruto as Record<Campo, string>), interesses: t('interesses').split(','), anotacao: t('anotacao'), aceita_avisos: !!f.get('aceita_avisos') }, quem);
+      return ir(salvo, m ? 'Cadastro salvo.' : 'Cadastro criado.');
     } catch (e) {
       erro = (e as Error).message;
       digitado = { ...bruto, interesses: t('interesses'), anotacao: t('anotacao'), aceita_avisos: t('aceita_avisos') };
@@ -51,34 +35,16 @@ if (Astro.request.method === 'POST') {
   } else if (m) {
     switch (acao) {
       case 'confirmado': case 'arquivado': case 'novo':
-        await executar("UPDATE membros SET status = ?, atualizado_em = datetime('now') WHERE id = ?", acao, id);
-        await historico(id, quem, acao === 'confirmado' ? 'Confirmou o cadastro.' : acao === 'arquivado' ? 'Arquivou o cadastro.' : 'Reativou o cadastro.');
-        await levarParaContatos(id);
-        if (acao === 'novo') await detectarDuplicados(id);
+        await mudarSituacao(id, acao, quem);
         return ir(id, acao === 'confirmado' ? 'Cadastro confirmado.' : acao === 'arquivado' ? 'Cadastro arquivado.' : 'Cadastro reativado.');
       case 'excluir':
         await excluirMembro(id);
         return Astro.redirect('/admin/membros/?ok=Cadastro+excluído.');
       case 'aplicar': case 'ignorar': {
-        const pend = lerPendente(m.pendente) as Record<string, string>;
-        const escolhidos = f.getAll('campo').map(String).filter((c) => c in pend && (c in CAMPOS || c === 'interesses' || c === 'aceita_avisos' || c === 'foto'));
-        const comFoto = escolhidos.includes('foto'), colunas = escolhidos.filter((c) => c !== 'foto');
-        if (acao === 'aplicar' && !escolhidos.length) return ir(id, 'Marque o que deseja aprovar.', 'erro');
-        const db = await banco();
-        if (acao === 'aplicar') {
-          if (comFoto) await executar("UPDATE membros_fotos SET foto = COALESCE(nova, foto), atualizado_em = datetime('now') WHERE membro_id = ?", id);
-          await executar('UPDATE membros_fotos SET nova = NULL WHERE membro_id = ?', id);
-          await db.prepare(`UPDATE membros SET ${colunas.map((c) => `${c} = ?, `).join('')}pendente = NULL, atualizado_em = datetime('now') WHERE id = ?`)
-            .bind(...colunas.map((c) => (c === 'aceita_avisos' ? 1 : pend[c])), id).run();
-          await historico(id, quem, `Aprovou: ${escolhidos.map(rotulo).join(', ')}.`);
-          await levarParaContatos(id);
-          await detectarDuplicados(id);
-          return ir(id, 'Dados atualizados.');
-        }
-        await executar('UPDATE membros_fotos SET nova = NULL WHERE membro_id = ?', id);
-        await executar('UPDATE membros SET pendente = NULL WHERE id = ?', id);
-        await historico(id, quem, 'Descartou os dados novos.');
-        return ir(id, 'Dados novos descartados.');
+        const aprovar = acao === 'aplicar' ? f.getAll('campo').map(String) : [];
+        if (acao === 'aplicar' && !aprovar.length) return ir(id, 'Marque o que deseja aprovar.', 'erro');
+        try { await resolverPendente(m, aprovar, quem); } catch (e) { return ir(id, (e as Error).message, 'erro'); }
+        return ir(id, aprovar.length ? 'Dados atualizados.' : 'Dados novos descartados.');
       }
       case 'foto': {
         let foto: string;
@@ -92,8 +58,7 @@ if (Astro.request.method === 'POST') {
         await historico(id, quem, 'Removeu a foto.');
         return ir(id, 'Foto removida.');
       case 'chefe': case 'tirar-chefe':
-        await executar("UPDATE membros SET chefe_familia = ?, atualizado_em = datetime('now') WHERE id = ?", acao === 'chefe' ? 1 : 0, id);
-        await historico(id, quem, acao === 'chefe' ? 'Marcou como chefe de família.' : 'Desmarcou como chefe de família.');
+        await marcarChefe(id, acao === 'chefe', quem);
         return ir(id, acao === 'chefe' ? 'Marcado como chefe de família.' : 'Não está mais marcado como chefe de família.');
       case 'vincular': {
         const outro = Number(t('parente'));

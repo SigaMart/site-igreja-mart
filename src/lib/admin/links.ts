@@ -1,6 +1,6 @@
 // Encurtador de links: códigos curtos (/l/codigo/) que redirecionam e registram cada clique.
 // Os mesmos links formam os botões da página de link bio (/links/) quando "bio" = 1.
-import { executar, utcParaBr } from './db';
+import { banco, executar, um, utcParaBr } from './db';
 import { origemDaVisita } from '../../pages/api/v';
 import type { NomeIcone } from '../icones';
 
@@ -103,3 +103,42 @@ export const nomePais = (c?: string | null) => {
   if (!c || c === 'XX' || c === 'T1') return 'Desconhecido';
   try { return nomesPais.of(c) ?? c; } catch { return c; }
 };
+
+// ---------- Gravação (usada pelas telas do painel e pelo MCP)
+async function codigoLivre() {
+  let codigo: string;
+  do codigo = gerarCodigo(); while (await um('SELECT 1 FROM links WHERE codigo = ?', codigo));
+  return codigo;
+}
+
+export type DadosLink = { codigo: string; destino: string; titulo: string; icone: string; bio: boolean; ativo: boolean };
+
+/** Cria (id 0) ou altera um link curto. Código vazio = sorteado. */
+export async function salvarLink(id: number, d: DadosLink) {
+  const destino = limparDestino(d.destino);
+  if (!destino) throw new Error('Endereço de destino inválido. Use um link completo (https://...) ou um caminho do site (/cultos/).');
+  let codigo = limparCodigo(d.codigo);
+  if (codigo && !codigoValido(codigo)) throw new Error('Esse código não pode ser usado. Escolha outro.');
+  if (!codigo) codigo = await codigoLivre();
+  if (await um('SELECT id FROM links WHERE codigo = ? AND id != ?', codigo, id)) throw new Error(`O código "${codigo}" já está em uso por outro link.`);
+  const titulo = d.titulo || destino.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60);
+  const dados = [codigo, destino, titulo, d.icone || 'link', d.bio ? 1 : 0, d.ativo ? 1 : 0];
+  if (id) await executar('UPDATE links SET codigo=?, destino=?, titulo=?, icone=?, bio=?, ativo=? WHERE id=?', ...dados, id);
+  else id = Number((await executar('INSERT INTO links (codigo, destino, titulo, icone, bio, ativo, bio_ordem) VALUES (?,?,?,?,?,?, (SELECT COALESCE(MAX(bio_ordem), 0) + 1 FROM links))', ...dados)).meta.last_row_id);
+  return { id, codigo };
+}
+
+export async function excluirLink(id: number) {
+  const db = await banco();
+  await db.batch([db.prepare('DELETE FROM cliques WHERE link_id = ?').bind(id), db.prepare('DELETE FROM links WHERE id = ?').bind(id)]);
+}
+
+/** Botão novo no fim do link bio (com um link curto próprio, para contar os toques). */
+export async function adicionarBotao(entrada: { destino: string; titulo: string; icone: string }) {
+  const destino = limparDestino(entrada.destino);
+  if (!destino || !entrada.titulo) throw new Error('Preencha o texto do botão e um endereço válido.');
+  const codigo = await codigoLivre();
+  const r = await executar('INSERT INTO links (codigo, destino, titulo, icone, bio, bio_ordem) VALUES (?,?,?,?,1,(SELECT COALESCE(MAX(bio_ordem), 0) + 1 FROM links WHERE bio = 1))',
+    codigo, destino, entrada.titulo, entrada.icone || 'link');
+  return { id: Number(r.meta.last_row_id), codigo };
+}

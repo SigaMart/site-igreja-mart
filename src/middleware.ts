@@ -11,7 +11,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   const usuario = await ctx.session?.get('usuario') as UsuarioSessao | undefined;
   if (!usuario) {
     if (p.startsWith('/api/')) return new Response('Não autorizado', { status: 401 });
-    return ctx.redirect(`/admin/entrar/?volta=${encodeURIComponent(p)}`);
+    return ctx.redirect(`/admin/entrar/?volta=${encodeURIComponent(p + (ctx.request.method === 'GET' ? ctx.url.search : ''))}`);
   }
   ctx.locals.usuario = usuario;
   const resp = await next();

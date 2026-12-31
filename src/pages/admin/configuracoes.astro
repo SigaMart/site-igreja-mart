@@ -1,18 +1,20 @@
 ---
-// Configurações, em abas: canal de WhatsApp (Evolution/GoWA), publicação do site (GitHub), IA, redes sociais (ScrapeCreators) e usuários.
+// Configurações, em abas: canal de WhatsApp (Evolution/GoWA), publicação do site (GitHub), IA, redes sociais (ScrapeCreators), conexões MCP e usuários.
 export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
 import Icone from '../../components/Icone.astro';
 import { SITE } from '../../config/site';
-import { todos, um, executar, lerConfig, gravarConfig } from '../../lib/admin/db';
-import { gerarHash, conferirSenha } from '../../lib/admin/auth';
-import { criarInstancia, type Canal } from '../../lib/admin/whatsapp';
+import { todos, executar, fmtSqlite, lerConfig, gravarConfig } from '../../lib/admin/db';
+import { criarUsuario, excluirUsuario, trocarSenha } from '../../lib/admin/usuarios';
+import { encerrarConexao, listarConexoes, origemPublica, ultimasAcoes } from '../../lib/mcp/oauth';
+import { salvarCanal } from '../../lib/admin/canais';
+import type { Canal } from '../../lib/admin/whatsapp';
 import { modelosSalvos } from '../../lib/admin/ia';
 import { adicionarPerfil, consultarSaldo, custoRotina, excluirPerfil, linkPerfil, ocupado, FREQUENCIAS, REDES, type Perfil, type Rede } from '../../lib/admin/redes';
 
 const eu = Astro.locals.usuario!;
 // Cada ação volta para a aba de onde veio
-const ABA: Record<string, string> = { canal: 'whatsapp', 'excluir-canal': 'whatsapp', github: 'site', ia: 'ia', redes: 'redes', 'perfil-rede': 'redes', 'excluir-perfil-rede': 'redes', usuario: 'usuarios', 'excluir-usuario': 'usuarios', senha: 'usuarios' };
+const ABA: Record<string, string> = { canal: 'whatsapp', 'excluir-canal': 'whatsapp', github: 'site', ia: 'ia', redes: 'redes', 'perfil-rede': 'redes', 'excluir-perfil-rede': 'redes', usuario: 'usuarios', 'excluir-usuario': 'usuarios', senha: 'usuarios', 'encerrar-mcp': 'mcp' };
 let aba = 'whatsapp';
 const voltar = (msg: string, tipo = 'ok') => Astro.redirect(`/admin/configuracoes/?${tipo}=${encodeURIComponent(msg)}#${aba}`);
 
@@ -24,24 +26,7 @@ if (Astro.request.method === 'POST') {
     switch (t('acao')) {
       case 'canal': {
         const id = Number(t('id')) || 0;
-        // Por enquanto, um canal só
-        if (!id && (await um('SELECT id FROM canais LIMIT 1'))) return voltar('Já existe um canal. Edite o atual ou exclua-o antes de cadastrar outro.', 'erro');
-        const dados = [t('nome'), t('provedor'), t('url'), t('apikey') || null, t('instancia') || null, t('usuario') || null, t('senha') || null];
-        if (!dados[0] || !dados[2]) return voltar('Preencha o nome e o endereço do servidor.', 'erro');
-        if (id) {
-          // Campos de senha em branco mantêm o valor atual
-          const atual = await um<Canal>('SELECT * FROM canais WHERE id = ?', id);
-          if (!t('apikey')) dados[3] = atual?.apikey ?? null;
-          if (!t('senha')) dados[6] = atual?.senha ?? null;
-          await executar('UPDATE canais SET nome=?, provedor=?, url=?, apikey=?, instancia=?, usuario=?, senha=? WHERE id=?', ...dados, id);
-        } else {
-          await executar('INSERT INTO canais (nome, provedor, url, apikey, instancia, usuario, senha) VALUES (?,?,?,?,?,?,?)', ...dados);
-        }
-        const canal = await um<Canal>('SELECT * FROM canais WHERE nome = ? ORDER BY id DESC', dados[0]);
-        let aviso = '';
-        if (canal?.provedor === 'evolution' && canal.instancia) {
-          try { await criarInstancia(canal); } catch (e) { aviso = ` (não consegui criar a instância: ${String(e).slice(0, 120)})`; }
-        }
+        const aviso = await salvarCanal(id, { nome: t('nome'), provedor: t('provedor'), url: t('url'), apikey: t('apikey'), instancia: t('instancia'), usuario: t('usuario'), senha: t('senha') });
         return voltar(`Canal salvo.${aviso}`);
       }
       case 'excluir-canal':
@@ -73,28 +58,27 @@ if (Astro.request.method === 'POST') {
       case 'excluir-perfil-rede':
         await excluirPerfil(Number(t('id')));
         return voltar('Perfil removido.');
-      case 'usuario': {
-        if (t('senha').length < 8) return voltar('A senha precisa ter pelo menos 8 caracteres.', 'erro');
-        await executar('INSERT INTO usuarios (nome, email, senha) VALUES (?, ?, ?)', t('nome'), t('email').toLowerCase(), await gerarHash(t('senha')));
+      case 'usuario':
+        await criarUsuario(t('nome'), t('email'), t('senha'));
         return voltar('Usuário criado.');
-      }
       case 'excluir-usuario':
-        if (Number(t('id')) === eu.id) return voltar('Você não pode excluir o seu próprio usuário.', 'erro');
-        await executar('DELETE FROM usuarios WHERE id = ?', Number(t('id')));
+        await excluirUsuario(Number(t('id')), eu.id);
         return voltar('Usuário excluído.');
-      case 'senha': {
-        const u = await um<{ senha: string }>('SELECT senha FROM usuarios WHERE id = ?', eu.id);
-        if (!u || !(await conferirSenha(t('atual'), u.senha))) return voltar('Senha atual incorreta.', 'erro');
-        if (t('nova').length < 8) return voltar('A nova senha precisa ter pelo menos 8 caracteres.', 'erro');
-        await executar('UPDATE usuarios SET senha = ? WHERE id = ?', await gerarHash(t('nova')), eu.id);
-        return voltar('Senha alterada.');
-      }
+      case 'senha':
+        await trocarSenha(eu.id, t('atual'), t('nova'));
+        return voltar('Senha alterada. As conexões MCP do seu usuário foram encerradas.');
+      case 'encerrar-mcp':
+        await encerrarConexao(Number(t('id')));
+        return voltar('Conexão encerrada.');
     }
   } catch (e) {
     return voltar(String(e instanceof Error ? e.message : e).slice(0, 200), 'erro');
   }
 }
 
+const enderecoMcp = `${origemPublica(Astro.url)}/mcp`;
+const conexoes = await listarConexoes();
+const acoesMcp = await ultimasAcoes();
 const canais = await todos<Canal>('SELECT * FROM canais ORDER BY id');
 const usuarios = await todos<{ id: number; nome: string; email: string }>('SELECT id, nome, email FROM usuarios ORDER BY nome');
 const canal = canais[0]; // por enquanto, um canal só
@@ -118,6 +102,7 @@ const creditosPorVez = perfisRedes.reduce((n, p) => n + custoRotina(p.rede), 0);
       <button type="button" role="tab" data-aba="site" class="aba">Publicação do site</button>
       <button type="button" role="tab" data-aba="ia" class="aba">Inteligência artificial</button>
       <button type="button" role="tab" data-aba="redes" class="aba">Redes sociais</button>
+      <button type="button" role="tab" data-aba="mcp" class="aba">Assistentes (MCP)</button>
       <button type="button" role="tab" data-aba="usuarios" class="aba">Usuários</button>
     </div>
 
@@ -265,6 +250,47 @@ const creditosPorVez = perfisRedes.reduce((n, p) => n + custoRotina(p.rede), 0);
       </form>
     </section>
 
+    <!-- ASSISTENTES (MCP) -->
+    <section class="adm-card" data-painel="mcp" hidden>
+      <h2 class="text-lg font-extrabold">Assistentes de IA (MCP)</h2>
+      <p class="mt-1 max-w-2xl text-sm text-tinta-suave">Conecte o Claude, o ChatGPT ou outro assistente compatível com MCP e cuide do painel conversando. Cada pessoa entra com o próprio e-mail e senha do painel, e escolhe se o assistente pode alterar ou só consultar.</p>
+
+      <div class="mt-5 flex flex-wrap items-end gap-2">
+        <label class="adm-rotulo min-w-0 flex-1 basis-64">Endereço do conector<input readonly value={enderecoMcp} class="adm-campo font-mono" data-endereco-mcp /></label>
+        <button type="button" class="btn btn-escuro" data-copiar-mcp><Icone nome="copiar" class="size-4" /> <span>Copiar</span></button>
+      </div>
+      <ol class="mt-4 list-decimal space-y-1 pl-5 text-sm">
+        <li>No Claude, abra Configurações → Conectores → Adicionar conector personalizado.</li>
+        <li>Cole o endereço acima e confirme. Não é preciso preencher mais nada.</li>
+        <li>Entre com seu usuário do painel e autorize.</li>
+      </ol>
+      <p class="mt-4 max-w-2xl rounded-xl bg-creme px-4 py-3 text-sm">O que o assistente consulta (membros, pedidos de oração, conversas) é enviado para a empresa que o oferece. Conecte só contas da equipe da igreja.</p>
+
+      <h3 class="mt-8 font-extrabold">Conexões ativas</h3>
+      {conexoes.length ? (
+        <ul class="mt-2 divide-y divide-tinta/8">
+          {conexoes.map((c) => (
+            <li class="flex flex-wrap items-center gap-3 py-3 text-sm">
+              <span class="min-w-0 flex-1 leading-tight"><b class="wrap-anywhere">{c.cliente_nome}</b> <span class="text-tinta-suave">· {c.usuario}</span>
+                <span class="mt-0.5 block text-xs text-tinta-suave">Conectado em {fmtSqlite(c.criado_em)} · {c.usado_em ? `último uso em ${fmtSqlite(c.usado_em)}` : 'ainda não usado'}</span></span>
+              <span class="adm-selo bg-tinta/5 text-tinta-suave">{c.escopo === 'painel' ? 'acesso total' : 'só consulta'}</span>
+              <form method="post"><input type="hidden" name="acao" value="encerrar-mcp" /><input type="hidden" name="id" value={c.id} />
+                <button class="btn btn-contorno adm-btn-p text-red-700" data-confirmar="Encerrar esta conexão? O assistente perde o acesso na hora.">Encerrar</button></form>
+            </li>
+          ))}
+        </ul>
+      ) : <p class="mt-2 text-sm text-tinta-suave">Nenhum assistente conectado.</p>}
+
+      {acoesMcp.length > 0 && (
+        <details class="mt-6 text-sm">
+          <summary class="cursor-pointer font-extrabold">Últimas alterações feitas por assistentes</summary>
+          <ul class="mt-2 divide-y divide-tinta/8">
+            {acoesMcp.map((a) => <li class="py-2"><b>{a.ferramenta}</b>{a.alvo && ` (${a.alvo})`} <span class="text-tinta-suave">· {a.quem} · {fmtSqlite(a.criado_em)}{!a.ok && ' · não concluída'}</span></li>)}
+          </ul>
+        </details>
+      )}
+    </section>
+
     <!-- USUÁRIOS -->
     <section class="adm-card" data-painel="usuarios" hidden>
       <h2 class="text-lg font-extrabold">Usuários do painel</h2>
@@ -384,6 +410,13 @@ const creditosPorVez = perfisRedes.reduce((n, p) => n + custoRotina(p.rede), 0);
   abas.forEach((a) => a.addEventListener('click', () => abrirAba(a.dataset.aba!)));
   abrirAba(location.hash.slice(1));
   addEventListener('hashchange', () => abrirAba(location.hash.slice(1)));
+
+  // Copiar o endereço do MCP
+  document.querySelector('[data-copiar-mcp]')?.addEventListener('click', async (e) => {
+    const campo = document.querySelector<HTMLInputElement>('[data-endereco-mcp]')!, txt = (e.currentTarget as HTMLElement).querySelector('span')!;
+    campo.select();
+    try { await navigator.clipboard.writeText(campo.value); txt.textContent = 'Copiado'; setTimeout(() => { txt.textContent = 'Copiar'; }, 2000); } catch { /* fica selecionado para copiar à mão */ }
+  });
 
   // Saldo de créditos do ScrapeCreators
   document.querySelector<HTMLButtonElement>('[data-saldo]')?.addEventListener('click', async (e) => {

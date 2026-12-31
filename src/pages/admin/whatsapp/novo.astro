@@ -5,9 +5,8 @@ export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
 import Compositor from '../../../components/admin/Compositor.astro';
-import { salvarEnvio, podeEditar, STATUS_ENVIO, type EnvioSalvo } from '../../../lib/admin/envios';
-import { todos, um, executar, fmtDataHora, fmtSqlite, utcParaBr } from '../../../lib/admin/db';
-import { apagarMidia } from '../../../lib/admin/midia';
+import { cancelarEnvio, excluirEnvio, podeEditar, reenviarErros, salvarEnvio, STATUS_ENVIO, type EnvioSalvo } from '../../../lib/admin/envios';
+import { todos, um, fmtDataHora, fmtSqlite, utcParaBr } from '../../../lib/admin/db';
 
 const p = Astro.url.searchParams;
 const id = Number(p.get('id')) || 0;
@@ -32,17 +31,11 @@ if (Astro.request.method === 'POST') {
     const e = await um<EnvioSalvo>('SELECT * FROM envios WHERE id = ?', id);
     if (!e) return Astro.redirect(voltar());
     if (acao === 'cancelar') {
-      await executar("UPDATE envios SET status = 'cancelado' WHERE id = ? AND status IN ('agendado','enviando')", id);
+      await cancelarEnvio(id);
       return Astro.redirect(`${destino}${destino.includes('?') ? '&' : '?'}ok=${encodeURIComponent('Agendamento cancelado.')}`);
     }
-    if (acao === 'reenviar-erros') {
-      await executar("UPDATE envio_destinos SET status = 'pendente', erro = NULL WHERE envio_id = ? AND status = 'erro'", id);
-      await executar("UPDATE envios SET status = 'agendado', erros = 0, agendado_para = ? WHERE id = ?", new Date().toISOString(), id);
-    }
-    if (acao === 'excluir' && e.status !== 'enviando') {
-      await apagarMidia(e.midia_chave);
-      await executar('DELETE FROM envio_destinos WHERE envio_id = ?', id);
-      await executar('DELETE FROM envios WHERE id = ?', id);
+    if (acao === 'reenviar-erros') await reenviarErros(id);
+    if (acao === 'excluir' && (await excluirEnvio(id))) {
       const fim = volta.startsWith('/admin/whatsapp/') ? volta : voltar(e.agendado_para);
       return Astro.redirect(`${fim}${fim.includes('?') ? '&' : '?'}ok=${encodeURIComponent('Envio excluído.')}`);
     }

@@ -8,7 +8,7 @@ import AvatarMembro from '../../../components/admin/AvatarMembro.astro';
 import ListaBarras from '../../../components/admin/ListaBarras.astro';
 import { um, utcParaBr } from '../../../lib/admin/db';
 import { nomeCompleto, SQL_DUPLICADOS } from '../../../lib/admin/membros';
-import { carregarConexoes, type Pessoa } from '../../../lib/admin/conexoes';
+import { aniversariantes, carregarConexoes, type Pessoa } from '../../../lib/admin/conexoes';
 import { OPCOES } from '../../../lib/membros';
 
 const { pessoas, grau, familias } = await carregarConexoes();
@@ -43,15 +43,7 @@ const FAIXAS = [['Crianças (até 11)', 0, 11], ['Adolescentes (12 a 17)', 12, 1
 const faixas = [...FAIXAS.map(([nome, de, ate]) => ({ nome, n: quantos((p) => p.idade !== null && p.idade >= de && p.idade <= ate) })), { nome: 'Não informado', n: quantos((p) => p.idade === null) }].filter((x) => x.n);
 
 // Aniversários de hoje até daqui a 30 dias
-const inicio = Date.parse(`${hoje}T00:00:00Z`);
-const aniversarios = pessoas.filter((p) => p.nascimento).map((p) => {
-  const [a, m, d] = p.nascimento.split('-').map(Number);
-  // 29 de fevereiro cai em 1º de março nos anos comuns
-  let quando = Date.UTC(ano, m - 1, d);
-  if (quando < inicio) quando = Date.UTC(ano + 1, m - 1, d);
-  const data = new Date(quando);
-  return { p, dias: Math.round((quando - inicio) / 86_400_000), faz: data.getUTCFullYear() - a, data: data.toISOString().slice(5, 10).split('-').reverse().join('/') };
-}).filter((x) => x.dias <= 30 && x.faz > 0).sort((a, b) => a.dias - b.dias);
+const aniversarios = aniversariantes(pessoas, hoje, 30);
 
 const batismo = pessoas.filter((p) => p.quer_batizar === 'Sim' || p.quer_batizar === 'Quero saber mais');
 const chefes = quantos((p) => p.chefe_familia);

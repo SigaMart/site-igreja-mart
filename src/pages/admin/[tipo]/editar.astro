@@ -8,10 +8,9 @@ import SeletorImagem from '../../../components/admin/SeletorImagem.astro';
 import EditorVisual from '../../../components/admin/EditorVisual.astro';
 import BuscarVersiculo from '../../../components/admin/BuscarVersiculo.astro';
 import { TIPOS } from '../../../lib/admin/conteudo';
-import { ler, gravar, apagar, lerMarkdown, montarMarkdown, slugificar } from '../../../lib/admin/github';
-import { brParaUtc, utcParaBr, todos, fmtDataHora } from '../../../lib/admin/db';
+import { excluirConteudo, lerConteudo, salvarConteudo } from '../../../lib/admin/conteudo-salvar';
+import { utcParaBr, todos, fmtDataHora } from '../../../lib/admin/db';
 import { lerAsset } from '../../../lib/admin/midia';
-import { agendarPublicacao, cancelarPublicacao } from '../../../lib/admin/publicacoes';
 import { criarEnvio } from '../../../lib/admin/envios';
 import { urlPublica } from '../../../lib/admin/fila';
 
@@ -29,9 +28,6 @@ function proximo0620() {
   const amanha = new Date(Date.parse(`${hoje}T12:00:00Z`) + 86400_000).toISOString().slice(0, 10);
   return `${amanha}T06:20`;
 }
-/** Valor do front matter -> "AAAA-MM-DDTHH:MM" (Brasília) */
-const paraCampo = (v?: string) => !v ? '' : v.includes('T') ? utcParaBr(new Date(v).toISOString()) : `${v}T06:20`;
-
 let erro = '';
 let dados: Record<string, string> = { data: chaveTipo === 'devocionais' ? proximo0620() : utcParaBr(new Date().toISOString()) };
 let corpo = '';
@@ -41,39 +37,13 @@ if (Astro.request.method === 'POST') {
   const t = (k: string) => String(f.get(k) ?? '').trim();
   try {
     if (t('acao') === 'excluir') {
-      await apagar(`${tipo.pasta}/${id}.md`, `Painel: remove ${tipo.singular} ${id}`);
-      await cancelarPublicacao(`${tipo.url}${id}/`);
+      await excluirConteudo(tipo, id);
       return Astro.redirect(`/admin/${chaveTipo}/?ok=${encodeURIComponent('Excluído. O site atualiza em cerca de 2 minutos.')}`);
     }
     for (const c of tipo.campos) dados[c.k] = c.tipo === 'check' ? (f.get(c.k) ? 'true' : '') : t(c.k);
     corpo = String(f.get('corpo') ?? '');
-    const slug = id || slugificar(t('slug') || t('titulo'));
-    if (!slug) throw new Error('Preencha o título.');
-
-    const faltando = tipo.campos.filter((c) => c.obrigatorio && !dados[c.k] && !(c.tipo === 'imagem' && (f.get('imagem_arquivo') as File | null)?.size)).map((c) => c.rotulo);
-    if (faltando.length) throw new Error(`Preencha: ${faltando.join(', ')}.`);
-    if (!corpo.trim()) throw new Error('Escreva o texto.');
-
-    // Imagem nova (blog): vai para src/assets/fotos/blog/
     const arq = f.get('imagem_arquivo');
-    if (arq instanceof File && arq.size) {
-      if (arq.size > 8 * 1024 * 1024) throw new Error('A imagem passa de 8 MB.');
-      const ext = ((arq.name.split('.').pop() ?? 'jpg').toLowerCase().replace('jpeg', 'jpg'));
-      if (!['jpg', 'png', 'webp'].includes(ext)) throw new Error('Use uma imagem JPG, PNG ou WebP.');
-      await gravar(`src/assets/fotos/blog/${slug}.${ext}`, new Uint8Array(await arq.arrayBuffer()), `Painel: imagem do ${tipo.singular} ${slug}`);
-      dados.imagem = `../../assets/fotos/blog/${slug}.${ext}`;
-    }
-
-    // Data e hora com fuso de Brasília
-    const quandoUtc = brParaUtc(dados.data);
-    const salvar = { ...dados, data: `${dados.data}:00-03:00` };
-    const md = montarMarkdown(Object.fromEntries(tipo.campos.map((c) => [c.k, c.tipo === 'check' ? (salvar[c.k] ? true : undefined) : salvar[c.k]])), corpo);
-    await gravar(`${tipo.pasta}/${slug}.md`, md, `Painel: ${id ? 'atualiza' : 'novo'} ${tipo.singular} ${slug}`);
-
-    // Publicação futura: o agendador gera o site de novo na hora marcada
-    const futuro = new Date(quandoUtc).getTime() > Date.now() && !dados.rascunho;
-    if (futuro) await agendarPublicacao(`${tipo.url}${slug}/`, quandoUtc);
-    else await cancelarPublicacao(`${tipo.url}${slug}/`);
+    const { slug, quandoUtc, futuro } = await salvarConteudo(tipo, id, dados, corpo, arq instanceof File ? arq : null, t('slug'));
 
     // Mensagem no WhatsApp (popup ao agendar)
     let msgWa = '';
@@ -97,12 +67,9 @@ if (Astro.request.method === 'POST') {
   }
 } else if (id) {
   try {
-    const arq = await ler(`${tipo.pasta}/${id}.md`);
+    const arq = await lerConteudo(tipo, id);
     if (!arq) erro = 'Arquivo não encontrado no GitHub.';
-    else {
-      ({ dados, corpo } = lerMarkdown(arq.texto));
-      dados.data = paraCampo(dados.data);
-    }
+    else ({ dados, corpo } = arq);
   } catch (e) {
     erro = e instanceof Error ? e.message : String(e);
   }

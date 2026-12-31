@@ -59,3 +59,16 @@ export async function carregarConexoes() {
 }
 
 export const tituloFamilia = (g: Pessoa[]) => `${nomeCompleto(g[0])} e mais ${g.length - 1}`;
+
+/** Quem faz aniversário de hoje (AAAA-MM-DD, em Brasília) até daqui a `dias`. */
+export function aniversariantes(pessoas: Pessoa[], hoje: string, dias: number) {
+  const ano = Number(hoje.slice(0, 4)), inicio = Date.parse(`${hoje}T00:00:00Z`);
+  return pessoas.filter((p) => p.nascimento).map((p) => {
+    const [a, m, d] = p.nascimento.split('-').map(Number);
+    // 29 de fevereiro cai em 1º de março nos anos comuns
+    let quando = Date.UTC(ano, m - 1, d);
+    if (quando < inicio) quando = Date.UTC(ano + 1, m - 1, d);
+    const data = new Date(quando);
+    return { p, dias: Math.round((quando - inicio) / 86_400_000), faz: data.getUTCFullYear() - a, data: data.toISOString().slice(5, 10).split('-').reverse().join('/') };
+  }).filter((x) => x.dias <= dias && x.faz > 0).sort((a, b) => a.dias - b.dias);
+}

@@ -3,8 +3,8 @@
 export const prerender = false;
 import '../../../styles/stories.css';
 import Admin from '../../../layouts/Admin.astro';
-import { um, executar } from '../../../lib/admin/db';
-import { limparCacheStories } from '../../../lib/admin/stories';
+import { um } from '../../../lib/admin/db';
+import { limparCacheStories, salvarStory } from '../../../lib/admin/stories';
 
 type Linha = { id: number; chave: string; titulo: string; capa: string; slides: string; ativo: number; paginas: string };
 const id = Number(Astro.url.searchParams.get('id')) || 0;
@@ -15,18 +15,10 @@ if (Astro.request.method === 'POST') {
   const titulo = String(f.get('titulo') ?? '').trim();
   try {
     const slides = JSON.parse(String(f.get('slides') ?? '[]'));
-    if (!titulo) throw new Error('Dê um nome ao story.');
-    if (!Array.isArray(slides) || !slides.length) throw new Error('Adicione pelo menos uma tela.');
-    // Capa (bolinha): a primeira foto do story; sem foto, a cor da primeira tela
-    const capa = slides.find((s: { foto?: string }) => s.foto)?.foto || slides[0].fundo || '';
-    // Onde aparece: vazio = todas as páginas; senão, uma página por linha (/cultos/, /devocionais/*)
-    const paginas = f.get('onde') === 'paginas'
-      ? [...new Set([...f.getAll('pagina').map(String), ...String(f.get('outras') ?? '').split(/[\n,]/)].map((p) => p.trim()).filter(Boolean)
-          .map((p) => (p.startsWith('/') ? p : `/${p}`)).map((p) => (p.endsWith('/') || p.endsWith('*') ? p : `${p}/`)))].join('\n')
-      : '';
-    if (f.get('onde') === 'paginas' && !paginas) throw new Error('Escolha pelo menos uma página (ou deixe em todas as páginas).');
-    if (id) await executar("UPDATE stories SET titulo = ?, capa = ?, slides = ?, paginas = ?, atualizado_em = datetime('now') WHERE id = ?", titulo, capa, JSON.stringify(slides), paginas, id);
-    else await executar('INSERT INTO stories (chave, titulo, capa, slides, paginas, ordem) VALUES (?, ?, ?, ?, ?, 999)', `s${Date.now().toString(36)}`, titulo, capa, JSON.stringify(slides), paginas);
+    // Onde aparece: vazio = todas as páginas; senão, as escolhidas (/cultos/, /devocionais/*)
+    const paginas = f.get('onde') === 'paginas' ? [...f.getAll('pagina').map(String), ...String(f.get('outras') ?? '').split(/[\n,]/)].filter((p) => p.trim()) : [];
+    if (f.get('onde') === 'paginas' && !paginas.length) throw new Error('Escolha pelo menos uma página (ou deixe em todas as páginas).');
+    await salvarStory(id, { titulo, slides, paginas });
     await limparCacheStories(Astro.url);
     return Astro.redirect('/admin/stories/?ok=Story+salvo.');
   } catch (e) {

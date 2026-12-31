@@ -3,8 +3,8 @@
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
-import { todos, um, executar, utcParaBr, fmtSqlite } from '../../../lib/admin/db';
-import { ICONES_LINK, codigoValido, gerarCodigo, limparCodigo, limparDestino, type Link } from '../../../lib/admin/links';
+import { todos, um, utcParaBr, fmtSqlite } from '../../../lib/admin/db';
+import { ICONES_LINK, excluirLink, salvarLink, type Link } from '../../../lib/admin/links';
 
 const volta = (msg: string, chave = 'ok') => Astro.redirect(`/admin/links/?${chave}=${encodeURIComponent(msg)}`);
 
@@ -13,22 +13,15 @@ if (Astro.request.method === 'POST') {
   const t = (k: string) => String(f.get(k) ?? '').trim();
   const id = Number(t('id')) || 0;
   if (t('acao') === 'salvar') {
-    const destino = limparDestino(t('destino'));
-    if (!destino) return volta('Endereço de destino inválido. Use um link completo (https://...) ou um caminho do site (/cultos/).', 'erro');
-    let codigo = limparCodigo(t('codigo'));
-    if (codigo && !codigoValido(codigo)) return volta('Esse código não pode ser usado. Escolha outro.', 'erro');
-    if (!codigo) do codigo = gerarCodigo(); while (await um('SELECT 1 FROM links WHERE codigo = ?', codigo));
-    const repetido = await um<{ id: number }>('SELECT id FROM links WHERE codigo = ? AND id != ?', codigo, id);
-    if (repetido) return volta(`O código "${codigo}" já está em uso por outro link.`, 'erro');
-    const titulo = t('titulo') || destino.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60);
-    const dados = [codigo, destino, titulo, t('icone') || 'link', f.get('bio') ? 1 : 0, f.get('ativo') ? 1 : 0];
-    if (id) await executar('UPDATE links SET codigo=?, destino=?, titulo=?, icone=?, bio=?, ativo=? WHERE id=?', ...dados, id);
-    else await executar('INSERT INTO links (codigo, destino, titulo, icone, bio, ativo, bio_ordem) VALUES (?,?,?,?,?,?, (SELECT COALESCE(MAX(bio_ordem), 0) + 1 FROM links))', ...dados);
-    return volta(`Link salvo: /l/${codigo}/`);
+    try {
+      const r = await salvarLink(id, { codigo: t('codigo'), destino: t('destino'), titulo: t('titulo'), icone: t('icone'), bio: !!f.get('bio'), ativo: !!f.get('ativo') });
+      return volta(`Link salvo: /l/${r.codigo}/`);
+    } catch (e) {
+      return volta((e as Error).message, 'erro');
+    }
   }
   if (t('acao') === 'excluir' && id) {
-    await executar('DELETE FROM cliques WHERE link_id = ?', id);
-    await executar('DELETE FROM links WHERE id = ?', id);
+    await excluirLink(id);
     return volta('Link e cliques excluídos.');
   }
 }

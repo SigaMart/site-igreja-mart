@@ -60,7 +60,7 @@ Em `/admin/` a equipe gerencia o site sem mexer em código:
 | Stories | Web Stories do site (aparecem na hora) | Banco D1 |
 | Devocionais e Blog | Textos do site | GitHub (o site atualiza em ~2 min) |
 | Bíblia | Correção de versículos | `src/data/biblia-correcoes.json` no GitHub |
-| Configurações | Números de WhatsApp (Evolution API ou GoWA), token do GitHub, IA (OpenAI), usuários | Banco D1 |
+| Configurações | Números de WhatsApp (Evolution API ou GoWA), token do GitHub, IA (OpenAI), assistentes conectados (MCP), usuários | Banco D1 |
 | Estatísticas | Visitas, visitantes únicos, páginas, stories e origem das visitas (sem cookies) | Banco D1 |
 | Link bio | Página `/links/` para a bio do Instagram: apresentação, aviso em destaque e botões em ordem | Banco D1 |
 | Encurtador | Links curtos `/l/codigo/` com métricas de cada clique (data/hora, IP, cidade, aparelho, sistema, navegador, origem) e planilha CSV | Banco D1 |
@@ -79,6 +79,16 @@ as mensagens, para proteger o número contra bloqueio. As integrações ficam em
 
 **No computador:** crie um arquivo `.dev.vars` com `ADMIN_CODIGO=um-codigo` e rode `npm run dev`.
 As tabelas do banco são criadas sozinhas no primeiro acesso (`src/lib/admin/db.ts`).
+
+### Assistentes de IA (MCP)
+
+O endereço `https://igrejamart.com.br/mcp` deixa um assistente (Claude, ChatGPT e outros que aceitam MCP) administrar o painel inteiro: todas as áreas da tabela acima têm ferramentas.
+
+- **Conectar:** no assistente, adicione um conector com esse endereço, entre com o login do painel e escolha *Acesso total* ou *Só consulta*. No Claude Code: `claude mcp add --transport http painel-mart https://igrejamart.com.br/mcp`.
+- **Acompanhar ou encerrar:** Configurações → Assistentes (MCP). Trocar a senha ou excluir o usuário também encerra as conexões dele.
+- **Confirmação:** enviar mensagens, excluir e outras ações sem volta só acontecem na segunda chamada, com `confirmar=true`, depois de o assistente mostrar o que vai fazer.
+- **Código:** `src/lib/mcp/` (`oauth.ts`: login; `servidor.ts`: protocolo; `ferramentas/`: uma por área). As ferramentas usam as mesmas funções das telas (`src/lib/admin/`). Função nova no painel: crie a ferramenta no arquivo da área.
+- **Testar no computador:** `npm run build` e `npx wrangler dev -c dist/server/wrangler.json`. No `astro dev`, os endereços `/mcp` e `/oauth/*` não respondem.
 
 ## SEO e IAs (GEO)
 

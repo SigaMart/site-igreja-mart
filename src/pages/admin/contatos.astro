@@ -4,8 +4,8 @@
 export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
 import Icone from '../../components/Icone.astro';
-import { banco, todos, um, executar, normalizarTelefone } from '../../lib/admin/db';
-import { listaEtiquetas, limparEtiquetas } from '../../lib/admin/contatos';
+import { todos, um, executar } from '../../lib/admin/db';
+import { importarContatos, listaEtiquetas, salvarContato } from '../../lib/admin/contatos';
 
 type Contato = { id: number; nome: string; telefone: string; email: string; tags: string; observacao: string; aceita_whatsapp: number; origem: string };
 
@@ -14,9 +14,7 @@ if (Astro.request.method === 'POST') {
   const t = (k: string) => String(f.get(k) ?? '').trim();
   const acao = t('acao');
   if (acao === 'salvar') {
-    const dados = [t('nome'), normalizarTelefone(t('telefone')), t('email'), limparEtiquetas(t('tags')), t('observacao'), f.get('aceita_whatsapp') ? 1 : 0];
-    if (Number(t('id'))) await executar('UPDATE contatos SET nome=?, telefone=?, email=?, tags=?, observacao=?, aceita_whatsapp=? WHERE id=?', ...dados, Number(t('id')));
-    else await executar('INSERT INTO contatos (nome, telefone, email, tags, observacao, aceita_whatsapp) VALUES (?,?,?,?,?,?)', ...dados);
+    await salvarContato(Number(t('id')) || 0, { nome: t('nome'), telefone: t('telefone'), email: t('email'), tags: t('tags'), observacao: t('observacao'), aceita_whatsapp: !!f.get('aceita_whatsapp') });
     return Astro.redirect('/admin/contatos/?ok=Contato+salvo.');
   }
   if (acao === 'excluir') {
@@ -25,19 +23,12 @@ if (Astro.request.method === 'POST') {
   }
   if (acao === 'importar') {
     // Uma pessoa por linha: nome; telefone; etiquetas (separadas por vírgula)
-    const tagsExtra = limparEtiquetas(t('tags_import'));
-    const db = await banco();
-    const existentes = new Set((await todos<{ telefone: string }>('SELECT telefone FROM contatos')).map((c) => c.telefone));
-    const novos: D1PreparedStatement[] = [];
-    for (const linha of t('linhas').split(/\r?\n/)) {
-      const [nome, tel, tags] = linha.split(/[;\t]/).map((x) => x?.trim() ?? '');
-      const telefone = normalizarTelefone(tel ?? '');
-      if (!nome || telefone.length < 12 || existentes.has(telefone)) continue;
-      existentes.add(telefone);
-      novos.push(db.prepare("INSERT INTO contatos (nome, telefone, tags, origem) VALUES (?, ?, ?, 'importação')").bind(nome, telefone, limparEtiquetas([tags, tagsExtra].filter(Boolean).join(','))));
-    }
-    for (let i = 0; i < novos.length; i += 50) await db.batch(novos.slice(i, i + 50));
-    return Astro.redirect(`/admin/contatos/?ok=${novos.length}+contatos+importados.`);
+    const pessoas = t('linhas').split(/\r?\n/).map((linha) => {
+      const [nome = '', telefone = '', tags = ''] = linha.split(/[;\t]/).map((x) => x.trim());
+      return { nome, telefone, tags };
+    });
+    const n = await importarContatos(pessoas, t('tags_import'));
+    return Astro.redirect(`/admin/contatos/?ok=${n}+contatos+importados.`);
   }
 }
 

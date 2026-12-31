@@ -4,10 +4,9 @@
 export const prerender = false;
 import Admin from '../../layouts/Admin.astro';
 import { livros, interpretarReferencia } from '../../lib/referencia';
-import { ler, gravar } from '../../lib/admin/github';
+import { corrigirVersiculos, lerCorrecoes, textoOriginal, type LivroPublicado } from '../../lib/admin/biblia-correcoes';
 import { lerAsset } from '../../lib/admin/midia';
 
-const ARQUIVO = 'src/data/biblia-correcoes.json';
 const q = Astro.url.searchParams;
 
 // Ir direto para uma referência ("João 3:16")
@@ -19,37 +18,21 @@ if (ref) {
 
 const livro = livros.find((l) => l.slug === q.get('livro')) ?? livros.find((l) => l.slug === 'joao')!;
 const cap = Math.min(livro.caps, Math.max(1, Number(q.get('cap')) || 1));
-type Dados = { capitulos: string[][]; originais: Record<string, string> };
-const dados = await lerAsset<Dados>(Astro.url, `/dados/biblia/${livro.slug}.json`);
+const dados = await lerAsset<LivroPublicado>(Astro.url, `/dados/biblia/${livro.slug}.json`);
 
 let erro = '';
 let correcoes: Record<string, string> = {};
-let sha: string | undefined;
-try {
-  const arq = await ler(ARQUIVO);
-  if (arq) { correcoes = JSON.parse(arq.texto); sha = arq.sha; }
-} catch (e) { erro = e instanceof Error ? e.message : String(e); }
+try { ({ correcoes } = await lerCorrecoes()); } catch (e) { erro = e instanceof Error ? e.message : String(e); }
 
 // Texto original de cada versículo (antes de qualquer correção)
-const original = (v: number) => dados.originais[`${cap}/${v}`] ?? dados.capitulos[cap - 1][v - 1];
+const original = (v: number) => textoOriginal(dados, cap, v);
 
 if (Astro.request.method === 'POST' && !erro) {
   const f = await Astro.request.formData();
-  let mudou = 0;
-  dados.capitulos[cap - 1].forEach((_, i) => {
-    const v = i + 1, k = `${livro.slug}/${cap}/${v}`;
-    const novo = String(f.get(`v${v}`) ?? '').replace(/\s+/g, ' ').trim();
-    if (!novo) return;
-    const atual = correcoes[k] ?? original(v);
-    if (novo === atual) return;
-    mudou++;
-    if (novo === original(v)) delete correcoes[k];
-    else correcoes[k] = novo;
-  });
-  if (!mudou) return Astro.redirect(`/admin/biblia/?livro=${livro.slug}&cap=${cap}&ok=Nada+mudou.`);
+  const novos = new Map(dados.capitulos[cap - 1].map((_, i) => [i + 1, String(f.get(`v${i + 1}`) ?? '')]));
   try {
-    const ordenado = Object.fromEntries(Object.entries(correcoes).sort(([a], [b]) => a.localeCompare(b, 'pt', { numeric: true })));
-    await gravar(ARQUIVO, JSON.stringify(ordenado, null, 2) + '\n', `Painel: corrige ${livro.nome} ${cap} (${mudou} versículo${mudou > 1 ? 's' : ''})`, sha);
+    const mudou = await corrigirVersiculos(livro, cap, dados, novos);
+    if (!mudou) return Astro.redirect(`/admin/biblia/?livro=${livro.slug}&cap=${cap}&ok=Nada+mudou.`);
     return Astro.redirect(`/admin/biblia/?livro=${livro.slug}&cap=${cap}&ok=${encodeURIComponent(`${mudou} versículo(s) salvo(s). O site atualiza em cerca de 2 minutos.`)}`);
   } catch (e) {
     erro = e instanceof Error ? e.message : String(e);

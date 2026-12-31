@@ -3,12 +3,13 @@
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Compositor from '../../../components/admin/Compositor.astro';
-import { todos, um, executar, brParaUtc, utcParaBr, fmtDataHora } from '../../../lib/admin/db';
+import { todos, um, executar, utcParaBr, fmtDataHora } from '../../../lib/admin/db';
+import { excluirEvento, salvarEvento, STATUS_EVENTO } from '../../../lib/admin/calendario';
 import { criarEnvio, STATUS_ENVIO } from '../../../lib/admin/envios';
 import { apagarMidia } from '../../../lib/admin/midia';
 
 type Evento = { id: number; calendario_id: number; titulo: string; descricao: string; inicio: string; fim: string | null; status: string };
-const STATUS = { planejado: 'Planejado', pronto: 'Pronto', publicado: 'Publicado / feito' } as const;
+const STATUS = STATUS_EVENTO;
 
 let id = Number(Astro.url.searchParams.get('id')) || 0;
 let erro = '';
@@ -19,11 +20,9 @@ if (Astro.request.method === 'POST') {
   try {
     switch (t('acao')) {
       case 'salvar': {
-        if (!t('titulo') || !t('inicio')) throw new Error('Preencha o título e a data.');
-        const dados = [Number(t('calendario_id')), t('titulo'), t('descricao'), brParaUtc(t('inicio')), t('fim') ? brParaUtc(t('fim')) : null, t('status') || 'planejado'];
-        if (id) await executar('UPDATE eventos SET calendario_id=?, titulo=?, descricao=?, inicio=?, fim=?, status=? WHERE id=?', ...dados, id);
-        else {
-          id = Number((await executar('INSERT INTO eventos (calendario_id, titulo, descricao, inicio, fim, status) VALUES (?,?,?,?,?,?)', ...dados)).meta.last_row_id);
+        const novo = !id;
+        id = await salvarEvento(id, { calendario_id: Number(t('calendario_id')), titulo: t('titulo'), descricao: t('descricao'), inicio: t('inicio'), fim: t('fim'), status: t('status') });
+        if (novo) {
           // Item novo com lembrete preenchido na aba Lembretes
           if (f.get('com_lembrete')) {
             try {
@@ -38,8 +37,7 @@ if (Astro.request.method === 'POST') {
       }
       case 'excluir': {
         const ev = await um<Evento>('SELECT * FROM eventos WHERE id = ?', id);
-        await executar("UPDATE envios SET status = 'cancelado' WHERE evento_id = ? AND status = 'agendado'", id);
-        await executar('DELETE FROM eventos WHERE id = ?', id);
+        await excluirEvento(id);
         return Astro.redirect(`/admin/calendario/?mes=${ev ? utcParaBr(ev.inicio).slice(0, 7) : ''}`);
       }
       case 'lembrete': {
