@@ -76,6 +76,7 @@ const acao = 'inline-flex size-9 items-center justify-center rounded-full border
                 <a href={`/admin/${chave}/editar/?id=${i.id}`} class="btn btn-escuro adm-btn-p mr-auto"><Icone nome="lapis" class="size-3.5" /> Editar</a>
                 <button type="button" class={acao} data-agendar={i.id} data-titulo={i.titulo} data-sit={i.situacao} data-data={i.situacao === 'agendado' ? utcParaBr(i.quando) : ''} title="Publicar ou agendar" aria-label={`Publicar ou agendar: ${i.titulo}`}><Icone nome="relogio" class="size-4" /></button>
                 {i.situacao !== 'rascunho' && <a href={`/admin/whatsapp/novo/?texto=${chave}/${i.id}`} class={acao} title="Avisar no WhatsApp" aria-label={`Avisar no WhatsApp: ${i.titulo}`}><Icone nome="whatsapp" class="size-4" /></a>}
+                {i.situacao !== 'no site' && <a href={`/admin/${chave}/ler/?id=${i.id}`} class={acao} title={i.situacao === 'rascunho' ? 'Ler o rascunho' : 'Ler antes de sair no site'} aria-label={`Ler: ${i.titulo}`}><Icone nome="olho" class="size-4" /></a>}
                 {i.situacao === 'no site' && <a href={`${tipo.url}${i.id}/`} target="_blank" class={acao} title="Ver no site" aria-label={`Ver no site: ${i.titulo}`}><Icone nome="olho" class="size-4" /></a>}
               </div>
             </div>

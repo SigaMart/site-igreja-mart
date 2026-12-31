@@ -7,9 +7,9 @@ import { SITE } from '../../config/site';
 import { schemaArtigo } from '../../lib/schema';
 import { dataLonga, diaIso, type CartaoTexto } from '../../lib/textos';
 
-/** capaSocial: só quando a capa de compartilhamento da página ainda não foi gerada. */
-interface Props { d: CartaoTexto; oracao: string; pergunta: string; v: { texto: string; referencia: string; url: string }; anterior?: CartaoTexto; proximo?: CartaoTexto; capaSocial?: string }
-const { d, oracao, pergunta, v, anterior, proximo, capaSocial } = Astro.props;
+/** leitura: aberto pelo painel antes de publicar; sem os botões de compartilhar, porque o link ainda não existe. capaSocial: só quando a capa de compartilhamento da página ainda não foi gerada. */
+interface Props { d: CartaoTexto; oracao: string; pergunta: string; v: { texto: string; referencia: string; url: string }; anterior?: CartaoTexto; proximo?: CartaoTexto; capaSocial?: string; leitura?: boolean }
+const { d, oracao, pergunta, v, anterior, proximo, capaSocial, leitura = false } = Astro.props;
 const url = `/devocionais/${d.id}/`;
 const dataBR = dataLonga(d.data, true);
 const migalhas = [{ nome: 'Devocionais', url: '/devocionais/' }, { nome: d.titulo, url }];
@@ -34,9 +34,11 @@ const textoWhats = [
   descricao={d.descricao}
   tipo="article"
   imagem={capaSocial}
+  semIndex={leitura}
   migalhas={migalhas}
   jsonLd={[schemaArtigo({ titulo: d.titulo, descricao: d.descricao, url, data: d.data, autor: d.autor, tipo: 'Article' })]}
 >
+  <slot name="topo" />
   <article class="container-site max-w-3xl py-14">
     <nav aria-label="Você está em" class="text-sm text-tinta-suave">
       <a href="/" class="hover:text-laranja-700">Início</a> / <a href="/devocionais/" class="hover:text-laranja-700">Devocionais</a>
@@ -64,12 +66,12 @@ const textoWhats = [
     </section>
 
     <section class="mt-10 border-t border-tinta/10 pt-8">
-      <h2 class="font-extrabold">Abençoe alguém com este devocional</h2>
+      {!leitura && <><h2 class="font-extrabold">Abençoe alguém com este devocional</h2>
       <div class="mt-4"><Compartilhar texto={textoWhats} url={SITE.url + url} titulo={d.titulo} /></div>
       <div class="mt-6 flex flex-col gap-3 rounded-3xl bg-laranja-50 p-5 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-tinta-suave"><strong class="block text-base text-tinta">Poste o versículo nos Stories ou no Status</strong>Monte uma imagem com o fundo e as cores que preferir.</p>
         <CriarStory texto={v.texto} referencia={v.referencia} titulo={d.titulo} class="btn btn-primario shrink-0" />
-      </div>
+      </div></>}
       <p class="mt-6 text-sm text-tinta-suave">Por {d.autor}</p>
     </section>
 

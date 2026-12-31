@@ -1,0 +1,15 @@
+---
+// Faixa no alto da leitura de um texto que ainda não está no site (painel).
+import Icone from '../Icone.astro';
+interface Props { selo: string; aviso: string; editar?: string; voltar: string }
+const { selo, aviso, editar, voltar } = Astro.props;
+---
+<aside aria-label="Leitura antes de publicar" class="bg-tinta text-white">
+  <div class="container-site flex flex-wrap items-center gap-x-4 gap-y-3 py-3 text-sm">
+    <span class="rounded-full bg-laranja-500 px-3 py-1 text-xs font-extrabold text-tinta">{selo}</span>
+    <p class="min-w-0 flex-1 basis-52">{aviso}</p>
+    {editar
+      ? <span class="flex gap-2"><a href={voltar} class="btn px-4 py-2 text-sm text-white hover:bg-white/10">Voltar</a><a href={editar} class="btn bg-white px-4 py-2 text-sm text-tinta hover:bg-laranja-50"><Icone nome="lapis" class="size-3.5" /> Editar</a></span>
+      : <span class="font-bold text-white/80">Feche esta aba para voltar ao editor.</span>}
+  </div>
+</aside>

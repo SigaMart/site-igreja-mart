@@ -73,7 +73,7 @@ export const CONTEUDO = [
         if (s && (await lerConteudo(t, s))) throw new Error(`Já existe um ${t.singular} com o endereço "${s}". Para alterar, envie id="${s}"; para criar outro, informe um endereco diferente.`);
       }
       const r = await salvarConteudo(t, a.id ?? '', dados, a.texto ?? atual?.corpo ?? '', a.imagem_arquivo ? await lerArquivo(a.imagem_arquivo, ctx) : null, a.endereco ?? '');
-      return { id: r.slug, titulo: dados.titulo, endereco: `${ctx.origem}${t.url}${r.slug}/`, situacao: dados.rascunho ? `Guardado como RASCUNHO: não aparece no site. Diga isso à pessoa e pergunte se quer publicar; para publicar, chame conteudo_salvar com id="${r.slug}" e rascunho=false.` : r.futuro ? `Agendado: aparece no site em ${fmtDataHora(r.quandoUtc)}.${r.mensagens} Para avisar no WhatsApp, use whatsapp_envio_salvar com divulga.` : `Publicado. ${avisoPublicado(r.naHora)}${r.mensagens}` };
+      return { id: r.slug, titulo: dados.titulo, endereco: `${ctx.origem}${t.url}${r.slug}/`, situacao: dados.rascunho ? `Guardado como RASCUNHO: não aparece no site. Diga isso à pessoa e pergunte se quer publicar; para publicar, chame conteudo_salvar com id="${r.slug}" e rascunho=false. Para ler antes, com o acesso do painel: ${ctx.origem}/admin/${a.tipo}/ler/?id=${r.slug}` : r.futuro ? `Agendado: aparece no site em ${fmtDataHora(r.quandoUtc)}.${r.mensagens} Para avisar no WhatsApp, use whatsapp_envio_salvar com divulga.` : `Publicado. ${avisoPublicado(r.naHora)}${r.mensagens}` };
     },
   }),
   ferramenta({

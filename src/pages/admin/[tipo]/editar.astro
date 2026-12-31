@@ -225,8 +225,9 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
       </section>
 
       <div class="flex flex-wrap gap-2">
-        <button class="btn btn-primario flex-1" data-salvar data-no-site={jaNoSite ? '' : undefined}>Salvar</button>
-        {id && <button name="acao" value="excluir" class="btn btn-contorno text-red-700" data-confirmar="Excluir este conteúdo do site?" formnovalidate>Excluir</button>}
+        <button class="btn btn-primario w-full" data-salvar data-no-site={jaNoSite ? '' : undefined}>Salvar</button>
+        <button name="acao" value="ler" formaction={`/admin/${chaveTipo}/ler/${id && `?id=${id}`}`} formtarget="_blank" formnovalidate class="btn btn-contorno flex-1" title="Abre em outra aba como vai ficar no site, sem salvar"><Icone nome="olho" class="size-4" /> Ler</button>
+        {id && <button name="acao" value="excluir" class="btn btn-contorno flex-1 text-red-700" data-confirmar="Excluir este conteúdo do site?" formnovalidate>Excluir</button>}
       </div>
     </div>
   </form>

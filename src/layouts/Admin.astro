@@ -98,7 +98,7 @@ const erro = Astro.url.searchParams.get('erro');
       // O texto pode vir do próprio botão (data-aguardar="Cancelando…").
       document.addEventListener('submit', (e) => {
         const form = e.target as HTMLFormElement;
-        if (!form.matches('[data-aguardar]')) return;
+        if (!form.matches('[data-aguardar]') || (e.submitter as HTMLButtonElement | null)?.formTarget === '_blank') return; // abre em outra aba: a tela continua em uso
         if (form.dataset.enviando) { e.preventDefault(); return; }
         // Deixa outros scripts (ex.: validações) cancelarem antes
         setTimeout(() => {

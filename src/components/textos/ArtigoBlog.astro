@@ -8,9 +8,9 @@ import { SITE, fmtHora } from '../../config/site';
 import { schemaArtigo } from '../../lib/schema';
 import { dataLonga, diaIso, type CartaoTexto } from '../../lib/textos';
 
-/** imagem: foto para o Google. capaSocial: só quando a capa de compartilhamento da página ainda não foi gerada. */
-interface Props { p: CartaoTexto; outros: CartaoTexto[]; imagem: string; capaSocial?: string }
-const { p, outros, imagem, capaSocial } = Astro.props;
+/** leitura: aberto pelo painel antes de publicar; sem os botões de compartilhar, porque o link ainda não existe. imagem: foto para o Google. capaSocial: só quando a capa de compartilhamento da página ainda não foi gerada. */
+interface Props { p: CartaoTexto; outros: CartaoTexto[]; imagem: string; capaSocial?: string; leitura?: boolean }
+const { p, outros, imagem, capaSocial, leitura = false } = Astro.props;
 const url = `/blog/${p.id}/`;
 const dataBR = dataLonga(p.data);
 const migalhas = [{ nome: 'Blog', url: '/blog/' }, { nome: p.titulo, url }];
@@ -20,9 +20,11 @@ const migalhas = [{ nome: 'Blog', url: '/blog/' }, { nome: p.titulo, url }];
   descricao={p.descricao}
   tipo="article"
   imagem={capaSocial}
+  semIndex={leitura}
   migalhas={migalhas}
   jsonLd={[schemaArtigo({ titulo: p.titulo, descricao: p.descricao, url, data: p.data, autor: p.autor, imagem })]}
 >
+  <slot name="topo" />
   <article class="pb-4">
     <header class="bg-gradient-to-b from-laranja-50 to-creme pt-10 pb-32 sm:pt-14 sm:pb-48">
       <div class="container-site max-w-4xl text-center">
@@ -50,11 +52,11 @@ const migalhas = [{ nome: 'Blog', url: '/blog/' }, { nome: p.titulo, url }];
       </details>
       <div class="prosa prosa-artigo" data-texto><slot /></div>
 
-      <section class="mt-14 rounded-3xl bg-laranja-100 p-6 sm:p-8">
+      {!leitura && <section class="mt-14 rounded-3xl bg-laranja-100 p-6 sm:p-8">
         <h2 class="text-xl font-extrabold tracking-tight">Conhece alguém que precisa ler isto?</h2>
         <p class="mt-1 text-sm text-tinta-suave">Compartilhe este texto com um amigo ou com a família.</p>
         <div class="mt-5"><Compartilhar texto={`*${p.titulo}*\n\n${p.descricao}`} url={SITE.url + url} titulo={p.titulo} /></div>
-      </section>
+      </section>}
       <section class="mt-5 flex flex-col gap-4 rounded-3xl bg-tinta p-6 text-white sm:flex-row sm:items-center sm:p-8">
         <div class="flex-1">
           <h2 class="text-xl font-extrabold tracking-tight">Venha nos visitar</h2>

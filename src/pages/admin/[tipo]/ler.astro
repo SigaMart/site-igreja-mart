@@ -1,0 +1,64 @@
+---
+// Leitura de um devocional ou texto do blog antes de publicar, com a mesma aparência do site. Só para quem entrou no painel.
+// Com ?id= lê o que está salvo. O editor também envia o formulário para cá (POST), para ler sem salvar.
+export const prerender = false;
+import { marked } from 'marked';
+import ArtigoBlog from '../../../components/textos/ArtigoBlog.astro';
+import BarraLeitura from '../../../components/textos/BarraLeitura.astro';
+import ArtigoDevocional from '../../../components/textos/ArtigoDevocional.astro';
+import { TIPOS } from '../../../lib/admin/conteudo';
+import { lerConteudo } from '../../../lib/admin/conteudo-salvar';
+import { brParaUtc, fmtDataHora } from '../../../lib/admin/db';
+import { bytesParaB64 } from '../../../lib/admin/github';
+import { listaAoVivo, montarTexto, passagemDoSite, type TipoTexto } from '../../../lib/ao-vivo';
+
+const chave = Astro.params.tipo as TipoTexto, tipo = TIPOS[chave];
+if (!tipo) return new Response('Não encontrado', { status: 404 });
+const id = Astro.url.searchParams.get('id') ?? '';
+if (id && !/^[a-z0-9][a-z0-9-]*$/.test(id)) return new Response('Não encontrado', { status: 404 });
+
+const lista = `/admin/${chave}/`, semSalvar = Astro.request.method === 'POST';
+let dados: Record<string, string> = {}, corpo = '', capaNova = '';
+if (semSalvar) {
+  const f = await Astro.request.formData();
+  const t = (k: string) => String(f.get(k) ?? '').trim();
+  for (const c of tipo.campos) dados[c.k] = t(c.k);
+  corpo = String(f.get('corpo') ?? '');
+  dados.rascunho = t('publicacao') === 'rascunho' ? 'true' : '';
+  dados.data = t('publicacao') === 'agendar' ? t('data_agenda') : t('data_site');
+  // Capa escolhida agora, que ainda não foi enviada a lugar nenhum
+  const foto = f.get('imagem_arquivo');
+  if (foto instanceof File && foto.size && foto.size <= 8 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(foto.type)) capaNova = `data:${foto.type};base64,${bytesParaB64(new Uint8Array(await foto.arrayBuffer()))}`;
+} else {
+  try {
+    const c = await lerConteudo(tipo, id);
+    if (!c) throw new Error('Texto não encontrado.');
+    ({ dados, corpo } = c);
+  } catch (e) { return Astro.redirect(`${lista}?erro=${encodeURIComponent(e instanceof Error ? e.message : String(e))}`); }
+}
+
+const rascunho = dados.rascunho === 'true';
+const marcada = dados.data ? Date.parse(brParaUtc(dados.data)) : NaN, agendado = !rascunho && marcada > Date.now();
+// Rascunho recebe a data do dia em que for publicado
+const data = rascunho || isNaN(marcada) ? new Date() : new Date(marcada);
+const { cartao } = await montarTexto(chave, id || 'novo', { ...dados, titulo: dados.titulo || 'Sem título', data: data.toISOString() }, corpo, Astro.url);
+if (capaNova) cartao.capa = { src: capaNova };
+const html = corpo.trim() ? (marked.parse(corpo, { async: false }) as string) : '<p><em>O texto ainda está em branco.</em></p>';
+const outros = (await listaAoVivo(chave, Astro.url).catch(() => [])).filter((o) => o.id !== id);
+const verso = chave === 'devocionais'
+  ? await passagemDoSite(dados.versiculo ?? '', Astro.url).catch(() => ({ texto: 'Versículo ainda não escolhido', referencia: dados.versiculo ?? '', url: '/biblia/' })) : null;
+const imagem = `/capas/${chave}/capa.jpg`;
+const [selo, aviso] = semSalvar ? ['Sem salvar', 'Assim vai ficar no site. As mudanças ainda não foram salvas.']
+  : rascunho ? ['Rascunho', 'Só quem entra no painel vê esta página.']
+  : agendado ? ['Agendado', `Aparece no site em ${fmtDataHora(new Date(marcada).toISOString())}.`] : ['Publicado', 'Este texto já foi publicado.'];
+const barra = { selo, aviso, voltar: lista, editar: semSalvar ? undefined : `${lista}editar/?id=${id}` };
+// Menu e endereço da página como se já estivesse no site
+Astro.locals.caminho = `${tipo.url}${id || 'novo'}/`;
+---
+{chave === 'blog'
+  ? <ArtigoBlog p={cartao} outros={outros.slice(0, 3)} imagem={imagem} capaSocial={imagem} leitura>
+      <BarraLeitura slot="topo" {...barra} /><Fragment set:html={html} />
+    </ArtigoBlog>
+  : <ArtigoDevocional d={cartao} oracao={dados.oracao ?? ''} pergunta={dados.pergunta ?? ''} v={verso!} anterior={outros[0]} capaSocial={imagem} leitura>
+      <BarraLeitura slot="topo" {...barra} /><Fragment set:html={html} />
+    </ArtigoDevocional>}

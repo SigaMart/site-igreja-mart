@@ -56,18 +56,23 @@ export function noAr(l: Linha) {
   return dados.rascunho !== 'true' && momentoPublicacao(new Date(dados.data)) <= Date.now();
 }
 
-async function montar(l: Linha, url: URL) {
+function montar(l: Linha, url: URL) {
   const { dados, corpo } = lerMarkdown(l.md);
+  return montarTexto(l.tipo, l.id, dados, corpo, url, l);
+}
+/** Prepara um texto para mostrar. `linha`: a versão salva pelo painel, que pode ter uma capa ainda fora do site gerado. */
+export async function montarTexto(tipo: TipoTexto, id: string, dados: Record<string, string>, corpo: string, url: URL, linha?: Linha | null) {
+  linha ??= await um<Linha>('SELECT * FROM textos WHERE tipo = ? AND id = ? AND excluido = 0', tipo, id);
   let capa: Capa | null = null;
-  if (l.capa) capa = { src: `/midia/${l.capa}/` };
+  if (linha?.capa && imagemDe(linha.md) === (dados.imagem ?? '')) capa = { src: `/midia/${linha.capa}/` };
   else if (dados.imagem) {
     const nome = dados.imagem.replace('../../assets/fotos/', '');
     const f = (await lerAsset<{ nome: string; foto: string }[]>(url, '/dados/fotos.json').catch(() => [])).find((x) => x.nome === nome);
     if (f) capa = { src: f.foto };
   }
   const cartao: CartaoTexto = {
-    id: l.id, titulo: dados.titulo ?? '', descricao: dados.descricao ?? '', data: new Date(dados.data),
-    autor: dados.autor || (l.tipo === 'blog' ? 'Igreja MART' : 'Equipe de Devocionais MART'),
+    id, titulo: dados.titulo ?? '', descricao: dados.descricao ?? '', data: new Date(dados.data),
+    autor: dados.autor || (tipo === 'blog' ? 'Igreja MART' : 'Equipe de Devocionais MART'),
     minutos: minutosDeLeitura(corpo), categoria: dados.categoria ?? '', versiculo: dados.versiculo ?? '', capa, imagemAlt: dados.imagemAlt ?? '',
   };
   return { cartao, dados, corpo };
