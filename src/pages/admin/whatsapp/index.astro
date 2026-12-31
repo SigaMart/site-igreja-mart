@@ -13,7 +13,8 @@ const p = Astro.url.searchParams;
 if (Number(p.get('ver'))) return Astro.redirect(`/admin/whatsapp/novo/?id=${Number(p.get('ver'))}`);
 
 const aba = p.get('aba') === 'agendamentos' ? 'agendamentos' : 'conversas';
-const temCanal = !!(await um<{ id: number }>('SELECT id FROM canais LIMIT 1'));
+const canal = await um<{ id: number; nome: string }>('SELECT id, nome FROM canais ORDER BY id LIMIT 1');
+const temCanal = !!canal;
 const nAgendados = (await um<{ n: number }>("SELECT COUNT(*) n FROM envios WHERE status IN ('agendado','enviando')"))?.n ?? 0;
 
 // ---------- Calendário (datas "AAAA-MM-DD" em Brasília; contas feitas como se fossem UTC, sem fuso)
@@ -106,7 +107,7 @@ const passou = (e: NoDia) => e.br < agoraBr;
 {/* Conversas: tela cheia, como o WhatsApp Web */}
 {aba === 'conversas' && temCanal ? (
 <Admin titulo="WhatsApp" telaCheia>
-  <ChatWhatsApp agendados={nAgendados} />
+  <ChatWhatsApp canal={canal!} agendados={nAgendados} />
 </Admin>
 ) : (
 <Admin titulo="WhatsApp">

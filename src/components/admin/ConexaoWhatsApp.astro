@@ -1,0 +1,129 @@
+---
+// Janela da conexão do WhatsApp (engrenagem das conversas): situação, QR code para conectar e desconectar.
+// Abre com um botão [data-abrir-conexao]. A cada mudança, avisa a tela com o evento "whatsapp-conexao" (detail: conectado).
+import Icone from '../Icone.astro';
+interface Props { canal: { id: number; nome: string }; agendados?: number }
+const { canal, agendados = 0 } = Astro.props;
+---
+<dialog data-conexao={canal.id} aria-labelledby="conexao-titulo" class="m-auto max-h-[92dvh] w-[min(94vw,26rem)] overflow-y-auto rounded-3xl p-6 text-tinta shadow-2xl backdrop:bg-tinta/60">
+  <div class="flex items-start justify-between gap-3">
+    <div><h2 id="conexao-titulo" class="text-lg font-extrabold">Conexão do WhatsApp</h2><p class="text-sm text-tinta-suave">{canal.nome}</p></div>
+    <button type="button" data-fechar aria-label="Fechar" class="-m-1 p-1 text-tinta-suave hover:text-tinta"><Icone nome="fechar" class="size-5" /></button>
+  </div>
+
+  <div aria-live="polite">
+    <p data-tela="verificando" class="mt-5 rounded-2xl bg-creme p-6 text-center text-sm text-tinta-suave">Verificando a conexão…</p>
+
+    <div data-tela="conectado" hidden class="mt-5">
+      <div class="flex items-center gap-3 rounded-2xl bg-green-50 p-4 text-green-800">
+        <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-white"><Icone nome="check" class="size-5" /></span>
+        <span class="min-w-0"><b class="block">Conectado</b><span data-numero class="block truncate text-sm"></span></span>
+      </div>
+      <button type="button" data-desconectar class="btn btn-contorno mt-4 w-full text-red-700"><Icone nome="sair" class="size-4" /> Desconectar</button>
+      <p class="adm-dica text-center">Para trocar de número, desconecte e leia o QR code com o outro celular.</p>
+    </div>
+
+    <div data-tela="confirmar" hidden class="mt-5">
+      <p class="font-bold">Desconectar este número?</p>
+      <p class="mt-1 text-sm text-tinta-suave">Nenhuma mensagem é enviada enquanto o WhatsApp estiver desconectado. As agendadas para esse período dão erro e precisam ser reenviadas depois.{agendados > 0 && <b class="mt-2 block text-tinta">Há {agendados} {agendados === 1 ? 'envio agendado' : 'envios agendados'}.</b>}</p>
+      <div class="mt-5 grid grid-cols-2 gap-2">
+        <button type="button" data-manter class="btn btn-contorno">Cancelar</button>
+        <button type="button" data-sim class="btn bg-red-600 text-white hover:bg-red-700">Desconectar</button>
+      </div>
+    </div>
+
+    <div data-tela="qr" hidden class="mt-4">
+      <ol class="list-decimal space-y-1 pl-5 text-sm text-tinta-suave">
+        <li>Abra o WhatsApp no celular da igreja.</li>
+        <li>Toque em <b class="text-tinta">Aparelhos conectados</b> e em <b class="text-tinta">Conectar aparelho</b>.</li>
+        <li>Aponte a câmera para o código.</li>
+      </ol>
+      <div data-qr class="mt-4 flex min-h-64 items-center justify-center rounded-2xl bg-creme p-4 text-center text-sm text-tinta-suave"></div>
+      <p data-codigo class="mt-3 text-center text-sm"></p>
+      <p class="adm-dica text-center">O código se renova sozinho.</p>
+    </div>
+
+    <div data-tela="erro" hidden class="mt-5">
+      <p class="rounded-2xl bg-red-50 p-4 text-sm text-red-800"><b class="block">Não consegui falar com o servidor do WhatsApp</b><span data-erro class="break-words"></span></p>
+      <button type="button" data-tentar class="btn btn-contorno mt-4 w-full"><Icone nome="restaurar" class="size-4" /> Tentar de novo</button>
+    </div>
+  </div>
+
+  <a href="/admin/configuracoes/#whatsapp" class="mt-5 flex items-center justify-center gap-1.5 border-t border-tinta/8 pt-4 text-xs font-bold text-tinta-suave hover:text-tinta"><Icone nome="engrenagem" class="size-3.5" /> Nome e servidor</a>
+</dialog>
+
+<script>
+  type Situacao = { conectado?: boolean; detalhe?: string; erro?: string };
+  const dlg = document.querySelector<HTMLDialogElement>('[data-conexao]');
+  if (dlg) {
+    const $ = <T extends HTMLElement>(s: string) => dlg.querySelector<T>(s)!;
+    const api = (acao: string, metodo = 'GET') => fetch(`/api/admin/canal/?id=${dlg.dataset.conexao}&acao=${acao}`, { method: metodo })
+      .then((r) => r.json()).catch(() => ({ erro: 'Sem resposta. Confira a internet e tente de novo.' }));
+    const caixa = $('[data-qr]'), codigo = $('[data-codigo]');
+    let tela = '', relogio = 0, vez = 0;
+    const mostrar = (nome: string) => { tela = nome; dlg.querySelectorAll<HTMLElement>('[data-tela]').forEach((t) => { t.hidden = t.dataset.tela !== nome; }); };
+    const avisar = (conectado: boolean) => document.dispatchEvent(new CustomEvent('whatsapp-conexao', { detail: conectado }));
+    const numero = (jid = '') => { const n = jid.split(/[@:]/)[0]; return /^55\d{10,11}$/.test(n) ? `+55 ${n.slice(2, 4)} ${n.slice(4, -4)}-${n.slice(-4)}` : /^\d+$/.test(n) ? `+${n}` : ''; };
+    const conectou = (s: Situacao) => { clearInterval(relogio); $('[data-numero]').textContent = numero(s.detalhe); mostrar('conectado'); avisar(true); };
+    const falhou = (msg: string) => { clearInterval(relogio); $('[data-erro]').textContent = msg; mostrar('erro'); };
+
+    async function gerarQr(minha: number) {
+      const r = await api('conectar') as { qr?: string; codigo?: string; mensagem?: string; erro?: string };
+      if (minha !== vez || tela !== 'qr') return;
+      if (r.erro && !caixa.querySelector('img')) return falhou(r.erro);
+      if (r.qr) caixa.replaceChildren(Object.assign(new Image(), { src: r.qr, alt: 'QR code para conectar o WhatsApp', className: 'size-64 rounded-lg bg-white' }));
+      else if (!r.erro) caixa.textContent = r.mensagem ?? 'Ainda sem QR code. Aguarde um instante.';
+      codigo.replaceChildren();
+      if (r.codigo) codigo.append('Ou digite o código: ', Object.assign(document.createElement('b'), { textContent: r.codigo, className: 'tracking-widest' }));
+    }
+    /** Mostra o QR e confere de tempos em tempos se já foi lido. O código vence em uns 30 s, então é trocado antes. */
+    function pedirQr() {
+      const minha = ++vez;
+      clearInterval(relogio);
+      caixa.textContent = 'Gerando QR code…'; codigo.replaceChildren();
+      mostrar('qr');
+      gerarQr(minha);
+      let voltas = 0, ocupado = false;
+      relogio = window.setInterval(async () => {
+        if (ocupado) return;
+        ocupado = true;
+        const s = await api('status') as Situacao;
+        ocupado = false;
+        if (minha !== vez || !dlg!.open) return;
+        if (s.conectado) return conectou(s);
+        if (++voltas % 6 === 0) gerarQr(minha);
+      }, 4000);
+    }
+    async function verificar() {
+      const minha = ++vez;
+      clearInterval(relogio);
+      mostrar('verificando');
+      const s = await api('status') as Situacao;
+      if (minha !== vez || !dlg!.open) return;
+      if (s.erro) return falhou(s.erro);
+      if (s.conectado) return conectou(s);
+      avisar(false);
+      pedirQr();
+    }
+
+    document.querySelectorAll('[data-abrir-conexao]').forEach((b) => b.addEventListener('click', () => { dlg.showModal(); verificar(); }));
+    $('[data-fechar]').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('close', () => { if (dlg.open) return; vez++; clearInterval(relogio); }); // o aviso chega depois: a janela pode já ter reaberto
+    $('[data-tentar]').addEventListener('click', verificar);
+    $('[data-desconectar]').addEventListener('click', () => mostrar('confirmar'));
+    $('[data-manter]').addEventListener('click', () => mostrar('conectado'));
+    const sim = $<HTMLButtonElement>('[data-sim]');
+    sim.addEventListener('click', async () => {
+      sim.disabled = true; sim.textContent = 'Desconectando…';
+      const r = await api('desconectar', 'POST') as { erro?: string };
+      sim.disabled = false; sim.textContent = 'Desconectar';
+      if (r.erro) return falhou(r.erro);
+      avisar(false);
+      if (dlg.open) pedirQr();
+    });
+
+    // Ao abrir as conversas: avisa se o número caiu
+    api('status').then((s: Situacao) => { if (!s.erro) avisar(!!s.conectado); });
+  }
+</script>

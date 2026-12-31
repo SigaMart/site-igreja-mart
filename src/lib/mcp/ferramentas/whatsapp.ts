@@ -102,8 +102,8 @@ export const WHATSAPP = [
     },
   }),
   ferramenta({
-    nome: 'whatsapp_desconectar', titulo: 'Desconectar o WhatsApp', tipo: 'exclusao', externo: true, descricao: 'Desconecta o número. Os envios agendados param até conectar de novo.', entrada: {},
-    confirmar: async () => `Vai desconectar o número do canal "${(await canal()).nome}". Nada sai até alguém ler o QR code de novo.`,
+    nome: 'whatsapp_desconectar', titulo: 'Desconectar o WhatsApp', tipo: 'exclusao', externo: true, descricao: 'Desconecta o número. Os envios marcados para enquanto estiver desconectado dão erro.', entrada: {},
+    confirmar: async () => `Vai desconectar o número do canal "${(await canal()).nome}". Até alguém ler o QR code de novo, nada é enviado, e os envios marcados para esse período dão erro.`,
     executar: async () => { await desconectar(await canal()); return 'Número desconectado.'; },
   }),
   ferramenta({

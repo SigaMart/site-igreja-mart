@@ -2,10 +2,11 @@
 // Conversas no estilo WhatsApp Web: ocupa a tela ao lado do menu, lista à esquerda e conversa à direita,
 // com envio na hora ou agendado. Os dados vêm de /api/admin/chat/ (GoWA ou Evolution do canal cadastrado).
 import Icone from '../Icone.astro';
+import ConexaoWhatsApp from './ConexaoWhatsApp.astro';
 import { LIMITE_MB } from '../../lib/admin/midia';
 
-interface Props { agendados?: number }
-const { agendados = 0 } = Astro.props;
+interface Props { canal: { id: number; nome: string }; agendados?: number }
+const { canal, agendados = 0 } = Astro.props;
 ---
 <div class="wa grid h-full overflow-hidden bg-[#f0f2f5] lg:h-dvh lg:grid-cols-[minmax(20rem,30%)_1fr]" data-wa>
   <!-- Lista de conversas -->
@@ -17,7 +18,13 @@ const { agendados = 0 } = Astro.props;
         {agendados > 0 && <span class="absolute top-0.5 right-0.5 min-w-4 rounded-full bg-[#25d366] px-1 text-center text-[0.65rem] leading-4 font-bold text-white">{agendados}</span>}
       </a>
       <a href="/admin/whatsapp/novo/" class="wa-ico" title="Novo agendamento (vários destinatários)" aria-label="Novo agendamento"><Icone nome="mais" class="size-5" /></a>
+      <button type="button" data-abrir-conexao class="wa-ico relative" title="Conexão do WhatsApp" aria-label="Conexão do WhatsApp: conectar ou desconectar">
+        <Icone nome="engrenagem" class="size-5" /><span data-caiu hidden class="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-red-500 ring-2 ring-[#f0f2f5]"></span>
+      </button>
     </header>
+    <button type="button" data-abrir-conexao data-caiu hidden class="flex w-full shrink-0 items-center gap-3 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900 hover:bg-amber-100">
+      <Icone nome="alerta" class="size-5 shrink-0" /><span class="flex-1 leading-tight"><b class="block">WhatsApp desconectado</b>As mensagens não estão saindo.</span><b class="underline underline-offset-4">Conectar</b>
+    </button>
     <div class="shrink-0 border-b border-[#e9edef] px-3 py-2">
       <label class="flex items-center gap-3 rounded-lg bg-[#f0f2f5] px-3">
         <Icone nome="busca" class="size-4 shrink-0 text-[#54656f]" />
@@ -83,6 +90,8 @@ const { agendados = 0 } = Astro.props;
     </form>
   </section>
 </div>
+
+<ConexaoWhatsApp canal={canal} agendados={agendados} />
 
 <style>
   :global(.wa-avatar) { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: 9999px; font-size: 0.85rem; font-weight: 700; color: white; }
@@ -579,6 +588,15 @@ const { agendados = 0 } = Astro.props;
       } finally {
         btEnviar.disabled = false;
       }
+    });
+
+    // Conexão: aviso quando o número cai; ao conectar de novo, atualiza a lista
+    let caiu = false;
+    document.addEventListener('whatsapp-conexao', (e) => {
+      const conectado = (e as CustomEvent<boolean>).detail;
+      raiz.querySelectorAll<HTMLElement>('[data-caiu]').forEach((x) => { x.hidden = conectado; });
+      if (conectado && caiu) { carregarLista(); carregarMsgs(true); }
+      caiu = !conectado;
     });
 
     // ---------- atualização automática
