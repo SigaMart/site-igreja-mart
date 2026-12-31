@@ -7,7 +7,7 @@ import {
 
 export type Membro = Record<Campo, string> & {
   id: number; interesses: string; anotacao: string; status: 'novo' | 'confirmado' | 'arquivado'; origem: string;
-  aceita_avisos: number; chefe_familia: number; termos_versao: string | null; termos_em: string | null; pendente: string | null; criado_em: string; atualizado_em: string;
+  aceita_avisos: number; chefe_familia: number; cargo: string; termos_versao: string | null; termos_em: string | null; pendente: string | null; criado_em: string; atualizado_em: string;
 };
 export type Parente = { id: number; nome: string; sobrenome: string; parentesco: string; status: string };
 
@@ -271,15 +271,16 @@ export async function juntar(manter: number, remover: number, quem: string) {
   for (const x of lerLista(b.interesses)) if (!interesses.some((y) => y.toLowerCase() === x.toLowerCase())) interesses.push(x);
   // O que era diferente não se perde: fica no histórico
   const diferentes = NOMES_CAMPOS.filter((c) => a[c] && b[c] && a[c] !== b[c]).map((c) => `${CAMPOS[c][0]}: ${b[c]}`);
+  if (a.cargo && b.cargo && a.cargo !== b.cargo) diferentes.push(`Cargo: ${b.cargo}`);
   const pendB = lerPendente(b.pendente);
   // A foto à espera de aprovação só vai junto se o cadastro que fica não tiver foto própria
   if (await um('SELECT 1 FROM membros_fotos WHERE membro_id = ?', manter)) delete pendB.foto;
   const pendente = { ...pendB, ...lerPendente(a.pendente) };
   const db = await banco();
   await db.batch([
-    db.prepare(`UPDATE membros SET ${NOMES_CAMPOS.map((c) => `${c} = ?`).join(', ')}, interesses = ?, anotacao = ?, status = ?, aceita_avisos = ?, chefe_familia = ?, termos_versao = ?, termos_em = ?, pendente = ?, atualizado_em = datetime('now') WHERE id = ?`)
+    db.prepare(`UPDATE membros SET ${NOMES_CAMPOS.map((c) => `${c} = ?`).join(', ')}, interesses = ?, anotacao = ?, status = ?, aceita_avisos = ?, chefe_familia = ?, cargo = ?, termos_versao = ?, termos_em = ?, pendente = ?, atualizado_em = datetime('now') WHERE id = ?`)
       .bind(...NOMES_CAMPOS.map((c) => a[c] || b[c]), JSON.stringify(interesses), [a.anotacao, b.anotacao].filter(Boolean).join('\n'),
-        a.status === 'confirmado' || b.status === 'confirmado' ? 'confirmado' : a.status, a.aceita_avisos || b.aceita_avisos ? 1 : 0, a.chefe_familia || b.chefe_familia ? 1 : 0,
+        a.status === 'confirmado' || b.status === 'confirmado' ? 'confirmado' : a.status, a.aceita_avisos || b.aceita_avisos ? 1 : 0, a.chefe_familia || b.chefe_familia ? 1 : 0, a.cargo || b.cargo,
         a.termos_versao ?? b.termos_versao, a.termos_em ?? b.termos_em, Object.keys(pendente).length ? JSON.stringify(pendente) : null, manter),
     db.prepare('UPDATE OR IGNORE membros_vinculos SET membro_id = ? WHERE membro_id = ?').bind(manter, remover),
     db.prepare('UPDATE OR IGNORE membros_vinculos SET parente_id = ? WHERE parente_id = ?').bind(manter, remover),
@@ -328,15 +329,17 @@ export async function levarParaContatos(id: number) {
   else if (!(c.tags ?? '').split(',').includes('membros')) await executar('UPDATE contatos SET tags = ? WHERE id = ?', [c.tags, 'membros'].filter(Boolean).join(','), c.id);
 }
 
-/** Lista do painel e da planilha, conforme os filtros da página (status, q, relacao, interesse). */
+/** Lista do painel e da planilha, conforme os filtros da página (status, q, relacao, cargo, interesse). */
 export async function filtrarMembros(p: URLSearchParams, limite = 500) {
-  const status = p.get('status') ?? '', q = p.get('q')?.trim() ?? '', relacao = p.get('relacao') ?? '', interesse = p.get('interesse') ?? '';
+  const status = p.get('status') ?? '', q = p.get('q')?.trim() ?? '', relacao = p.get('relacao') ?? '', interesse = p.get('interesse') ?? '', cargo = p.get('cargo') ?? '';
   const cond: string[] = [], params: unknown[] = [];
   if (status === 'pendente') cond.push("m.pendente IS NOT NULL AND m.status != 'arquivado'");
   else if (status === 'chefe') cond.push("m.chefe_familia = 1 AND m.status != 'arquivado'");
   else if (Object.hasOwn(STATUS, status)) { cond.push('m.status = ?'); params.push(status); }
   else cond.push("m.status != 'arquivado'");
   if (relacao) { cond.push('m.relacao = ?'); params.push(relacao); }
+  if (cargo === '*') cond.push("m.cargo != ''");
+  else if (cargo) { cond.push('m.cargo = ?'); params.push(cargo); }
   if (interesse) { cond.push('EXISTS (SELECT 1 FROM json_each(m.interesses) WHERE value = ?)'); params.push(interesse); }
   let lista = await todos<Membro & { familia: number; tem_foto: number }>(
     `SELECT m.*, (SELECT COUNT(*) FROM membros_vinculos v WHERE v.membro_id = m.id AND v.parentesco != 'Amigo(a)') familia, ${TEM_FOTO} tem_foto FROM membros m WHERE ${cond.join(' AND ')} ORDER BY m.nome COLLATE NOCASE, m.sobrenome COLLATE NOCASE`, ...params);

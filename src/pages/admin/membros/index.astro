@@ -10,12 +10,14 @@ import { filtrarMembros, lerLista, nomeCompleto, STATUS } from '../../../lib/adm
 import { OPCOES, fmtTelefone, idade } from '../../../lib/membros';
 
 const p = Astro.url.searchParams;
-const status = p.get('status') ?? '', q = p.get('q')?.trim() ?? '', relacao = p.get('relacao') ?? '', interesse = p.get('interesse') ?? '';
+const status = p.get('status') ?? '', q = p.get('q')?.trim() ?? '', relacao = p.get('relacao') ?? '', interesse = p.get('interesse') ?? '', cargo = p.get('cargo') ?? '';
 const membros = await filtrarMembros(p);
 const contagem = Object.fromEntries((await todos<{ status: string; n: number }>('SELECT status, COUNT(*) n FROM membros GROUP BY status')).map((x) => [x.status, x.n]));
 const ativos = (contagem.novo ?? 0) + (contagem.confirmado ?? 0);
 const pendentes = (await todos<{ n: number }>("SELECT COUNT(*) n FROM membros WHERE pendente IS NOT NULL AND status != 'arquivado'"))[0].n;
 const chefes = (await todos<{ n: number }>("SELECT COUNT(*) n FROM membros WHERE chefe_familia = 1 AND status != 'arquivado'"))[0].n;
+
+const cargos = await todos<{ cargo: string; n: number }>("SELECT cargo, COUNT(*) n FROM membros WHERE cargo != '' AND status != 'arquivado' GROUP BY cargo ORDER BY cargo");
 
 // Interesses mais citados, para o filtro
 const conta = new Map<string, number>();
@@ -39,6 +41,7 @@ const comStatus = (s: string) => { const n = new URLSearchParams(p); n.delete('o
     {status && <input type="hidden" name="status" value={status} />}
     <input name="q" value={q} aria-label="Buscar" placeholder="Buscar por nome, telefone ou e-mail" class="adm-campo mt-0! w-auto! min-w-52 flex-1" />
     <select name="relacao" aria-label="Relação com a igreja" class="adm-campo mt-0! w-auto!"><option value="">Qualquer relação</option>{OPCOES.relacao.map((o) => <option selected={relacao === o}>{o}</option>)}</select>
+    {(cargos.length > 0 || cargo) && <select name="cargo" aria-label="Cargo na igreja" class="adm-campo mt-0! w-auto! max-w-52"><option value="">Qualquer cargo</option><option value="*" selected={cargo === '*'}>Com algum cargo</option>{cargos.map((c) => <option value={c.cargo} selected={cargo === c.cargo}>{c.cargo} ({c.n})</option>)}</select>}
     <select name="interesse" aria-label="Interesse" class="adm-campo mt-0! w-auto! max-w-56"><option value="">Qualquer interesse</option>{interesses.map(([i, n]) => <option value={i} selected={interesse === i}>{i} ({n})</option>)}</select>
     <button class="btn btn-escuro"><Icone nome="busca" class="size-4" /> Buscar</button>
   </form>
@@ -55,7 +58,7 @@ const comStatus = (s: string) => { const n = new URLSearchParams(p); n.delete('o
                 <td><div class="flex items-center gap-3"><AvatarMembro id={m.id} nome={m.nome} sobrenome={m.sobrenome} foto={!!m.tem_foto} /><div><a href={`/admin/membros/ficha/?id=${m.id}`} class="font-bold hover:underline">{nomeCompleto(m)}</a>
                   <span class="block text-xs text-tinta-suave">{[anos !== null && `${anos} ${anos === 1 ? 'ano' : 'anos'}`, m.familia > 0 && `${m.familia} ${m.familia === 1 ? 'familiar' : 'familiares'}`, !!m.chefe_familia && 'chefe de família'].filter(Boolean).join(' · ')}</span></div></div></td>
                 <td class="whitespace-nowrap">{m.telefone ? <a href={`https://wa.me/${m.telefone}`} target="_blank" rel="noopener" class="hover:underline">{fmtTelefone(m.telefone)}</a> : '-'}</td>
-                <td>{m.relacao || '-'}</td>
+                <td>{m.relacao || '-'}{m.cargo && <span class="block text-xs font-bold text-laranja-700">{m.cargo}</span>}</td>
                 <td class="max-w-64 text-xs">{lista.slice(0, 3).join(', ')}{lista.length > 3 && ` e mais ${lista.length - 3}`}</td>
                 <td><span class={`adm-selo ${STATUS[m.status][1]}`}>{STATUS[m.status][0]}</span>{m.pendente && <span class="adm-selo mt-1 bg-amber-50 text-amber-800">dados para aprovar</span>}</td>
                 <td class="text-xs whitespace-nowrap text-tinta-suave">{fmtSqlite(m.criado_em).slice(0, 10)}<span class="block">{m.origem}</span></td>

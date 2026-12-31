@@ -11,7 +11,7 @@ import { carregarConexoes, tituloFamilia } from '../../../lib/admin/conexoes';
 const { pessoas, ligacoes, grau, familias, afastados } = await carregarConexoes();
 const maisLigados = pessoas.filter((p) => grau.get(p.id)).sort((a, b) => grau.get(b.id)! - grau.get(a.id)!).slice(0, 8);
 const dados = {
-  pessoas: pessoas.map((p) => ({ id: p.id, nome: nomeCompleto(p), curto: p.nome, iniciais: (p.nome[0] ?? '') + (p.sobrenome[0] ?? ''), foto: !!p.tem_foto, chefe: !!p.chefe_familia,
+  pessoas: pessoas.map((p) => ({ id: p.id, nome: nomeCompleto(p), curto: p.nome, iniciais: (p.nome[0] ?? '') + (p.sobrenome[0] ?? ''), foto: !!p.tem_foto, chefe: !!p.chefe_familia, cargo: p.cargo,
     detalhe: [p.idade !== null && `${p.idade} ${p.idade === 1 ? 'ano' : 'anos'}`, p.relacao].filter(Boolean).join(' · ') })),
   ligacoes,
 };
@@ -42,8 +42,8 @@ const dados = {
           <ul class="space-y-2 text-xs text-tinta-suave" aria-label="Legenda">
             <li class="flex items-center gap-2.5"><svg class="h-3 w-7" aria-hidden="true"><path d="M0 6h28" stroke="#dd6d00" stroke-width="2.5" /></svg> Família</li>
             <li class="flex items-center gap-2.5"><svg class="h-3 w-7" aria-hidden="true"><path d="M0 6h28" stroke="#2a78d6" stroke-width="2.5" stroke-dasharray="5 4" /></svg> Amizade</li>
-            <li class="flex items-center gap-2.5"><span class="flex w-7 justify-center"><span class="size-4 rounded-full bg-tinta"></span></span> Chefe de família</li>
-            <li class="flex items-center gap-2.5"><span class="flex w-7 justify-center"><span class="size-4 rounded-full border-2 border-laranja-600 bg-white"></span></span> Ligado a alguém (maior = mais ligações)</li>
+            <li class="flex items-center gap-2.5"><span class="flex w-7 justify-center"><span class="size-4 rounded-full border-3 border-laranja-500 bg-white"></span></span> Chefe de família (borda laranja)</li>
+            <li class="flex items-center gap-2.5"><span class="flex w-7 justify-center"><span class="size-4 rounded-full border-2 border-tinta/35 bg-white"></span></span> Ligado a alguém (maior = mais ligações)</li>
             <li class="flex items-center gap-2.5"><span class="flex w-7 justify-center"><span class="size-4 rounded-full border-2 border-dashed border-tinta/50 bg-white"></span></span> Sem ligação, na borda do mapa</li>
           </ul>
         </div>
@@ -70,7 +70,7 @@ const dados = {
         <p class="mt-1 text-sm text-tinta-suave">Podem ajudar a aproximar outras pessoas.</p>
         {maisLigados.length ? (
           <ul class="mt-2 divide-y divide-tinta/8 text-sm">
-            {maisLigados.map((p) => <li class="flex items-center gap-3 py-2.5"><AvatarMembro id={p.id} nome={p.nome} sobrenome={p.sobrenome} foto={!!p.tem_foto} /><a href={`/admin/membros/ficha/?id=${p.id}`} class="min-w-0 flex-1 font-bold hover:underline">{nomeCompleto(p)}</a><span class="shrink-0 text-xs text-tinta-suave">{grau.get(p.id)} {grau.get(p.id) === 1 ? 'ligação' : 'ligações'}</span></li>)}
+            {maisLigados.map((p) => <li class="flex items-center gap-3 py-2.5"><AvatarMembro id={p.id} nome={p.nome} sobrenome={p.sobrenome} foto={!!p.tem_foto} /><a href={`/admin/membros/ficha/?id=${p.id}`} class="min-w-0 flex-1 font-bold hover:underline">{nomeCompleto(p)}{p.cargo && <span class="block text-xs font-normal text-tinta-suave">{p.cargo}</span>}</a><span class="shrink-0 text-xs text-tinta-suave">{grau.get(p.id)} {grau.get(p.id) === 1 ? 'ligação' : 'ligações'}</span></li>)}
           </ul>
         ) : <p class="mt-2 text-sm text-tinta-suave">Nenhuma ligação registrada ainda.</p>}
       </section>

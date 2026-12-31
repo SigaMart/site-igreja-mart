@@ -3,20 +3,20 @@ import { z } from 'astro/zod';
 import { SITE } from '../../../config/site';
 import { executar, fmtSqlite, gravarConfig, lerConfig, todos, um } from '../../admin/db';
 import { aniversariantes, carregarConexoes } from '../../admin/conexoes';
-import { marcarChefe, mudarSituacao, resolverPendente, salvarFicha, type DadosFicha } from '../../admin/ficha';
+import { definirCargo, marcarChefe, mudarSituacao, resolverPendente, salvarFicha, type DadosFicha } from '../../admin/ficha';
 import { excluirMembro, filtrarMembros, gravarFoto, historico, juntar, lerLista, lerPendente, nomeCompleto, parentesDe, SQL_DUPLICADOS, vincular, type Membro } from '../../admin/membros';
 import { salvarTurnstile } from '../../admin/protecao';
 import { hojeBr } from '../../admin/redes';
-import { CAMPOS, fmtTelefone, idade, INTERESSES, NOMES_CAMPOS, OPCOES, PARENTESCOS, lerFoto, type Campo } from '../../membros';
+import { CAMPOS, CARGOS, CARGO_MAX, fmtTelefone, idade, INTERESSES, NOMES_CAMPOS, OPCOES, PARENTESCOS, lerFoto, type Campo } from '../../membros';
 import { bytesParaB64, campoArquivo, lerArquivo } from '../arquivos';
 import { Conteudo, existe, ferramenta, id, limite, opcional, pular } from '../tipos';
 
 const abrir = async (n: number) => existe(await um<Membro>('SELECT * FROM membros WHERE id = ?', n), 'Cadastro');
 const relacao = z.enum(OPCOES.relacao as [string, ...string[]]).optional().describe('Relação com a igreja');
 const parentesco = z.enum(Object.keys(PARENTESCOS) as [string, ...string[]]);
-const filtros = { busca: opcional.texto('Nome, telefone ou e-mail', 80), situacao: z.enum(['novo', 'confirmado', 'arquivado', 'pendente', 'chefe']).optional().describe('pendente = com dados novos para aprovar; chefe = chefes de família. Sem isso: todos, menos os arquivados'), relacao, interesse: opcional.texto('Interesse exato, ex.: Louvor', 60) };
-const consulta = (a: { busca?: string; situacao?: string; relacao?: string; interesse?: string }) =>
-  new URLSearchParams(Object.entries({ q: a.busca, status: a.situacao, relacao: a.relacao, interesse: a.interesse }).filter((x): x is [string, string] => !!x[1]));
+const filtros = { busca: opcional.texto('Nome, telefone ou e-mail', 80), situacao: z.enum(['novo', 'confirmado', 'arquivado', 'pendente', 'chefe']).optional().describe('pendente = com dados novos para aprovar; chefe = chefes de família. Sem isso: todos, menos os arquivados'), relacao, cargo: opcional.texto('Cargo exato, ou * para todos que têm cargo', CARGO_MAX), interesse: opcional.texto('Interesse exato, ex.: Louvor', 60) };
+const consulta = (a: { busca?: string; situacao?: string; relacao?: string; cargo?: string; interesse?: string }) =>
+  new URLSearchParams(Object.entries({ q: a.busca, status: a.situacao, relacao: a.relacao, cargo: a.cargo, interesse: a.interesse }).filter((x): x is [string, string] => !!x[1]));
 const legivel = (c: string, v: string) => (c === 'interesses' ? lerLista(v) : c === 'telefone' ? fmtTelefone(v) : c === 'foto' ? 'nova foto' : c === 'aceita_avisos' ? 'sim' : v);
 
 // Campos da ficha: os de lista fechada viram opções ('' limpa o campo)
@@ -33,7 +33,7 @@ export const MEMBROS = [
       const q = consulta(a), lista = await filtrarMembros(q, 100_000);
       return {
         total: lista.length, planilha: `${ctx.origem}/api/admin/membros/?${q}`,
-        membros: lista.slice(a.pular, a.pular + a.limite).map((m) => ({ id: m.id, nome: nomeCompleto(m), telefone: fmtTelefone(m.telefone), idade: idade(m.nascimento), relacao: m.relacao, situacao: m.status, familiares: m.familia, chefe_familia: !!m.chefe_familia, dados_para_aprovar: !!m.pendente })),
+        membros: lista.slice(a.pular, a.pular + a.limite).map((m) => ({ id: m.id, nome: nomeCompleto(m), telefone: fmtTelefone(m.telefone), idade: idade(m.nascimento), relacao: m.relacao, cargo: m.cargo, situacao: m.status, familiares: m.familia, chefe_familia: !!m.chefe_familia, dados_para_aprovar: !!m.pendente })),
       };
     },
   }),
@@ -42,9 +42,9 @@ export const MEMBROS = [
     entrada: { dias_aniversarios: z.number().int().min(0).max(366).default(30).describe('Aniversários de hoje até daqui a tantos dias'), limite: limite(50, 300) },
     executar: async (a) => {
       const { pessoas, grau, familias, afastados } = await carregarConexoes(), quem = (p: { id: number; nome: string; sobrenome: string }) => ({ id: p.id, nome: nomeCompleto(p) });
-      const por = (campo: 'relacao' | 'sexo' | 'estado_civil' | 'como_conheceu') => pessoas.reduce<Record<string, number>>((c, p) => { const k = p[campo] || 'Não informado'; c[k] = (c[k] ?? 0) + 1; return c; }, {});
+      const por = (campo: 'relacao' | 'cargo' | 'sexo' | 'estado_civil' | 'como_conheceu') => pessoas.reduce<Record<string, number>>((c, p) => { const k = p[campo] || 'Não informado'; c[k] = (c[k] ?? 0) + 1; return c; }, {});
       return {
-        pessoas: pessoas.length, por_relacao: por('relacao'), por_sexo: por('sexo'), por_estado_civil: por('estado_civil'), como_conheceram: por('como_conheceu'), sem_ligacao: pessoas.filter((p) => !grau.get(p.id)).length,
+        pessoas: pessoas.length, por_relacao: por('relacao'), por_cargo: Object.fromEntries(Object.entries(por('cargo')).filter(([c]) => c !== 'Não informado')), por_sexo: por('sexo'), por_estado_civil: por('estado_civil'), como_conheceram: por('como_conheceu'), sem_ligacao: pessoas.filter((p) => !grau.get(p.id)).length,
         aniversarios: aniversariantes(pessoas, hojeBr(), a.dias_aniversarios).slice(0, a.limite).map((x) => ({ ...quem(x.p), dia: x.data, faz: x.faz })),
         querem_batizar: pessoas.filter((p) => ['Sim', 'Quero saber mais'].includes(p.quer_batizar)).slice(0, a.limite).map((p) => ({ ...quem(p), resposta: p.quer_batizar })),
         total_familias: familias.length, familias: familias.slice(0, a.limite).map((f) => ({ pessoas: f.pessoas.map((p) => ({ ...quem(p), ...(p.chefe_familia && { chefe: true }) })), tem_chefe: f.temChefe })),
@@ -58,7 +58,7 @@ export const MEMBROS = [
       const m = await abrir(a.id), pend = Object.entries(lerPendente(m.pendente));
       return {
         id: m.id, ...Object.fromEntries(NOMES_CAMPOS.map((c) => [c, m[c]])), telefone: fmtTelefone(m.telefone), idade: idade(m.nascimento), interesses: lerLista(m.interesses), anotacao: m.anotacao,
-        situacao: m.status, aceita_avisos: !!m.aceita_avisos, chefe_familia: !!m.chefe_familia, origem: m.origem, aceitou_termos_em: m.termos_em, cadastro_em: fmtSqlite(m.criado_em),
+        situacao: m.status, aceita_avisos: !!m.aceita_avisos, chefe_familia: !!m.chefe_familia, cargo: m.cargo, origem: m.origem, aceitou_termos_em: m.termos_em, cadastro_em: fmtSqlite(m.criado_em),
         tem_foto: !!(await um("SELECT 1 FROM membros_fotos WHERE membro_id = ? AND foto != ''", a.id)),
         para_aprovar: Object.fromEntries(pend.map(([c, v]) => [c, { atual: c === 'foto' ? 'foto atual' : legivel(c, String((m as Record<string, unknown>)[c] ?? '')), novo: legivel(c, String(v)) }])),
         ligacoes: (await parentesDe(a.id)).map((p) => ({ id: p.id, nome: nomeCompleto(p), e: p.parentesco })),
@@ -70,7 +70,7 @@ export const MEMBROS = [
   }),
   ferramenta({
     nome: 'membro_salvar', titulo: 'Cadastrar ou alterar membro', tipo: 'escrita', descricao: `Sem id cadastra (nome e sobrenome obrigatórios; entra confirmado); com id altera só os campos enviados. Interesses mais usados: ${Object.values(INTERESSES).flat().join(', ')}.`,
-    entrada: { id: opcional.id('Membro a alterar'), ...camposFicha, interesses: z.array(z.string().max(60)).max(25).optional().describe('Substitui todos os interesses'), anotacao: opcional.texto('Anotação interna da equipe', 4000), aceita_avisos: opcional.sim('Aceitou receber avisos'), chefe_familia: opcional.sim('Marcado como chefe de família') },
+    entrada: { id: opcional.id('Membro a alterar'), ...camposFicha, interesses: z.array(z.string().max(60)).max(25).optional().describe('Substitui todos os interesses'), anotacao: opcional.texto('Anotação interna da equipe', 4000), aceita_avisos: opcional.sim('Aceitou receber avisos'), chefe_familia: opcional.sim('Marcado como chefe de família'), cargo: opcional.texto(`Cargo na igreja; vazio tira. Usados: ${CARGOS.join(', ')}; também aceita outro`, CARGO_MAX) },
     executar: async (a, ctx) => {
       const m = a.id ? await abrir(a.id) : null, novos = a as unknown as Partial<Record<Campo, string>>;
       const dados = Object.fromEntries(NOMES_CAMPOS.map((c) => [c, novos[c] ?? m?.[c] ?? ''])) as Record<Campo, string>;
@@ -78,6 +78,7 @@ export const MEMBROS = [
       if (novos.telefone === undefined && m?.telefone && !m.telefone.startsWith('55')) dados.telefone = `+${m.telefone}`;
       const n = await salvarFicha(a.id ?? 0, { ...dados, interesses: a.interesses ?? lerLista(m?.interesses ?? null), anotacao: a.anotacao ?? m?.anotacao ?? '', aceita_avisos: a.aceita_avisos ?? !!m?.aceita_avisos } as DadosFicha, ctx.usuario.nome);
       if (a.chefe_familia !== undefined && a.chefe_familia !== !!m?.chefe_familia) await marcarChefe(n, a.chefe_familia, ctx.usuario.nome);
+      if (a.cargo !== undefined) await definirCargo(await abrir(n), a.cargo, ctx.usuario.nome);
       const dup = (await um<{ n: number }>(`SELECT COUNT(*) n ${SQL_DUPLICADOS} AND (d.a_id = ? OR d.b_id = ?)`, n, n))!.n;
       return { id: n, ficha: `${ctx.origem}/admin/membros/ficha/?id=${n}`, ...(dup && { aviso: 'Pode haver outro cadastro da mesma pessoa. Veja membros_duplicados_listar.' }) };
     },

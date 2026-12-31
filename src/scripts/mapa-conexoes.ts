@@ -1,5 +1,5 @@
 // Desenha o mapa de conexões dos membros: quem se liga fica perto; quem não tem ligação vai para a borda.
-type Pessoa = { id: number; nome: string; curto: string; iniciais: string; foto: boolean; chefe: boolean; detalhe: string };
+type Pessoa = { id: number; nome: string; curto: string; iniciais: string; foto: boolean; chefe: boolean; cargo: string; detalhe: string };
 type Ligacao = { a: number; b: number; ab: string; ba: string; amigo: boolean };
 type No = Pessoa & { x: number; y: number; r: number; grau: number; el?: SVGGElement; texto?: SVGTextElement };
 
@@ -26,7 +26,7 @@ function posicionar(nos: No[], ligacoes: { a: No; b: No }[]) {
       dx[i] -= ligados[i].x * 0.03; dy[i] -= ligados[i].y * 0.03;
     }
     for (const { a, b } of ligacoes) {
-      const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1, f = ((d - 85) / d) * 0.25, i = pos.get(a)!, j = pos.get(b)!;
+      const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1, f = ((d - 95) / d) * 0.25, i = pos.get(a)!, j = pos.get(b)!;
       dx[i] += x * f; dy[i] += y * f; dx[j] -= x * f; dy[j] -= y * f;
     }
     for (let i = 0; i < n; i++) {
@@ -50,10 +50,13 @@ export function montarMapa(caixa: HTMLElement) {
   const nos: No[] = dados.pessoas.map((p) => ({ ...p, x: 0, y: 0, r: 0, grau: 0 })), porId = new Map(nos.map((n) => [n.id, n]));
   const ligacoes = dados.ligacoes.map((l) => ({ ...l, a: porId.get(l.a)!, b: porId.get(l.b)!, el: undefined as SVGLineElement | undefined }));
   for (const l of ligacoes) { l.a.grau++; l.b.grau++; }
-  for (const n of nos) n.r = Math.min(26, 15 + n.grau * 1.6);
+  for (const n of nos) n.r = Math.min(30, 19 + n.grau * 1.6);
   posicionar(nos, ligacoes);
 
   // ---------- Desenho
+  const recorte = svg('clipPath', { id: 'recorte-foto', clipPathUnits: 'objectBoundingBox' });
+  recorte.append(svg('circle', { cx: 0.5, cy: 0.5, r: 0.5 }));
+  tela.append(recorte);
   for (const l of ligacoes) {
     l.el = svg('line', { x1: l.a.x, y1: l.a.y, x2: l.b.x, y2: l.b.y, stroke: l.amigo ? '#2a78d6' : '#dd6d00', 'stroke-width': 2, ...(l.amigo ? { 'stroke-dasharray': '6 4' } : {}) });
     tela.append(l.el);
@@ -61,12 +64,18 @@ export function montarMapa(caixa: HTMLElement) {
   for (const n of nos) {
     const g = svg('g', { transform: `translate(${n.x} ${n.y})`, 'data-id': n.id, style: 'cursor:pointer' });
     const dica = svg('title', {}); dica.textContent = `${n.nome}: ${n.grau} ${n.grau === 1 ? 'ligação' : 'ligações'}`;
-    const letras = svg('text', { 'text-anchor': 'middle', dy: '0.35em', 'font-size': 10.5, 'font-weight': 800, fill: n.chefe ? '#fff' : '#2a1d16' }); letras.textContent = n.iniciais;
-    n.texto = svg('text', { 'text-anchor': 'middle', y: n.r + 13, 'font-size': 11, 'font-weight': 600, fill: '#2a1d16', stroke: '#fffaf4', 'stroke-width': 3, 'paint-order': 'stroke' }); n.texto.textContent = n.curto;
+    const letras = svg('text', { 'text-anchor': 'middle', dy: '0.35em', 'font-size': 12, 'font-weight': 800, fill: '#b25200' }); letras.textContent = n.iniciais;
+    n.texto = svg('text', { 'text-anchor': 'middle', y: n.r + 15, 'font-size': 11, 'font-weight': 600, fill: '#2a1d16', stroke: '#fffaf4', 'stroke-width': 3, 'paint-order': 'stroke' }); n.texto.textContent = n.curto;
     g.append(dica,
-      svg('circle', { r: Math.max(22, n.r + 3), fill: 'transparent' }), // área de toque maior que o desenho
-      svg('circle', { r: n.r, fill: n.chefe ? '#2a1d16' : '#fff', stroke: n.grau ? '#dd6d00' : '#8d8078', 'stroke-width': 2, ...(n.grau ? {} : { 'stroke-dasharray': '4 3' }) }),
-      letras, n.texto);
+      svg('circle', { r: n.r + 4, fill: 'transparent' }), // área de toque maior que o desenho
+      svg('circle', { r: n.r, fill: '#fff' }), letras);
+    if (n.foto) {
+      const foto = svg('image', { href: `/api/admin/membros-foto/?id=${n.id}`, x: -n.r, y: -n.r, width: n.r * 2, height: n.r * 2, preserveAspectRatio: 'xMidYMid slice', 'clip-path': 'url(#recorte-foto)' });
+      foto.addEventListener('error', () => foto.remove()); // sem a foto, ficam as iniciais
+      g.append(foto);
+    }
+    // A borda destaca o chefe de família e fica por cima da foto
+    g.append(svg('circle', { r: n.r, fill: 'none', stroke: n.chefe ? '#fb8300' : n.grau ? '#a89c94' : '#8d8078', 'stroke-width': n.chefe ? 4.5 : 2, ...(n.grau || n.chefe ? {} : { 'stroke-dasharray': '4 3' }) }), n.texto);
     n.el = g; tela.append(g);
   }
 
@@ -117,7 +126,7 @@ export function montarMapa(caixa: HTMLElement) {
       let rosto: HTMLElement;
       const classe = 'flex size-12 shrink-0 items-center justify-center rounded-full bg-laranja-50 object-cover text-sm font-extrabold text-laranja-700';
       if (n.foto) { const img = el('img', classe); img.src = `/api/admin/membros-foto/?id=${n.id}`; img.alt = ''; rosto = img; } else { rosto = el('span', classe, n.iniciais); rosto.ariaHidden = 'true'; }
-      dados.append(el('b', 'block leading-tight', n.nome), el('span', 'block text-xs text-tinta-suave', [n.chefe && 'Chefe de família', n.detalhe].filter(Boolean).join(' · ')));
+      dados.append(el('b', 'block leading-tight', n.nome), el('span', 'block text-xs text-tinta-suave', [n.cargo, n.chefe && 'Chefe de família', n.detalhe].filter(Boolean).join(' · ')));
       topo.append(rosto, dados);
       const lista = el('ul', 'mt-3 max-h-52 divide-y divide-tinta/8 overflow-y-auto text-sm');
       for (const l of ligacoes.filter((x) => visivel(x) && (x.a === n || x.b === n))) {

@@ -8,8 +8,8 @@ import { todos, um, executar, fmtDataHora, fmtSqlite } from '../../../lib/admin/
 import {
   excluirMembro, gravarFoto, historico, lerLista, lerPendente, nomeCompleto, parentesDe, vincular, SQL_DUPLICADOS, STATUS, type Membro,
 } from '../../../lib/admin/membros';
-import { marcarChefe, mudarSituacao, resolverPendente, salvarFicha } from '../../../lib/admin/ficha';
-import { CAMPOS, INTERESSES, NOMES_CAMPOS, OPCOES, PARENTESCOS, fmtTelefone, idade, lerFoto, type Campo } from '../../../lib/membros';
+import { definirCargo, marcarChefe, mudarSituacao, resolverPendente, salvarFicha } from '../../../lib/admin/ficha';
+import { CAMPOS, CARGOS, CARGO_MAX, INTERESSES, NOMES_CAMPOS, OPCOES, PARENTESCOS, fmtTelefone, idade, lerFoto, type Campo } from '../../../lib/membros';
 
 const id = Number(Astro.url.searchParams.get('id')) || 0;
 const quem = Astro.locals.usuario!.nome;
@@ -60,6 +60,11 @@ if (Astro.request.method === 'POST') {
       case 'chefe': case 'tirar-chefe':
         await marcarChefe(id, acao === 'chefe', quem);
         return ir(id, acao === 'chefe' ? 'Marcado como chefe de família.' : 'Não está mais marcado como chefe de família.');
+      case 'cargo': {
+        const novo = t('cargo') === 'outro' ? t('cargo_outro') : t('cargo');
+        if (t('cargo') === 'outro' && !novo) return ir(id, 'Escreva o cargo.', 'erro');
+        return ir(id, (await definirCargo(m, novo, quem)) ? 'Cargo salvo.' : 'Sem cargo definido.');
+      }
       case 'vincular': {
         const outro = Number(t('parente'));
         if (!outro || outro === id || !Object.hasOwn(PARENTESCOS, t('parentesco')) || !(await um('SELECT 1 FROM membros WHERE id = ?', outro))) return ir(id, 'Escolha uma pessoa da lista e o parentesco.', 'erro');
@@ -117,6 +122,7 @@ const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).jo
     <div class="mb-6 flex flex-wrap items-center gap-2 text-sm text-tinta-suave">
       <span class={`adm-selo ${STATUS[m.status][1]}`}>{STATUS[m.status][0]}</span>
       {anos !== null && <span>{anos} {anos === 1 ? 'ano' : 'anos'}</span>}
+      {m.cargo && <span class="adm-selo bg-laranja-50 text-laranja-800"><Icone nome="igreja" class="size-3.5" /> {m.cargo}</span>}
       {!!m.chefe_familia && <span class="adm-selo bg-tinta text-white"><Icone nome="casa" class="size-3.5" /> Chefe de família</span>}
       <form method="post" class="flex flex-wrap gap-2 sm:ml-auto">
         {m.telefone && <a href={`https://wa.me/${m.telefone}`} target="_blank" rel="noopener" class="btn btn-contorno adm-btn-p"><Icone nome="whatsapp" class="size-4" /> WhatsApp</a>}
@@ -182,6 +188,18 @@ const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).jo
     {m && (
       <aside class="min-w-0 space-y-6">
         <section class="adm-card">
+          <h2 class="font-extrabold">Cargo na igreja</h2>
+          <form method="post" class="mt-3 space-y-3" data-aguardar data-form-cargo>
+            <select name="cargo" aria-label="Cargo na igreja" class="adm-campo mt-0!">
+              <option value="">Sem cargo</option>
+              {CARGOS.map((c) => <option selected={m.cargo === c}>{c}</option>)}
+              <option value="outro" selected={!!m.cargo && !CARGOS.includes(m.cargo)}>Outro (escrever)</option>
+            </select>
+            <input name="cargo_outro" value={CARGOS.includes(m.cargo) ? '' : m.cargo} maxlength={CARGO_MAX} hidden={!m.cargo || CARGOS.includes(m.cargo)} aria-label="Qual cargo?" placeholder="Qual cargo?" autocomplete="off" class="adm-campo mt-0!" />
+            <button name="acao" value="cargo" class="btn btn-contorno adm-btn-p">Salvar cargo</button>
+          </form>
+        </section>
+        <section class="adm-card">
           <h2 class="font-extrabold">Família e amigos</h2>
           <form method="post" class="mt-3 flex items-center gap-3 rounded-xl bg-creme px-3.5 py-3">
             <span id="rotulo-chefe" class="min-w-0 flex-1 text-sm font-bold">Chefe de família</span>
@@ -227,6 +245,12 @@ const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).jo
 
 <script>
   import { prepararFoto } from '../../../scripts/foto';
+
+  // ---------- Cargo: "Outro" abre o campo para escrever
+  const formCargo = document.querySelector<HTMLFormElement>('[data-form-cargo]');
+  const escolha = formCargo?.querySelector('select'), outroCargo = formCargo?.querySelector<HTMLInputElement>('[name=cargo_outro]');
+  const verOutro = () => { outroCargo!.hidden = escolha!.value !== 'outro'; outroCargo!.required = !outroCargo!.hidden; };
+  if (escolha && outroCargo) { verOutro(); escolha.addEventListener('change', () => { verOutro(); if (!outroCargo.hidden) outroCargo.focus(); }); }
 
   // ---------- Foto: escolheu, prepara e já salva
   const formFoto = document.querySelector<HTMLFormElement>('[data-form-foto]');

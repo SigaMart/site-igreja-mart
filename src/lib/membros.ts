@@ -22,6 +22,10 @@ export const OPCOES = {
   quer_batizar: ['Sim', 'Quero saber mais', 'Agora não'],
 } as const satisfies Record<string, readonly string[]>;
 
+/** Cargos na igreja. Só a administração define (não aparece no formulário público); também aceita um cargo escrito à mão. */
+export const CARGOS = ['Pastor(a)', 'Presbítero(a)', 'Evangelista', 'Missionário(a)', 'Diácono / Diaconisa', 'Obreiro(a)', 'Líder de ministério', 'Professor(a)', 'Tesoureiro(a)', 'Secretário(a)'];
+export const CARGO_MAX = 60;
+
 /** Campos do cadastro (coluna do banco -> rótulo e tamanho máximo). */
 export const CAMPOS = {
   nome: ['Nome', 60],

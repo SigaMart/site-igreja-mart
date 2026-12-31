@@ -3,7 +3,7 @@ import { executar, um } from './db';
 import {
   detectarDuplicados, historico, inserir, lerPendente, levarParaContatos, validar, type Membro,
 } from './membros';
-import { CAMPOS, NOMES_CAMPOS, type Campo } from '../membros';
+import { CAMPOS, CARGO_MAX, NOMES_CAMPOS, limpar, type Campo } from '../membros';
 
 export type DadosFicha = Record<Campo, string> & { interesses: string[]; anotacao: string; aceita_avisos: boolean };
 
@@ -37,6 +37,15 @@ export async function mudarSituacao(id: number, status: 'novo' | 'confirmado' | 
 export async function marcarChefe(id: number, sim: boolean, quem: string) {
   await executar("UPDATE membros SET chefe_familia = ?, atualizado_em = datetime('now') WHERE id = ?", sim ? 1 : 0, id);
   await historico(id, quem, sim ? 'Marcou como chefe de família.' : 'Desmarcou como chefe de família.');
+}
+
+/** Cargo na igreja ('' tira o cargo). Devolve o cargo gravado. */
+export async function definirCargo(m: Membro, novo: string, quem: string) {
+  const cargo = limpar(novo, CARGO_MAX);
+  if (cargo === m.cargo) return cargo;
+  await executar("UPDATE membros SET cargo = ?, atualizado_em = datetime('now') WHERE id = ?", cargo, m.id);
+  await historico(m.id, quem, cargo ? `Definiu o cargo: ${cargo}.${m.cargo ? ` Antes: ${m.cargo}.` : ''}` : `Removeu o cargo: ${m.cargo}.`);
+  return cargo;
 }
 
 const rotulo = (c: string) => CAMPOS[c as Campo]?.[0] ?? (c === 'interesses' ? 'Interesses' : c === 'foto' ? 'Foto' : 'Receber avisos');

@@ -4,7 +4,7 @@ import { todos } from './db';
 import { lerLista, nomeCompleto, TEM_FOTO, type Membro } from './membros';
 import { idade, nomeParentesco } from '../membros';
 
-export type Pessoa = Pick<Membro, 'id' | 'nome' | 'sobrenome' | 'telefone' | 'sexo' | 'estado_civil' | 'nascimento' | 'relacao' | 'bairro' | 'cidade' | 'como_conheceu' | 'quer_batizar' | 'batizado' | 'status' | 'pendente' | 'criado_em' | 'chefe_familia'>
+export type Pessoa = Pick<Membro, 'id' | 'nome' | 'sobrenome' | 'telefone' | 'sexo' | 'estado_civil' | 'nascimento' | 'relacao' | 'bairro' | 'cidade' | 'como_conheceu' | 'quer_batizar' | 'batizado' | 'status' | 'pendente' | 'criado_em' | 'chefe_familia' | 'cargo'>
   & { tem_foto: number; interesses: string[]; idade: number | null };
 /** ab: o que "b" é de "a" (ex.: "Mãe"); ba: o que "a" é de "b". */
 export type Ligacao = { a: number; b: number; ab: string; ba: string; amigo: boolean };
@@ -12,7 +12,7 @@ export type Ligacao = { a: number; b: number; ab: string; ba: string; amigo: boo
 export async function carregarConexoes() {
   const linhas = await todos<Omit<Pessoa, 'interesses' | 'idade'> & { interesses: string }>(
     `SELECT m.id, m.nome, m.sobrenome, m.telefone, m.sexo, m.estado_civil, m.nascimento, m.relacao, m.bairro, m.cidade, m.como_conheceu, m.quer_batizar, m.batizado,
-      m.status, m.pendente, m.criado_em, m.chefe_familia, m.interesses, ${TEM_FOTO} tem_foto
+      m.status, m.pendente, m.criado_em, m.chefe_familia, m.cargo, m.interesses, ${TEM_FOTO} tem_foto
      FROM membros m WHERE m.status != 'arquivado' ORDER BY m.nome COLLATE NOCASE, m.sobrenome COLLATE NOCASE`);
   const pessoas: Pessoa[] = linhas.map((m) => ({ ...m, interesses: lerLista(m.interesses), idade: idade(m.nascimento) }));
   const porId = new Map(pessoas.map((p) => [p.id, p]));

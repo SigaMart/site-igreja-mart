@@ -105,6 +105,7 @@ const RESOLVER = [
 
     <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       <ListaBarras titulo="Relação com a igreja" itens={porOpcao('relacao')} total={total} />
+      <ListaBarras titulo="Cargos na igreja" itens={contar(pessoas.map((p) => p.cargo), 12)} total={total} vazio="Nenhum cargo definido ainda. Defina na ficha de cada pessoa." />
       <ListaBarras titulo="Idade" itens={faixas} total={total} />
       <ListaBarras titulo="Interesses mais citados" itens={contar(pessoas.flatMap((p) => p.interesses))} total={total} vazio="Ninguém informou interesses ainda." />
       <ListaBarras titulo="Sexo" itens={porOpcao('sexo')} total={total} />
