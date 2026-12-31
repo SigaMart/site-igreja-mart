@@ -8,7 +8,8 @@ const PUBLICAR = `Como publicar:
 2. Pergunte: publicar agora, marcar dia e hora ou deixar como rascunho? Se ela já disse, não pergunte de novo.
 3. Salve uma vez só, com conteudo_salvar. Publicar agora: não envie "data" nem "rascunho". Marcar: envie "data" futura. Rascunho: rascunho=true, só se a pessoa escolher.
 4. Conte o resultado com o título, a situação e o endereço. O texto publicado abre na hora; a página inicial do site atualiza em alguns minutos.
-5. Para publicar um rascunho: conteudo_salvar com o id e rascunho=false.`;
+5. Para marcar, trocar a data ou publicar um texto que já existe: conteudo_agendar.
+6. Pergunte se quer avisar no WhatsApp. Se sim, leia as orientações de mensagens e use whatsapp_envio_salvar com "divulga".`;
 
 const MARKDOWN = `Formato do texto: Markdown. Não repita o título no começo. Parágrafos curtos, de 2 a 4 linhas. Subtítulos com "## " (não use "# " nem "### "). **Negrito** só nas ideias principais. Evite travessões e listas longas.
 Versículos citados: copie o texto de biblia_ler, sem mudar nada, em citação ("> "), com a referência.
@@ -41,7 +42,7 @@ ${PUBLICAR}`,
 - Notificação: título de até 50 caracteres e texto de até 120, direto ao ponto, sem emojis.
 - Datas, horários e endereço: confira no calendário ou com a pessoa. Não invente.
 - Antes de enviar, mostre a mensagem final, quem vai receber (quantas pessoas ou qual grupo) e o horário. Só confirme depois do sim.
-- Não divulgue texto que ainda não está no site: confira em conteudo_listar se a situação é "no site".
+- Para divulgar um devocional ou texto do blog, use whatsapp_envio_salvar com "divulga": o link entra sozinho no fim (não escreva o link). Se o texto está agendado, a mensagem sai 10 minutos depois dele, ou no horário que a pessoa escolher, sempre depois da publicação. Rascunho não pode ser divulgado.
 - Pedidos de oração e dados de membros nunca vão para grupos nem listas.`,
 
   stories: `STORIES DO SITE

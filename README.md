@@ -69,6 +69,9 @@ Em `/admin/` a equipe gerencia o site sem mexer em código:
 do blog ou dos devocionais com ele até a Cloudflare terminar de gerar o site (`src/lib/ao-vivo.ts`). Página inicial, RSS e sitemap esperam o site novo.
 
 **Publicação agendada:** devocionais e textos do blog com data futura só aparecem no site na hora marcada.
+Dá para agendar no editor, no relógio de cada card da lista ou pelo MCP (`conteudo_agendar`). A mensagem de WhatsApp
+que divulga um texto fica ligada a ele (`envios.conteudo`): é adiada se a publicação mudar para depois dela e cancelada
+se o texto virar rascunho ou for excluído (`src/lib/admin/divulgacao.ts`).
 O agendador grava `src/data/publicacao.json` no GitHub nessa hora, e a Cloudflare gera o site de novo.
 
 **Assistente de IA:** nos devocionais e no blog, formata o texto e sugere título, resumo, versículo,

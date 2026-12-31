@@ -2,7 +2,9 @@
 import Base from '../../layouts/Base.astro';
 import Capa from './Capa.astro';
 import Compartilhar from '../Compartilhar.astro';
-import { SITE } from '../../config/site';
+import Icone from '../Icone.astro';
+import CartaoBlog from './CartaoBlog.astro';
+import { SITE, fmtHora } from '../../config/site';
 import { schemaArtigo } from '../../lib/schema';
 import { dataLonga, diaIso, type CartaoTexto } from '../../lib/textos';
 
@@ -21,33 +23,72 @@ const migalhas = [{ nome: 'Blog', url: '/blog/' }, { nome: p.titulo, url }];
   migalhas={migalhas}
   jsonLd={[schemaArtigo({ titulo: p.titulo, descricao: p.descricao, url, data: p.data, autor: p.autor, imagem })]}
 >
-  <article class="py-14">
-    <header class="container-site max-w-3xl">
-      <nav aria-label="Você está em" class="text-sm text-tinta-suave">
-        <a href="/" class="hover:text-laranja-700">Início</a> / <a href="/blog/" class="hover:text-laranja-700">Blog</a>
-      </nav>
-      <p class="mt-8 text-sm font-bold tracking-wider text-laranja-700 uppercase">{p.categoria}</p>
-      <h1 class="titulo mt-3">{p.titulo}</h1>
-      <p class="mt-4 text-base text-tinta-suave sm:text-lg">{p.descricao}</p>
-      <p class="mt-4 text-sm text-tinta-suave">Por {p.autor} · <time datetime={diaIso(p.data)}>{dataBR}</time></p>
+  <article class="pb-4">
+    <header class="bg-gradient-to-b from-laranja-50 to-creme pt-10 pb-32 sm:pt-14 sm:pb-48">
+      <div class="container-site max-w-4xl text-center">
+        <nav aria-label="Você está em" class="text-sm text-tinta-suave">
+          <a href="/" class="hover:text-laranja-700">Início</a> / <a href="/blog/" class="hover:text-laranja-700">Blog</a>
+        </nav>
+        <p class="mt-8 text-sm font-bold tracking-wider text-laranja-700 uppercase">{p.categoria}</p>
+        <h1 class="mt-3 text-3xl leading-[1.15] font-extrabold tracking-tight text-balance sm:text-4xl lg:text-5xl">{p.titulo}</h1>
+        <p class="mx-auto mt-5 max-w-2xl text-base text-pretty text-tinta-suave sm:text-lg">{p.descricao}</p>
+        <p class="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm font-semibold text-tinta-suave">
+          <span class="inline-flex items-center gap-1.5"><Icone nome="usuario" class="size-4 text-laranja-600" /> {p.autor}</span>
+          <span class="inline-flex items-center gap-1.5"><Icone nome="calendario" class="size-4 text-laranja-600" /> <time datetime={diaIso(p.data)}>{dataBR}</time></span>
+          <span class="inline-flex items-center gap-1.5"><Icone nome="relogio" class="size-4 text-laranja-600" /> {p.minutos} min de leitura</span>
+        </p>
+      </div>
     </header>
-    <div class="container-site mt-10 max-w-5xl">
-      <Capa capa={p.capa} alt={p.imagemAlt} sizes="(min-width: 1024px) 1000px, 100vw" class="aspect-[2/1] w-full rounded-[2rem] object-cover" loading="eager" />
-    </div>
-    <div class="container-site max-w-3xl">
-      <div class="prosa mt-12"><slot /></div>
-      <section class="mt-12 border-t border-tinta/10 pt-8">
-        <h2 class="font-extrabold">Gostou? Compartilhe</h2>
-        <div class="mt-4"><Compartilhar texto={`*${p.titulo}*\n\n${p.descricao}`} url={SITE.url + url} titulo={p.titulo} /></div>
+    {p.capa && <div class="container-site relative -mt-22 max-w-5xl sm:-mt-36">
+      <Capa capa={p.capa} alt={p.imagemAlt} sizes="(min-width: 1024px) 1000px, 100vw" class="aspect-[16/9] w-full rounded-3xl bg-areia object-cover shadow-xl shadow-tinta/10 sm:rounded-[2rem]" loading="eager" />
+    </div>}
+
+    <div class="container-site mt-10 max-w-3xl sm:mt-14">
+      <details data-indice hidden class="group mb-10 rounded-2xl border border-tinta/10 bg-white px-5 py-4">
+        <summary class="flex cursor-pointer list-none items-center gap-2 font-extrabold">Neste texto <Icone nome="baixo" class="ml-auto size-5 text-tinta-suave transition group-open:rotate-180" /></summary>
+        <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm font-semibold text-tinta-suave marker:text-laranja-700"></ol>
+      </details>
+      <div class="prosa prosa-artigo" data-texto><slot /></div>
+
+      <section class="mt-14 rounded-3xl bg-laranja-100 p-6 sm:p-8">
+        <h2 class="text-xl font-extrabold tracking-tight">Conhece alguém que precisa ler isto?</h2>
+        <p class="mt-1 text-sm text-tinta-suave">Compartilhe este texto com um amigo ou com a família.</p>
+        <div class="mt-5"><Compartilhar texto={`*${p.titulo}*\n\n${p.descricao}`} url={SITE.url + url} titulo={p.titulo} /></div>
       </section>
-      {outros.length > 0 && (
-        <section class="mt-14">
-          <h2 class="text-xl font-extrabold">Continue lendo</h2>
-          <ul class="mt-5 grid gap-4 sm:grid-cols-2">
-            {outros.map((o) => <li><a href={`/blog/${o.id}/`} class="card group block p-5"><span class="text-sm font-bold text-laranja-700 uppercase">{o.categoria}</span><span class="mt-1 block font-bold group-hover:text-laranja-700">{o.titulo}</span></a></li>)}
-          </ul>
-        </section>
-      )}
+      <section class="mt-5 flex flex-col gap-4 rounded-3xl bg-tinta p-6 text-white sm:flex-row sm:items-center sm:p-8">
+        <div class="flex-1">
+          <h2 class="text-xl font-extrabold tracking-tight">Venha nos visitar</h2>
+          <p class="mt-1 text-sm text-white/75">{SITE.cultos.map((c) => `${c.diaNome}, ${fmtHora(c.inicio)}`).join(' · ')}. Bairro {SITE.endereco.bairro}, {SITE.endereco.cidade}.</p>
+        </div>
+        <a href="/cultos/" class="btn btn-primario self-start sm:self-center">Ver os cultos <Icone nome="seta" class="size-4" /></a>
+      </section>
     </div>
+
+    {outros.length > 0 && (
+      <section class="container-site mt-16">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="text-2xl font-extrabold tracking-tight">Continue lendo</h2>
+          <a href="/blog/" class="inline-flex items-center gap-1.5 text-sm font-bold text-laranja-700 hover:underline">Todos os textos <Icone nome="seta" class="size-4" /></a>
+        </div>
+        <ul class="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {outros.map((o, i) => <li class:list={[i === 2 && 'sm:max-lg:hidden']}><CartaoBlog p={o} nivel="h3" /></li>)}
+        </ul>
+      </section>
+    )}
   </article>
 </Base>
+
+<script>
+  // Índice com os subtítulos, em textos com três partes ou mais
+  const texto = document.querySelector('[data-texto]'), indice = document.querySelector<HTMLElement>('[data-indice]');
+  const partes = texto ? [...texto.querySelectorAll('h2')] : [];
+  if (indice && partes.length >= 3) {
+    indice.querySelector('ol')!.append(...partes.map((h, i) => {
+      h.id ||= `parte-${i + 1}`;
+      const li = document.createElement('li'), a = Object.assign(document.createElement('a'), { href: `#${h.id}`, textContent: h.textContent, className: 'hover:text-laranja-700' });
+      li.append(a);
+      return li;
+    }));
+    indice.hidden = false;
+  }
+</script>

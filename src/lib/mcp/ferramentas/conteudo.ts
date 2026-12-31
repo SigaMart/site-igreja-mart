@@ -4,7 +4,8 @@ import { fmtDataHora, utcParaBr } from '../../admin/db';
 import { corrigirVersiculos, lerCorrecoes, textoOriginal, type LivroPublicado } from '../../admin/biblia-correcoes';
 import { TIPOS } from '../../admin/conteudo';
 import { listarConteudo } from '../../admin/conteudo-lista';
-import { avisoPublicado, excluirConteudo, lerConteudo, salvarConteudo } from '../../admin/conteudo-salvar';
+import { avisoPublicado, avisoSalvo, excluirConteudo, lerConteudo, mudarPublicacao, salvarConteudo } from '../../admin/conteudo-salvar';
+import { mensagensDe } from '../../admin/divulgacao';
 import { listar, slugificar } from '../../admin/github';
 import { assistenteConteudo, sugerirMensagem, type CamposConteudo } from '../../admin/ia';
 import { lerAsset } from '../../admin/midia';
@@ -28,19 +29,19 @@ const DEMORA = 'O site atualiza em alguns minutos.';
 
 export const CONTEUDO = [
   ferramenta({
-    nome: 'conteudo_listar', titulo: 'Devocionais e blog', tipo: 'leitura', externo: true, descricao: 'Lista os devocionais ou os textos do blog, dos mais novos para os mais antigos, com a data e a situação: no site, publicando (alguns minutos), agendado ou rascunho.', entrada: { tipo, busca: opcional.texto('Parte do título ou do endereço', 100), limite: limite(50, 300) },
+    nome: 'conteudo_listar', titulo: 'Devocionais e blog', tipo: 'leitura', externo: true, descricao: 'Lista os devocionais ou os textos do blog, dos mais novos para os mais antigos, com a data, a situação (no site, publicando, agendado ou rascunho) e as mensagens de WhatsApp marcadas.', entrada: { tipo, situacao: z.enum(['no site', 'publicando', 'agendado', 'rascunho']).optional(), busca: opcional.texto('Parte do título ou do endereço', 100), limite: limite(50, 300) },
     executar: async (a, ctx) => {
       const { textos, erro } = await listarConteudo(a.tipo, ctx.url);
-      const lista = textos.filter((x) => !a.busca || semAcento(`${x.titulo} ${x.id}`).includes(semAcento(a.busca)));
+      const lista = textos.filter((x) => (!a.situacao || x.situacao === a.situacao) && (!a.busca || semAcento(`${x.titulo} ${x.id}`).includes(semAcento(a.busca))));
       return {
         total: lista.length, ...(erro && { aviso: `Lista do último site publicado: não consegui ler o GitHub (${erro.slice(0, 150)}).` }),
-        textos: lista.slice(0, a.limite).map((x) => ({ id: x.id, titulo: x.titulo, data: x.quando && utcParaBr(x.quando), situacao: x.situacao, endereco: `${ctx.origem}${TIPOS[a.tipo].url}${x.id}/` })),
+        textos: lista.slice(0, a.limite).map((x) => ({ id: x.id, titulo: x.titulo, data: x.quando && utcParaBr(x.quando), situacao: x.situacao, ...(x.mensagens && { whatsapp_agendado: x.mensagens, proxima_mensagem: utcParaBr(x.proximaMensagem) }), endereco: `${ctx.origem}${TIPOS[a.tipo].url}${x.id}/` })),
       };
     },
   }),
   ferramenta({
-    nome: 'conteudo_ver', titulo: 'Abrir devocional ou texto', tipo: 'leitura', externo: true, descricao: 'Todos os campos e o texto em Markdown.', entrada: { tipo, id: slug },
-    executar: async (a, ctx) => { const c = existe(await lerConteudo(TIPOS[a.tipo], a.id), 'Texto'); return { id: a.id, endereco: `${ctx.origem}${TIPOS[a.tipo].url}${a.id}/`, ...c.dados, texto: c.corpo }; },
+    nome: 'conteudo_ver', titulo: 'Abrir devocional ou texto', tipo: 'leitura', externo: true, descricao: 'Todos os campos, o texto em Markdown e as mensagens de WhatsApp que o divulgam.', entrada: { tipo, id: slug },
+    executar: async (a, ctx) => { const c = existe(await lerConteudo(TIPOS[a.tipo], a.id), 'Texto'); return { id: a.id, endereco: `${ctx.origem}${TIPOS[a.tipo].url}${a.id}/`, ...c.dados, whatsapp: (await mensagensDe(`${a.tipo}/${a.id}`)).map((m) => ({ envio_id: m.id, situacao: m.status, sai_em: utcParaBr(m.agendado_para), destinatarios: m.total })), texto: c.corpo }; },
   }),
   ferramenta({
     nome: 'conteudo_salvar', titulo: 'Publicar ou alterar devocional ou texto', tipo: 'escrita', externo: true,
@@ -72,13 +73,23 @@ export const CONTEUDO = [
         if (s && (await lerConteudo(t, s))) throw new Error(`Já existe um ${t.singular} com o endereço "${s}". Para alterar, envie id="${s}"; para criar outro, informe um endereco diferente.`);
       }
       const r = await salvarConteudo(t, a.id ?? '', dados, a.texto ?? atual?.corpo ?? '', a.imagem_arquivo ? await lerArquivo(a.imagem_arquivo, ctx) : null, a.endereco ?? '');
-      return { id: r.slug, titulo: dados.titulo, endereco: `${ctx.origem}${t.url}${r.slug}/`, situacao: dados.rascunho ? `Guardado como RASCUNHO: não aparece no site. Diga isso à pessoa e pergunte se quer publicar; para publicar, chame conteudo_salvar com id="${r.slug}" e rascunho=false.` : r.futuro ? `Agendado: aparece no site em ${fmtDataHora(r.quandoUtc)}.` : `Publicado. ${avisoPublicado(r.naHora)}` };
+      return { id: r.slug, titulo: dados.titulo, endereco: `${ctx.origem}${t.url}${r.slug}/`, situacao: dados.rascunho ? `Guardado como RASCUNHO: não aparece no site. Diga isso à pessoa e pergunte se quer publicar; para publicar, chame conteudo_salvar com id="${r.slug}" e rascunho=false.` : r.futuro ? `Agendado: aparece no site em ${fmtDataHora(r.quandoUtc)}.${r.mensagens} Para avisar no WhatsApp, use whatsapp_envio_salvar com divulga.` : `Publicado. ${avisoPublicado(r.naHora)}${r.mensagens}` };
+    },
+  }),
+  ferramenta({
+    nome: 'conteudo_agendar', titulo: 'Agendar ou publicar um texto que já existe', tipo: 'escrita', externo: true,
+    descricao: 'Muda só a publicação de um devocional ou texto do blog: marcar ou trocar o dia e a hora, publicar agora ou guardar como rascunho. As mensagens de WhatsApp marcadas para antes da nova data são adiadas; ao virar rascunho, são canceladas.',
+    entrada: { tipo, id: slug, acao: z.enum(['agendar', 'publicar_agora', 'rascunho']).describe('Um texto que já está no site sai do ar até a nova data (agendar) ou de vez (rascunho): confirme com a pessoa antes'), quando: dataHora('Dia e hora da publicação, só com acao=agendar').optional() },
+    executar: async (a, ctx) => {
+      if (a.quando && a.acao !== 'agendar') throw new Error('Use "quando" só com acao=agendar.');
+      const r = await mudarPublicacao(TIPOS[a.tipo], a.id, a.acao === 'publicar_agora' ? 'agora' : a.acao, a.quando ?? '');
+      return { id: r.slug, endereco: `${ctx.origem}${TIPOS[a.tipo].url}${r.slug}/`, situacao: avisoSalvo(r, r.rascunho) };
     },
   }),
   ferramenta({
     nome: 'conteudo_excluir', titulo: 'Excluir devocional ou texto', tipo: 'exclusao', externo: true, descricao: 'Tira um texto do site. Para só esconder, use conteudo_salvar com rascunho=true.', entrada: { tipo, id: slug },
     confirmar: async (a) => `Vai excluir ${a.tipo === 'blog' ? 'o texto' : 'o devocional'} "${existe(await lerConteudo(TIPOS[a.tipo], a.id), 'Texto').dados.titulo}". O endereço para de funcionar.`,
-    executar: async (a) => { existe(await lerConteudo(TIPOS[a.tipo], a.id), 'Texto'); await excluirConteudo(TIPOS[a.tipo], a.id); return 'Excluído. Já saiu do site; a página inicial atualiza em alguns minutos.'; },
+    executar: async (a) => { existe(await lerConteudo(TIPOS[a.tipo], a.id), 'Texto'); return `Excluído. Já saiu do site; a página inicial atualiza em alguns minutos.${await excluirConteudo(TIPOS[a.tipo], a.id)}`; },
   }),
   ferramenta({
     nome: 'conteudo_ia', titulo: 'Assistente de IA do painel', tipo: 'escrita', externo: true, descricao: 'Usa a OpenAI configurada no painel (tem custo) para formatar o texto ou sugerir campos. Não salva nada. Normalmente você mesmo pode escrever; use só se a pessoa pedir a IA do painel.',

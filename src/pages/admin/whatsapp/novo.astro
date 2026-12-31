@@ -1,11 +1,13 @@
 ---
 // Novo agendamento de WhatsApp, edição de um agendado (?id=) e detalhes de um envio que já saiu.
-// ?copiar=ID duplica um envio; ?dia=AAAA-MM-DD&hora=HH:MM vem do calendário (horário de Brasília).
+// ?texto=blog/meu-texto já vem com a mensagem do texto. ?copiar=ID duplica um envio; ?dia=AAAA-MM-DD&hora=HH:MM vem do calendário (horário de Brasília).
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
 import Compositor from '../../../components/admin/Compositor.astro';
 import { cancelarEnvio, excluirEnvio, podeEditar, reenviarErros, salvarEnvio, STATUS_ENVIO, type EnvioSalvo } from '../../../lib/admin/envios';
+import { abrirTexto, horarioSugerido, mensagemPronta } from '../../../lib/admin/divulgacao';
+import { urlPublica } from '../../../lib/admin/fila';
 import { todos, um, fmtDataHora, fmtSqlite, utcParaBr } from '../../../lib/admin/db';
 
 const p = Astro.url.searchParams;
@@ -59,6 +61,10 @@ const destinos = envio
 const dia = /^\d{4}-\d{2}-\d{2}$/.test(p.get('dia') ?? '') ? p.get('dia')! : '';
 const hora = /^\d{2}:\d{2}$/.test(p.get('hora') ?? '') ? p.get('hora')! : '09:00';
 const quando = envio && !copia ? utcParaBr(envio.agendado_para) : dia ? `${dia}T${hora}` : '';
+// Divulgação de um devocional ou texto do blog
+const conteudo = envio?.conteudo ?? p.get('texto') ?? '';
+const texto = conteudo ? await abrirTexto(conteudo).catch((e) => { if (!id) erro ||= e.message; return null; }) : null;
+const pronta = texto && !envio ? { titulo: texto.dados.titulo, corpo: mensagemPronta(texto, await urlPublica()), quando: horarioSugerido(texto) } : null;
 const tituloPagina = !envio || copia ? 'Novo agendamento' : editavel ? 'Editar agendamento' : 'Envio';
 const pct = envio?.total ? ((envio.enviados + envio.erros) / envio.total) * 100 : 0;
 ---
@@ -90,10 +96,13 @@ const pct = envio?.total ? ((envio.enviados + envio.erros) / envio.total) * 100 
   {editavel ? (
     <form method="post" enctype="multipart/form-data" class="adm-card" data-aguardar={envio && !copia ? 'Salvando…' : 'Salvando e agendando…'}>
       <input type="hidden" name="acao" value="salvar" />
+      {texto && <input type="hidden" name="conteudo" value={conteudo} />}
+      {texto && <p class="mb-5 flex flex-wrap items-center gap-2 rounded-xl bg-creme px-4 py-3 text-sm"><Icone nome={texto.tipo === 'blog' ? 'lapis' : 'sol'} class="size-4 text-laranja-600" /> Divulga <a href={`/admin/${conteudo.replace('/', '/editar/?id=')}`} class="font-bold hover:text-laranja-700">{texto.dados.titulo}</a>
+        <span class="text-tinta-suave">{texto.dados.rascunho === 'true' ? 'Ainda é rascunho: publique antes de avisar.' : Date.parse(texto.publicaEm) > Date.now() ? `Aparece no site em ${fmtDataHora(texto.publicaEm)}.` : ''}</span></p>}
       <Compositor
-        titulo={envio?.titulo ?? ''}
-        corpo={envio?.corpo ?? ''}
-        quando={quando}
+        titulo={envio?.titulo ?? pronta?.titulo ?? ''}
+        corpo={envio?.corpo ?? pronta?.corpo ?? ''}
+        quando={quando || (pronta?.quando ? utcParaBr(pronta.quando) : '')}
         canalId={envio?.canal_id}
         intervalo={envio?.intervalo ?? 8}
         destinos={destinos.map((d) => ({ id: d.destino, nome: d.nome ?? d.destino }))}

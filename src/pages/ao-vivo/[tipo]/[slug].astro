@@ -17,5 +17,5 @@ const imagem = t.cartao.capa ? SITE.urlPublica + t.cartao.capa.src : `/capas/${t
 const verso = tipo === 'devocionais' ? await passagemDoSite(t.cartao.versiculo, Astro.url) : null;
 ---
 {tipo === 'blog'
-  ? <ArtigoBlog p={t.cartao} outros={lista.filter((o) => o.id !== slug).slice(0, 2)} imagem={imagem} capaSocial={imagem}><Fragment set:html={html} /></ArtigoBlog>
+  ? <ArtigoBlog p={t.cartao} outros={lista.filter((o) => o.id !== slug).slice(0, 3)} imagem={imagem} capaSocial={imagem}><Fragment set:html={html} /></ArtigoBlog>
   : <ArtigoDevocional d={t.cartao} oracao={t.dados.oracao ?? ''} pergunta={t.dados.pergunta ?? ''} v={verso!} anterior={lista[i + 1]} proximo={lista[i - 1]} capaSocial={imagem}><Fragment set:html={html} /></ArtigoDevocional>}

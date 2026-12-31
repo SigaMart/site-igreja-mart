@@ -8,7 +8,7 @@ import { apagarMidia, lerAsset } from './admin/midia';
 import { codigoGit } from './codigo-git';
 import { momentoPublicacao } from './publicado';
 import { formatarReferencia, interpretarReferencia, urlCapitulo } from './referencia';
-import type { Capa, CartaoTexto } from './textos';
+import { minutosDeLeitura, type Capa, type CartaoTexto } from './textos';
 
 export type TipoTexto = 'blog' | 'devocionais';
 export type Linha = { tipo: TipoTexto; id: string; md: string; sha: string; capa: string | null; excluido: number; salvo_em: string };
@@ -68,7 +68,7 @@ async function montar(l: Linha, url: URL) {
   const cartao: CartaoTexto = {
     id: l.id, titulo: dados.titulo ?? '', descricao: dados.descricao ?? '', data: new Date(dados.data),
     autor: dados.autor || (l.tipo === 'blog' ? 'Igreja MART' : 'Equipe de Devocionais MART'),
-    categoria: dados.categoria ?? '', versiculo: dados.versiculo ?? '', capa, imagemAlt: dados.imagemAlt ?? '',
+    minutos: minutosDeLeitura(corpo), categoria: dados.categoria ?? '', versiculo: dados.versiculo ?? '', capa, imagemAlt: dados.imagemAlt ?? '',
   };
   return { cartao, dados, corpo };
 }

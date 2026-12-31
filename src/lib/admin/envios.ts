@@ -4,6 +4,7 @@ import { banco, brParaUtc, normalizarTelefone, todos, um, executar } from './db'
 import { contatosPorEtiquetas } from './contatos';
 import { guardarMidia, apagarMidia } from './midia';
 import { tipoDaMidia } from './whatsapp';
+import { abrirTexto, conferirHorario, conteudoValido } from './divulgacao';
 
 export const STATUS_ENVIO: Record<string, [string, string]> = {
   agendado: ['Agendado', 'bg-blue-50 text-blue-700'],
@@ -22,6 +23,8 @@ export type EnvioSalvo = {
   id: number; titulo: string; canal_id: number; corpo: string | null; midia_chave: string | null; midia_tipo: string | null;
   midia_nome: string | null; midia_mime: string | null; agendado_para: string; intervalo: number; status: string;
   evento_id: number | null; total: number; enviados: number; erros: number;
+  /** Texto que a mensagem divulga: "blog/meu-texto" */
+  conteudo: string | null;
 };
 
 /** Só dá para editar o que ainda não começou a sair. */
@@ -84,6 +87,8 @@ export async function salvarEnvio(f: FormData, opcoes: { eventoId?: number | nul
     quando = brParaUtc(local);
     if (Date.parse(quando) < Date.now() - 5 * 60_000) throw new Error('Esse horário já passou. Escolha um horário futuro ou marque "Agora".');
   }
+  const conteudo = atual ? atual.conteudo : conteudoValido(t('conteudo')) ? t('conteudo') : null;
+  if (conteudo) conferirHorario(await abrirTexto(conteudo), quando);
   const intervalo = Math.min(120, Math.max(3, Number(t('intervalo')) || 8));
 
   // Mídia: arquivo novo substitui; "remover" apaga a atual
@@ -117,10 +122,10 @@ export async function salvarEnvio(f: FormData, opcoes: { eventoId?: number | nul
     let r: D1Result;
     try {
       r = await db.prepare(
-        `INSERT INTO envios (titulo, canal_id, corpo, midia_chave, midia_tipo, midia_nome, midia_mime, agendado_para, intervalo, evento_id, total, token)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO envios (titulo, canal_id, corpo, midia_chave, midia_tipo, midia_nome, midia_mime, agendado_para, intervalo, evento_id, total, token, conteudo)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       ).bind(titulo, canalId, corpo, midia?.chave ?? null, midia?.tipo ?? null, midia?.nome ?? null, midia?.mime ?? null,
-        quando, intervalo, opcoes.eventoId ?? null, destinos.size, token).run();
+        quando, intervalo, opcoes.eventoId ?? null, destinos.size, token, conteudo).run();
     } catch (e) {
       // Dois envios do mesmo formulário ao mesmo tempo: o índice único do token barra o segundo
       const ja = token ? await um<{ id: number; total: number; agendado_para: string }>('SELECT id, total, agendado_para FROM envios WHERE token = ?', token) : null;

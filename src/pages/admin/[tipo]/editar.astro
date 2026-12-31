@@ -1,5 +1,5 @@
 ---
-// Editor de devocional ou texto do blog, com assistente de IA, publicação agendada e aviso no WhatsApp.
+// Editor de devocional ou texto do blog, com assistente de IA, publicação (agora, agendada ou rascunho) e aviso no WhatsApp.
 // Salva o Markdown no GitHub (e a imagem do blog, se for nova).
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
@@ -8,10 +8,13 @@ import SeletorImagem from '../../../components/admin/SeletorImagem.astro';
 import EditorVisual from '../../../components/admin/EditorVisual.astro';
 import BuscarVersiculo from '../../../components/admin/BuscarVersiculo.astro';
 import { TIPOS } from '../../../lib/admin/conteudo';
-import { avisoPublicado, excluirConteudo, lerConteudo, salvarConteudo } from '../../../lib/admin/conteudo-salvar';
-import { utcParaBr, todos, fmtDataHora } from '../../../lib/admin/db';
+import DiaHora from '../../../components/admin/DiaHora.astro';
+import { aplicarPublicacao, avisoSalvo, excluirConteudo, lerConteudo, salvarConteudo, type Publicacao } from '../../../lib/admin/conteudo-salvar';
+import { brParaUtc, fmtDataHora, todos, utcParaBr } from '../../../lib/admin/db';
+import { abrirTexto, comLink, FOLGA_MS, mensagensDe } from '../../../lib/admin/divulgacao';
+import { slugificar } from '../../../lib/admin/github';
 import { lerAsset } from '../../../lib/admin/midia';
-import { criarEnvio } from '../../../lib/admin/envios';
+import { criarEnvio, STATUS_ENVIO } from '../../../lib/admin/envios';
 import { urlPublica } from '../../../lib/admin/fila';
 
 const chaveTipo = Astro.params.tipo!;
@@ -20,16 +23,18 @@ if (!tipo) return new Response('Não encontrado', { status: 404 });
 
 const id = Astro.url.searchParams.get('id') ?? '';
 
-/** Próximo 06:20 (horário de Brasília), sugestão de horário dos devocionais */
-function proximo0620() {
+/** Próximo horário de costume (Brasília), sugestão ao agendar */
+const HORA = chaveTipo === 'devocionais' ? '06:20' : '09:00';
+function proximoHorario() {
   const agora = utcParaBr(new Date().toISOString());
   const hoje = agora.slice(0, 10);
-  if (agora.slice(11) < '06:20') return `${hoje}T06:20`;
+  if (agora.slice(11) < HORA) return `${hoje}T${HORA}`;
   const amanha = new Date(Date.parse(`${hoje}T12:00:00Z`) + 86400_000).toISOString().slice(0, 10);
-  return `${amanha}T06:20`;
+  return `${amanha}T${HORA}`;
 }
 let erro = '';
-let dados: Record<string, string> = { data: chaveTipo === 'devocionais' ? proximo0620() : utcParaBr(new Date().toISOString()) };
+let dados: Record<string, string> = {};
+let modo: Publicacao = 'agora', dataAgenda = '', jaNoSite = false;
 let corpo = '';
 
 if (Astro.request.method === 'POST') {
@@ -37,31 +42,46 @@ if (Astro.request.method === 'POST') {
   const t = (k: string) => String(f.get(k) ?? '').trim();
   try {
     if (t('acao') === 'excluir') {
-      await excluirConteudo(tipo, id);
-      return Astro.redirect(`/admin/${chaveTipo}/?ok=${encodeURIComponent('Excluído. Já saiu do site; a página inicial atualiza em alguns minutos.')}`);
+      const mensagens = await excluirConteudo(tipo, id);
+      return Astro.redirect(`/admin/${chaveTipo}/?ok=${encodeURIComponent(`Excluído. Já saiu do site; a página inicial atualiza em alguns minutos.${mensagens}`)}`);
     }
-    for (const c of tipo.campos) dados[c.k] = c.tipo === 'check' ? (f.get(c.k) ? 'true' : '') : t(c.k);
+    for (const c of tipo.campos) if (c.k !== 'data' && c.k !== 'rascunho') dados[c.k] = t(c.k);
+    modo = (['agora', 'agendar', 'rascunho'] as const).find((x) => x === t('publicacao')) ?? 'agora';
+    dataAgenda = t('data_agenda');
     corpo = String(f.get('corpo') ?? '');
     const arq = f.get('imagem_arquivo');
-    const { slug, quandoUtc, futuro, naHora } = await salvarConteudo(tipo, id, dados, corpo, arq instanceof File ? arq : null, t('slug'));
+    const antes = id ? (await lerConteudo(tipo, id))?.dados : null;
+    jaNoSite = !!antes && antes.rascunho !== 'true' && Date.parse(brParaUtc(antes.data)) <= Date.now();
+    dados.data = (jaNoSite && t('data_site')) || antes?.data || '';
+    aplicarPublicacao(dados, modo, dataAgenda, jaNoSite);
+    const novo = !id && slugificar(t('slug') || dados.titulo || '');
+    if (novo && (await lerConteudo(tipo, novo))) throw new Error(`Já existe um ${tipo.singular} com o endereço "${novo}". Mude o endereço da página.`);
+    // Confere a mensagem antes de publicar, para não parar no meio
+    const avisar = t('wa_ativo') === '1' && modo !== 'rascunho';
+    if (avisar && !t('wa_canal')) throw new Error('Escolha o número que vai enviar a mensagem.');
+    if (avisar && !f.getAll('wa_grupos').length) throw new Error('Escolha pelo menos um grupo para a mensagem.');
+    if (avisar && t('wa_quando')) {
+      const sai = Date.parse(brParaUtc(t('wa_quando')));
+      if (sai < Math.max(Date.now(), modo === 'agendar' ? Date.parse(brParaUtc(dados.data)) : 0)) throw new Error('A mensagem precisa sair depois da publicação e em um horário futuro.');
+    }
+    const r = await salvarConteudo(tipo, id, dados, corpo, arq instanceof File ? arq : null, t('slug'));
 
-    // Mensagem no WhatsApp (popup ao agendar)
-    let msgWa = '';
-    if (t('wa_ativo') === '1') {
-      const link = `${await urlPublica()}${tipo.url}${slug}/?utm_source=whatsapp`;
+    // Mensagem no WhatsApp junto com a publicação. O texto já foi salvo: um erro aqui só avisa
+    let msgWa = '', erroWa = '';
+    if (avisar) try {
+      const conteudo = `${chaveTipo}/${r.slug}`, texto = await abrirTexto(conteudo);
       const envio = new FormData();
-      envio.set('titulo', `${tipo.singular[0].toUpperCase()}${tipo.singular.slice(1)}: ${slug}`);
+      envio.set('titulo', dados.titulo);
+      envio.set('conteudo', conteudo);
       envio.set('canal_id', t('wa_canal'));
       for (const g of f.getAll('wa_grupos')) envio.append('grupos', g);
-      envio.set('corpo', `${t('wa_corpo')}\n\n${tipo.chamada}\n${link}`.trim());
-      envio.set('quando', 'agendar');
-      envio.set('agendado_para', t('wa_quando'));
-      envio.set('intervalo', '8');
-      const r = await criarEnvio(envio);
-      msgWa = ` Mensagem no WhatsApp agendada para ${fmtDataHora(r.quando)}.`;
-    }
-    const msg = futuro ? `Agendado! Aparece no site em ${fmtDataHora(quandoUtc)}.${msgWa}` : dados.rascunho ? 'Rascunho salvo. Ele não aparece no site.' : `Salvo! ${avisoPublicado(naHora)}${msgWa}`;
-    return Astro.redirect(`/admin/${chaveTipo}/editar/?id=${slug}&ok=${encodeURIComponent(msg)}`);
+      envio.set('corpo', comLink(texto, await urlPublica(), t('wa_corpo')));
+      const quando = t('wa_quando') || (r.futuro ? utcParaBr(new Date(Date.parse(r.quandoUtc) + FOLGA_MS).toISOString()) : '');
+      if (quando) { envio.set('quando', 'agendar'); envio.set('agendado_para', quando); }
+      const e = await criarEnvio(envio);
+      msgWa = ` Mensagem no WhatsApp: ${fmtDataHora(e.quando)}.`;
+    } catch (e) { erroWa = `O texto foi salvo, mas a mensagem do WhatsApp não: ${e instanceof Error ? e.message : String(e)}`; }
+    return Astro.redirect(`/admin/${chaveTipo}/editar/?id=${r.slug}&ok=${encodeURIComponent(avisoSalvo(r, modo === 'rascunho') + msgWa)}${erroWa && `&erro=${encodeURIComponent(erroWa)}`}`);
   } catch (e) {
     erro = e instanceof Error ? e.message : String(e);
   }
@@ -69,7 +89,13 @@ if (Astro.request.method === 'POST') {
   try {
     const arq = await lerConteudo(tipo, id);
     if (!arq) erro = 'Arquivo não encontrado no GitHub.';
-    else ({ dados, corpo } = arq);
+    else {
+      ({ dados, corpo } = arq);
+      const futuro = Date.parse(brParaUtc(dados.data)) > Date.now();
+      modo = dados.rascunho === 'true' ? 'rascunho' : futuro ? 'agendar' : 'agora';
+      jaNoSite = modo === 'agora';
+      if (futuro) dataAgenda = dados.data;
+    }
   } catch (e) {
     erro = e instanceof Error ? e.message : String(e);
   }
@@ -85,19 +111,17 @@ if (dados.imagem) {
 }
 
 const canais = await todos<{ id: number; nome: string }>('SELECT id, nome FROM canais ORDER BY id');
-const msgsAgendadas = id ? await todos<{ agendado_para: string; total: number }>(
-  "SELECT agendado_para, total FROM envios WHERE titulo = ? AND status = 'agendado' ORDER BY agendado_para",
-  `${tipo.singular[0].toUpperCase()}${tipo.singular.slice(1)}: ${id}`) : [];
+const mensagens = id ? await mensagensDe(`${chaveTipo}/${id}`) : [];
 const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
 ---
 <Admin titulo={id ? `Editar ${tipo.singular}` : `Novo ${tipo.singular}`}>
   <div slot="acoes" class="flex gap-2">
-    {id && <a href={`${tipo.url}${id}/`} target="_blank" class="btn btn-contorno">Ver no site</a>}
+    {jaNoSite && <a href={`${tipo.url}${id}/`} target="_blank" class="btn btn-contorno"><Icone nome="olho" class="size-4" /> Ver no site</a>}
     <a href={`/admin/${chaveTipo}/`} class="btn btn-contorno">Voltar</a>
   </div>
   {erro && <p class="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">{erro}</p>}
-  <form method="post" enctype="multipart/form-data" id="editor-conteudo" data-tipo={chaveTipo} class="grid gap-6 lg:grid-cols-[1fr_22rem]">
-    <input type="hidden" name="wa_ativo" value="" />
+  <form method="post" enctype="multipart/form-data" id="editor-conteudo" data-tipo={chaveTipo} data-aguardar="Salvando…" class="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
+    <div class="min-w-0 space-y-6">
     <div class="adm-card space-y-4">
       <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-violet-50 to-laranja-50 p-3">
         <span class="inline-flex items-center gap-1.5 text-sm font-bold"><Icone nome="brilho" class="size-4 text-violet-600" /> Assistente</span>
@@ -109,16 +133,13 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
       <EditorVisual name="corpo" valor={corpo} rotulo="Texto" />
       <span class="adm-dica">Arraste ou cole imagens direto no texto. Para vídeos, use o botão Vídeo (link do YouTube ou arquivo).</span>
     </div>
-    <div class="space-y-4">
-      <div class="adm-card space-y-4">
+      <div class="adm-card grid items-start gap-5 sm:grid-cols-2">
         {!id && <label class="adm-rotulo">Endereço da página<input name="slug" class="adm-campo" placeholder="gerado a partir do título" /><span class="adm-dica">{tipo.url}<b>endereco</b>/</span></label>}
-        {tipo.campos.map((c) =>
-          c.tipo === 'check' ? (
-            <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name={c.k} checked={dados[c.k] === 'true'} class="size-4 accent-laranja-500" data-rascunho={c.k === 'rascunho' ? '' : undefined} /> {c.rotulo}</label>
-          ) : c.tipo === 'imagem' ? (
-            <SeletorImagem name={c.k} valor={dados[c.k]} previa={previaImagem} rotulo={c.rotulo} modo="site" />
+        {tipo.campos.filter((c) => c.k !== 'data' && c.k !== 'rascunho').map((c) =>
+          c.tipo === 'imagem' ? (
+            <div><SeletorImagem name={c.k} valor={dados[c.k]} previa={previaImagem} rotulo={c.rotulo} modo="site" /></div>
           ) : (
-            <label class="adm-rotulo">
+            <label class:list={['adm-rotulo', c.tipo === 'area' && 'sm:col-span-2']}>
               <span class="flex items-center justify-between gap-2">{c.rotulo}
                 {c.ia && <button type="button" data-ia={c.k} class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-violet-50" title="Sugerir com IA"><Icone nome="brilho" class="size-3.5" /> Sugerir</button>}
               </span>
@@ -128,58 +149,70 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
                   <button type="button" data-abrir-versiculo class="absolute top-1/2 right-1.5 mt-0.75 -translate-y-1/2 rounded-xl bg-laranja-500 p-2 text-tinta hover:bg-laranja-400" title="Procurar na Bíblia" aria-label="Procurar versículo na Bíblia"><Icone nome="busca" class="size-4" /></button>
                 </span>
               ) : c.tipo === 'area' ? <textarea name={c.k} rows="3" class="adm-campo" data-campo={c.k}>{dados[c.k]}</textarea>
-                : <input name={c.k} type={c.tipo === 'datahora' ? 'datetime-local' : 'text'} value={dados[c.k]} class="adm-campo" data-campo={c.k} />}
+                : <input name={c.k} type="text" value={dados[c.k]} class="adm-campo" data-campo={c.k} />}
               {c.dica && <span class="adm-dica">{c.dica}</span>}
             </label>
           ),
         )}
-        <p data-aviso-agenda hidden class="rounded-xl bg-blue-50 p-3 text-xs font-semibold text-blue-800"></p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button class="btn btn-primario" data-salvar>Salvar e publicar</button>
-        {id && <button name="acao" value="excluir" class="btn btn-contorno text-red-700" data-confirmar="Excluir este conteúdo do site?" formnovalidate>Excluir</button>}
       </div>
     </div>
 
-    <!-- Popup: agendar mensagem no WhatsApp junto com a publicação -->
-    <dialog data-wa class="m-auto w-[min(94vw,40rem)] rounded-3xl p-0 backdrop:bg-tinta/60">
-      <div class="border-b border-tinta/8 px-6 py-4">
-        <h3 class="flex items-center gap-2 text-lg font-extrabold"><Icone nome="whatsapp" class="size-5 text-green-600" /> Agendar mensagem no WhatsApp?</h3>
-        <p class="mt-1 text-sm text-tinta-suave">Avise os grupos quando o {tipo.singular} for ao ar.</p>
-        {msgsAgendadas.length > 0 && <p class="mt-2 rounded-xl bg-amber-50 p-2 text-xs font-semibold text-amber-800">Já existe {msgsAgendadas.length} mensagem agendada para este {tipo.singular} ({msgsAgendadas.map((m) => fmtDataHora(m.agendado_para)).join(', ')}).</p>}
-      </div>
-      <div class="max-h-[65vh] space-y-4 overflow-auto px-6 py-5">
+    <div class="space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
+      <section class="adm-card">
+        <h2 class="flex items-center gap-2 font-extrabold"><Icone nome="calendario" class="size-4 text-laranja-600" /> Publicação</h2>
+        <div class="mt-3 grid gap-2">
+          {([['agora', jaNoSite ? 'No site' : 'Publicar agora', jaNoSite ? 'As mudanças aparecem ao salvar' : 'Aparece no site ao salvar'], ['agendar', 'Agendar', 'Aparece no dia e hora que você escolher'], ['rascunho', 'Rascunho', 'Fica guardado e não aparece no site']] as const).map(([v, nome, dica]) => (
+            <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-tinta/10 px-3 py-2.5 has-checked:border-laranja-400 has-checked:bg-laranja-50">
+              <input type="radio" name="publicacao" value={v} checked={modo === v} class="accent-laranja-500" />
+              <span><b class="block text-sm">{nome}</b><span class="text-xs text-tinta-suave">{dica}</span></span>
+            </label>
+          ))}
+        </div>
+        <fieldset data-so="agendar" class="mt-4" hidden={modo !== 'agendar'} disabled={modo !== 'agendar'}>
+          <DiaHora name="data_agenda" valor={dataAgenda || proximoHorario()} hora={HORA} />
+          {jaNoSite && <p class="mt-2 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">Já está no site. Se agendar, sai do ar até essa data.</p>}
+        </fieldset>
+        {jaNoSite && <fieldset data-so="agora" class="mt-4" hidden={modo !== 'agora'} disabled={modo !== 'agora'}>
+          <label class="adm-rotulo">Data mostrada no site<input type="datetime-local" name="data_site" value={dados.data} max={utcParaBr(new Date().toISOString())} class="adm-campo" /></label>
+        </fieldset>}
+      </section>
+
+      <section class="adm-card" data-wa hidden={modo === 'rascunho'}>
+        <h2 class="flex items-center gap-2 font-extrabold"><Icone nome="whatsapp" class="size-4 text-green-600" /> WhatsApp</h2>
+        {mensagens.length > 0 && <ul class="mt-3 space-y-1.5 text-sm">
+          {mensagens.map((m) => <li><a href={`/admin/whatsapp/novo/?id=${m.id}`} class="flex items-center gap-2 rounded-xl bg-creme px-3 py-2 hover:bg-areia"><span class={`adm-selo ${STATUS_ENVIO[m.status]?.[1]}`}>{STATUS_ENVIO[m.status]?.[0] ?? m.status}</span><span class="text-xs font-semibold">{fmtDataHora(m.agendado_para)}</span><Icone nome="lapis" class="ml-auto size-3.5 text-tinta-suave" /></a></li>)}
+        </ul>}
         {canais.length ? (
           <>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <label class="adm-rotulo">Enviar pelo número
+            <label class="mt-3 flex cursor-pointer items-center gap-2 text-sm font-semibold"><input type="checkbox" name="wa_ativo" value="1" class="size-4 accent-laranja-500" /> {mensagens.length ? 'Agendar mais uma mensagem' : 'Avisar os grupos'}</label>
+            <fieldset data-wa-campos class="mt-4 space-y-4" hidden disabled>
+              <label class="adm-rotulo" hidden={canais.length === 1}>Enviar pelo número
                 <select name="wa_canal" class="adm-campo" data-wa-canal>{canais.map((c) => <option value={c.id}>{c.nome}</option>)}</select>
               </label>
-              <label class="adm-rotulo">Quando<input type="datetime-local" name="wa_quando" class="adm-campo" data-wa-quando />
-                <span class="adm-dica">Sugestão: 10 min depois da publicação.</span></label>
-            </div>
-            <div>
-              <span class="adm-rotulo">Grupos</span>
-              <div data-wa-grupos class="mt-1.5 max-h-40 space-y-1 overflow-auto rounded-xl bg-creme p-3 text-sm text-tinta-suave">Carregando grupos…</div>
-            </div>
-            <div>
-              <span class="flex items-center justify-between"><span class="adm-rotulo">Mensagem</span>
-                <button type="button" data-ia="mensagem" class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-violet-50"><Icone nome="brilho" class="size-3.5" /> Sugerir com IA</button></span>
-              <textarea name="wa_corpo" rows="6" class="adm-campo" data-campo="mensagem" placeholder="Bom dia! ☀️ ..."></textarea>
-              <div class="mt-2 rounded-xl bg-[#d9fdd3] p-3 text-sm">
-                <p class="text-xs text-tinta-suave">Vai sempre no final da mensagem:</p>
-                <p class="mt-1 font-bold">{tipo.chamada.replaceAll('*', '')}</p>
-                <p class="break-all text-blue-700 underline">{linkPrevia}</p>
+              <div>
+                <span class="adm-rotulo">Grupos</span>
+                <div data-wa-grupos class="mt-1.5 max-h-40 space-y-1 overflow-auto rounded-xl bg-creme p-3 text-sm text-tinta-suave">Carregando grupos…</div>
               </div>
-            </div>
+              <label class="adm-rotulo">Quando<input type="datetime-local" name="wa_quando" class="adm-campo" data-wa-quando />
+                <span class="adm-dica" data-wa-dica></span></label>
+              <div>
+                <span class="flex items-center justify-between"><label for="wa-corpo" class="adm-rotulo">Mensagem</label>
+                  <button type="button" data-ia="mensagem" class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-violet-700 hover:bg-violet-50"><Icone nome="brilho" class="size-3.5" /> Sugerir</button></span>
+                <textarea id="wa-corpo" name="wa_corpo" rows="5" class="adm-campo" data-campo="mensagem" placeholder="Em branco, vai o título e o resumo"></textarea>
+                <p class="mt-2 rounded-xl bg-[#d9fdd3] p-3 text-xs"><b>{tipo.chamada.replaceAll('*', '')}</b> <span class="break-all text-blue-700 underline">{linkPrevia}</span></p>
+                <span class="adm-dica">O link entra sozinho no fim da mensagem.</span>
+              </div>
+            </fieldset>
+            {jaNoSite && <a href={`/admin/whatsapp/novo/?texto=${chaveTipo}/${id}`} class="mt-3 inline-block text-xs font-bold text-laranja-700 underline underline-offset-4">Enviar para contatos ou com anexo</a>}
           </>
-        ) : <p class="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">Nenhum número de WhatsApp conectado. <a href="/admin/configuracoes/" class="underline">Configure em Configurações</a>.</p>}
+        ) : <p class="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">Nenhum número de WhatsApp conectado. <a href="/admin/configuracoes/" class="underline">Adicione em Configurações</a>.</p>}
+      </section>
+
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-primario flex-1" data-salvar data-no-site={jaNoSite ? '' : undefined}>Salvar</button>
+        {id && <button name="acao" value="excluir" class="btn btn-contorno text-red-700" data-confirmar="Excluir este conteúdo do site?" formnovalidate>Excluir</button>}
       </div>
-      <div class="flex flex-wrap justify-end gap-2 border-t border-tinta/8 px-6 py-4">
-        <button type="button" data-wa-nao class="btn btn-contorno">Só salvar</button>
-        {canais.length > 0 && <button type="button" data-wa-sim class="btn btn-primario">Agendar mensagem e salvar</button>}
-      </div>
-    </dialog>
+    </div>
   </form>
   {tipo.campos.some((c) => c.k === 'versiculo') && <BuscarVersiculo />}
 </Admin>
@@ -278,55 +311,36 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
     conferir();
   }
 
-  // ---------- Agendamento
-  const data = campo('data') as HTMLInputElement;
-  const rascunho = form.querySelector<HTMLInputElement>('[data-rascunho]');
-  const aviso = form.querySelector<HTMLElement>('[data-aviso-agenda]')!;
+  // ---------- Publicação e mensagem no WhatsApp
   const salvar = form.querySelector<HTMLButtonElement>('[data-salvar]')!;
-  const agoraBr = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 16);
-  const futuro = () => !!data.value && data.value > agoraBr() && !rascunho?.checked;
-  const fmt = (v: string) => `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)} às ${v.slice(11, 16)}`;
-  function atualizarAviso() {
-    const f = futuro();
-    aviso.hidden = !f;
-    if (f) aviso.textContent = `Agendado: aparece no site em ${fmt(data.value)}.`;
-    salvar.textContent = f ? 'Agendar publicação' : 'Salvar e publicar';
+  const agenda = form.querySelector<HTMLInputElement>('[name=data_agenda]')!;
+  const waCaixa = form.querySelector<HTMLElement>('[data-wa]')!;
+  const waAtivo = form.querySelector<HTMLInputElement>('[name=wa_ativo]');
+  const waCampos = form.querySelector<HTMLFieldSetElement>('[data-wa-campos]');
+  const modo = () => form.querySelector<HTMLInputElement>('[name=publicacao]:checked')!.value;
+  function atualizar() {
+    const m = modo();
+    form.querySelectorAll<HTMLFieldSetElement>('[data-so]').forEach((x) => { x.hidden = x.disabled = x.dataset.so !== m; });
+    salvar.textContent = m === 'agendar' ? 'Agendar publicação' : m === 'rascunho' ? 'Salvar rascunho' : 'noSite' in salvar.dataset ? 'Salvar alterações' : 'Publicar agora';
+    waCaixa.hidden = m === 'rascunho';
+    if (!waAtivo || !waCampos) return;
+    waCampos.hidden = waCampos.disabled = m === 'rascunho' || !waAtivo.checked;
+    form.querySelector('[data-wa-dica]')!.textContent = m === 'agendar' ? 'Em branco, sai 10 minutos depois da publicação.' : 'Em branco, sai logo depois de salvar.';
+    if (!waCampos.hidden) carregarGrupos();
   }
-  data.addEventListener('input', atualizarAviso);
-  rascunho?.addEventListener('change', atualizarAviso);
-  atualizarAviso();
+  form.querySelectorAll('[name=publicacao]').forEach((r) => r.addEventListener('change', atualizar));
+  waAtivo?.addEventListener('change', atualizar);
 
-  // ---------- Popup do WhatsApp ao agendar
-  const dlg = form.querySelector<HTMLDialogElement>('[data-wa]')!;
-  const ativo = form.elements.namedItem('wa_ativo') as HTMLInputElement;
-  let confirmado = false;
   form.addEventListener('submit', (e) => {
-    const botao = e.submitter as HTMLButtonElement | null;
-    if (botao?.name !== 'acao' && !versOk) {
-      e.preventDefault();
-      vers?.focus();
-      alert('O versículo não foi encontrado na Bíblia. Corrija a referência antes de salvar.');
-      return;
+    if ((e.submitter as HTMLButtonElement | null)?.name === 'acao') return;
+    const parar = (msg: string, foco?: HTMLElement | null) => { e.preventDefault(); foco?.focus(); alert(msg); };
+    if (!versOk) return parar('O versículo não foi encontrado na Bíblia. Corrija a referência antes de salvar.', vers);
+    if (waCampos && !waCampos.disabled) {
+      if (!form.querySelector('[name="wa_grupos"]:checked')) return parar('Escolha pelo menos um grupo para a mensagem do WhatsApp.');
+      const quando = form.querySelector<HTMLInputElement>('[data-wa-quando]')!;
+      if (quando.value && modo() === 'agendar' && quando.value < agenda.value) return parar('A mensagem precisa sair depois da publicação.', quando);
     }
-    if (botao?.name === 'acao' || confirmado || !futuro()) return;
-    e.preventDefault();
-    const quando = form.querySelector<HTMLInputElement>('[data-wa-quando]');
-    if (quando && !quando.value) quando.value = new Date(Date.parse(`${data.value}:00Z`) + 10 * 60_000).toISOString().slice(0, 16);
-    carregarGrupos();
-    dlg.showModal();
   });
-  const enviar = (comWa: boolean) => {
-    if (comWa) {
-      if (!form.querySelector('[name="wa_grupos"]:checked')) { alert('Escolha pelo menos um grupo.'); return; }
-      if (!campo('mensagem')!.value.trim()) { alert('Escreva a mensagem (ou use o Sugerir com IA).'); return; }
-    }
-    ativo.value = comWa ? '1' : '';
-    confirmado = true;
-    dlg.close();
-    form.requestSubmit(salvar);
-  };
-  form.querySelector('[data-wa-nao]')!.addEventListener('click', () => enviar(false));
-  form.querySelector('[data-wa-sim]')?.addEventListener('click', () => enviar(true));
 
   let gruposCarregados = '';
   async function carregarGrupos() {
@@ -352,4 +366,5 @@ const linkPrevia = `${await urlPublica()}${tipo.url}${id || 'endereco'}/`;
     }
   }
   form.querySelector('[data-wa-canal]')?.addEventListener('change', carregarGrupos);
+  atualizar();
 </script>

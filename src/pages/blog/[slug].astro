@@ -8,7 +8,7 @@ import { cartao } from '../../lib/textos-site';
 
 export async function getStaticPaths() {
   const posts = (await getCollection('blog', publicado)).sort((a, b) => +b.data.data - +a.data.data);
-  return posts.map((p) => ({ params: { slug: p.id }, props: { p, outros: posts.filter((o) => o.id !== p.id).slice(0, 2) } }));
+  return posts.map((p) => ({ params: { slug: p.id }, props: { p, outros: posts.filter((o) => o.id !== p.id).slice(0, 3) } }));
 }
 const { p, outros } = Astro.props;
 const { Content } = await render(p);

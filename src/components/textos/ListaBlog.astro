@@ -1,13 +1,19 @@
 ---
 import Base from '../../layouts/Base.astro';
 import TopoPagina from '../TopoPagina.astro';
+import Icone from '../Icone.astro';
 import Capa from './Capa.astro';
+import CartaoBlog from './CartaoBlog.astro';
 import fotoTopo from '../../assets/fotos/mart/igreja-reunida.jpg';
-import { dataLonga, type CartaoTexto } from '../../lib/textos';
+import { dataLonga, diaIso, type CartaoTexto } from '../../lib/textos';
 
 interface Props { posts: CartaoTexto[] }
 const { posts } = Astro.props;
+const [novo, ...demais] = posts;
 const migalhas = [{ nome: 'Blog', url: '/blog/' }];
+// "Vida Cristã" e "Vida cristã" são a mesma categoria
+const chave = (c: string) => c.trim().toLowerCase();
+const categorias = [...new Map([...posts].reverse().map((p) => [chave(p.categoria), p.categoria.trim()])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
 ---
 <Base
   titulo="Blog: fé, família e vida cotidiana"
@@ -16,21 +22,48 @@ const migalhas = [{ nome: 'Blog', url: '/blog/' }];
 >
   <TopoPagina etiqueta="Blog" titulo="Blog da" destaque="MART" texto="Textos sobre fé, família, trabalho e o dia a dia." migalhas={migalhas} foto={fotoTopo} fotoAlt="Membros da igreja reunidos em um culto" />
 
-  <section class="container-site py-16">
-    <ul class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-      {posts.map((p, i) => (
-        <li class:list={['card group overflow-hidden', i === 0 && 'lg:col-span-2']}>
-          <a href={`/blog/${p.id}/`} class:list={['grid h-full', i === 0 && 'lg:grid-cols-2']}>
-            <Capa capa={p.capa} alt={p.imagemAlt} sizes="(min-width: 1024px) 400px, 100vw" class="aspect-[16/10] h-full w-full object-cover" />
-            <div class="flex flex-col p-6">
-              <p class="text-sm font-bold tracking-wider text-laranja-700 uppercase">{p.categoria}</p>
-              <h2 class:list={['mt-2 font-extrabold leading-snug group-hover:text-laranja-700', i === 0 ? 'text-2xl' : 'text-lg']}>{p.titulo}</h2>
-              <p class="mt-2 flex-1 text-sm text-tinta-suave">{p.descricao}</p>
-              <p class="mt-4 text-sm text-tinta-suave">{dataLonga(p.data)}</p>
-            </div>
+  <section class="container-site py-12 sm:py-16" data-blog>
+    {categorias.length > 1 && (
+      <div data-filtros hidden class="-mx-4 mb-8 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filtrar por assunto">
+        {[['', 'Todos'], ...categorias].map(([v, nome]) => (
+          <button type="button" data-categoria={v} aria-pressed={v ? 'false' : 'true'} class="rounded-full border border-tinta/15 bg-white px-4 py-2 text-sm font-bold whitespace-nowrap transition hover:border-tinta/40 aria-pressed:border-tinta aria-pressed:bg-tinta aria-pressed:text-white">{nome}</button>
+        ))}
+      </div>
+    )}
+    <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {novo && (
+        <li data-post={chave(novo.categoria)} class="sm:col-span-2 lg:col-span-3">
+          <a href={`/blog/${novo.id}/`} class="card group grid overflow-hidden transition hover:shadow-lg hover:shadow-tinta/8 lg:grid-cols-[1.45fr_1fr]">
+            <span class="block overflow-hidden bg-areia"><Capa capa={novo.capa} alt={novo.imagemAlt} sizes="(min-width: 1024px) 660px, 100vw" class="aspect-[16/9] h-full w-full object-cover transition duration-500 group-hover:scale-[1.02]" loading="eager" /></span>
+            <span class="flex flex-col justify-center p-6 sm:p-8 lg:p-10">
+              <span class="flex flex-wrap items-center gap-3 text-xs font-bold"><span class="rounded-full bg-laranja-500 px-3 py-1">Mais recente</span><span class="tracking-wider text-laranja-700 uppercase">{novo.categoria}</span></span>
+              <h2 class="mt-4 text-2xl leading-tight font-extrabold tracking-tight text-balance group-hover:text-laranja-700 sm:text-3xl">{novo.titulo}</h2>
+              <span class="mt-3 text-tinta-suave">{novo.descricao}</span>
+              <span class="mt-5 text-sm text-tinta-suave"><time datetime={diaIso(novo.data)}>{dataLonga(novo.data)}</time> · {novo.minutos} min de leitura</span>
+              <span class="mt-6 inline-flex items-center gap-2 font-bold text-laranja-700">Ler o texto <Icone nome="seta" class="size-4 transition group-hover:translate-x-1" /></span>
+            </span>
           </a>
         </li>
-      ))}
+      )}
+      {demais.map((p) => <li data-post={chave(p.categoria)}><CartaoBlog p={p} /></li>)}
     </ul>
+
+    <a href="/devocionais/" class="group mt-12 flex flex-col gap-4 rounded-3xl bg-laranja-100 p-6 sm:flex-row sm:items-center sm:p-8">
+      <span class="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white text-laranja-700"><Icone nome="sol" class="size-6" /></span>
+      <span class="flex-1"><b class="block text-lg font-extrabold">Comece o dia com um devocional</b><span class="text-sm text-tinta-suave">Um versículo, uma reflexão curta e uma oração.</span></span>
+      <span class="btn btn-escuro self-start sm:self-center">Ver devocionais <Icone nome="seta" class="size-4 transition group-hover:translate-x-1" /></span>
+    </a>
   </section>
 </Base>
+
+<script>
+  const raiz = document.querySelector<HTMLElement>('[data-blog]'), filtros = raiz?.querySelector<HTMLElement>('[data-filtros]');
+  if (raiz && filtros) {
+    filtros.hidden = false;
+    const botoes = [...filtros.querySelectorAll<HTMLElement>('[data-categoria]')];
+    botoes.forEach((b) => b.addEventListener('click', () => {
+      botoes.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      raiz.querySelectorAll<HTMLElement>('[data-post]').forEach((p) => { p.hidden = !!b.dataset.categoria && p.dataset.post !== b.dataset.categoria; });
+    }));
+  }
+</script>

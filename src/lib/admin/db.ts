@@ -91,6 +91,10 @@ const MIGRACOES: string[] = [
   `ALTER TABLE membros ADD COLUMN cargo TEXT NOT NULL DEFAULT '';`,
   // 18: textos salvos no painel, mostrados na hora até o site ser gerado de novo
   `CREATE TABLE textos (tipo TEXT NOT NULL, id TEXT NOT NULL, md TEXT NOT NULL, sha TEXT NOT NULL, capa TEXT, excluido INTEGER NOT NULL DEFAULT 0, salvo_em TEXT NOT NULL, PRIMARY KEY (tipo, id));`,
+  // 19: mensagem de WhatsApp ligada ao texto que ela divulga ("blog/meu-texto")
+  `ALTER TABLE envios ADD COLUMN conteudo TEXT;
+   UPDATE envios SET conteudo = 'blog/' || substr(titulo, 8) WHERE titulo LIKE 'Texto: %' AND substr(titulo, 8) NOT LIKE '% %';
+   UPDATE envios SET conteudo = 'devocionais/' || substr(titulo, 13) WHERE titulo LIKE 'Devocional: %' AND substr(titulo, 13) NOT LIKE '% %';`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição

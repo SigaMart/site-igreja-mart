@@ -1,7 +1,8 @@
 // Gravação de devocionais e textos do blog no GitHub (editor do painel e MCP).
 import { esconderTexto, guardarTexto, type TipoTexto } from '../ao-vivo';
+import { ajustarMensagens } from './divulgacao';
 import { guardarMidia } from './midia';
-import { brParaUtc, utcParaBr } from './db';
+import { brParaUtc, fmtDataHora, utcParaBr } from './db';
 import { apagar, gravar, ler, lerMarkdown, montarMarkdown, slugificar } from './github';
 import { agendarPublicacao, cancelarPublicacao } from './publicacoes';
 import type { TipoConteudo } from './conteudo';
@@ -23,7 +24,7 @@ export async function lerConteudo(tipo: TipoConteudo, id: string) {
 
 /**
  * Cria (id vazio) ou altera um texto. `dados` segue os campos do tipo (conteudo.ts), com a data em horário de Brasília.
- * Data futura agenda a publicação. Devolve o endereço (slug), quando vai ao ar e se já aparece no site (naHora).
+ * Data futura agenda a publicação. Devolve o endereço (slug), quando vai ao ar, se já aparece no site (naHora) e o que mudou nas mensagens do WhatsApp.
  */
 export async function salvarConteudo(tipo: TipoConteudo, id: string, dados: Record<string, string>, corpo: string, imagem: File | null, slugPedido = '') {
   const slug = id || slugificar(slugPedido || dados.titulo || '');
@@ -55,11 +56,37 @@ export async function salvarConteudo(tipo: TipoConteudo, id: string, dados: Reco
   const futuro = new Date(quandoUtc).getTime() > Date.now() && !dados.rascunho;
   if (futuro) await agendarPublicacao(`${tipo.url}${slug}/`, quandoUtc);
   else await cancelarPublicacao(`${tipo.url}${slug}/`);
-  return { slug, quandoUtc, futuro, naHora };
+  const mensagens = await ajustarMensagens(`${chave(tipo)}/${slug}`, dados.rascunho ? null : quandoUtc);
+  return { slug, quandoUtc, futuro, naHora, mensagens };
 }
 
 export async function excluirConteudo(tipo: TipoConteudo, id: string) {
   await apagar(`${tipo.pasta}/${id}.md`, `Painel: remove ${tipo.singular} ${id}`);
   await esconderTexto(chave(tipo), id).catch((e) => console.error('excluir na hora', e));
   await cancelarPublicacao(`${tipo.url}${id}/`);
+  return ajustarMensagens(`${chave(tipo)}/${id}`, null);
 }
+
+export type Publicacao = 'agora' | 'agendar' | 'rascunho';
+/** Aplica a escolha "publicar agora / agendar / rascunho" aos dados. Quem já está no site mantém a data ao salvar com "agora". */
+export function aplicarPublicacao(dados: Record<string, string>, modo: Publicacao, data: string, jaNoSite: boolean) {
+  const agora = utcParaBr(new Date().toISOString());
+  if (modo === 'agendar') {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(data)) throw new Error('Escolha o dia e a hora da publicação.');
+    if (data.slice(0, 16) <= agora) throw new Error('Esse horário já passou. Escolha um horário futuro ou publique agora.');
+    dados.data = data.slice(0, 16);
+  } else if (modo === 'agora' && !(jaNoSite && dados.data && dados.data <= agora)) dados.data = agora;
+  dados.data ||= agora;
+  dados.rascunho = modo === 'rascunho' ? 'true' : '';
+}
+/** Muda só a publicação de um texto que já existe (cards do painel e MCP). */
+export async function mudarPublicacao(tipo: TipoConteudo, id: string, modo: Publicacao, data = '') {
+  const c = await lerConteudo(tipo, id);
+  if (!c) throw new Error('Texto não encontrado.');
+  const jaNoSite = c.dados.rascunho !== 'true' && Date.parse(brParaUtc(c.dados.data)) <= Date.now();
+  aplicarPublicacao(c.dados, modo, data, jaNoSite);
+  return { ...(await salvarConteudo(tipo, id, c.dados, c.corpo, null)), rascunho: modo === 'rascunho' };
+}
+/** Frase com o resultado, igual no painel e no MCP. */
+export const avisoSalvo = (r: { quandoUtc: string; futuro: boolean; naHora: boolean; mensagens: string }, rascunho: boolean) =>
+  (rascunho ? 'Rascunho salvo. Ele não aparece no site.' : r.futuro ? `Agendado! Aparece no site em ${fmtDataHora(r.quandoUtc)}.` : `Salvo! ${avisoPublicado(r.naHora)}`) + r.mensagens;

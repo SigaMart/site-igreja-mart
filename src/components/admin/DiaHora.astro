@@ -1,0 +1,26 @@
+---
+// Dia e hora (Brasília) com sugestões de um toque.
+interface Props { name?: string; valor?: string; hora: string; rotulo?: string }
+const { name = 'data', valor = '', hora, rotulo = 'Dia e hora' } = Astro.props;
+---
+<div data-dia-hora data-hora={hora}>
+  <label class="adm-rotulo">{rotulo}<input type="datetime-local" name={name} value={valor} class="adm-campo" required /></label>
+  <div class="mt-2 flex flex-wrap gap-1.5">
+    {[['1', 'Amanhã'], ['dom', 'Domingo'], ['seg', 'Segunda']].map(([v, r]) => (
+      <button type="button" data-sugestao={v} class="rounded-full bg-laranja-50 px-3 py-1 text-xs font-bold text-laranja-800 hover:bg-laranja-100">{r}, {hora}</button>
+    ))}
+  </div>
+  <span class="adm-dica">Horário de Brasília.</span>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-dia-hora]').forEach((el) => {
+    const campo = el.querySelector<HTMLInputElement>('input')!;
+    el.querySelectorAll<HTMLElement>('[data-sugestao]').forEach((b) => b.addEventListener('click', () => {
+      const hoje = new Date(Date.now() - 3 * 3600_000), alvo = { dom: 0, seg: 1 }[b.dataset.sugestao!];
+      hoje.setUTCDate(hoje.getUTCDate() + (alvo === undefined ? 1 : (alvo - hoje.getUTCDay() + 7) % 7 || 7));
+      campo.value = `${hoje.toISOString().slice(0, 10)}T${el.dataset.hora}`;
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+    }));
+  });
+</script>

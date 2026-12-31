@@ -101,6 +101,25 @@
   .prosa blockquote {
     @apply rounded-2xl border-l-4 border-laranja-500 bg-laranja-50 px-6 py-4 font-serif text-lg text-tinta italic;
   }
+  /* Página do blog: letra maior e primeiro parágrafo em destaque */
+  .prosa-artigo {
+    @apply text-[1.0625rem] leading-[1.8] text-tinta/85 sm:text-lg sm:leading-[1.8];
+  }
+  .prosa-artigo > * + * {
+    @apply mt-6;
+  }
+  .prosa-artigo > p:first-child {
+    @apply text-xl leading-relaxed font-medium text-tinta sm:text-[1.375rem];
+  }
+  .prosa-artigo :is(h2, h3) {
+    @apply scroll-mt-28 text-balance;
+  }
+  .prosa-artigo h2 {
+    @apply mt-12 text-2xl sm:text-3xl;
+  }
+  .prosa-artigo blockquote {
+    @apply my-8 px-6 py-5 text-xl leading-relaxed;
+  }
   /* Imagens e vídeos inseridos pelo editor visual do painel */
   .prosa img {
     @apply mx-auto h-auto max-w-full rounded-2xl;

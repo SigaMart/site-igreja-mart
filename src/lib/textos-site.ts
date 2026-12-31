@@ -1,7 +1,7 @@
 // Cartões de blog e devocionais a partir dos arquivos do site. Só no build (usa as fotos originais).
 import { getImage } from 'astro:assets';
 import type { CollectionEntry } from 'astro:content';
-import type { Capa, CartaoTexto } from './textos';
+import { minutosDeLeitura, type Capa, type CartaoTexto } from './textos';
 
 const prontas = new Map<string, Promise<Capa>>();
 export function capaPronta(img: ImageMetadata): Promise<Capa> {
@@ -15,7 +15,7 @@ export function capaPronta(img: ImageMetadata): Promise<Capa> {
 export async function cartao(e: CollectionEntry<'blog'> | CollectionEntry<'devocionais'>): Promise<CartaoTexto> {
   const d = e.data;
   return {
-    id: e.id, titulo: d.titulo, descricao: d.descricao, data: d.data, autor: d.autor,
+    id: e.id, titulo: d.titulo, descricao: d.descricao, data: d.data, autor: d.autor, minutos: minutosDeLeitura(e.body ?? ''),
     categoria: 'categoria' in d ? d.categoria : '', versiculo: 'versiculo' in d ? d.versiculo : '',
     capa: d.imagem ? await capaPronta(d.imagem) : null, imagemAlt: 'imagemAlt' in d ? d.imagemAlt : '',
   };

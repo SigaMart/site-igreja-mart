@@ -1,0 +1,16 @@
+---
+// Cartão de um texto do blog (lista e "Continue lendo").
+import Capa from './Capa.astro';
+import { dataLonga, diaIso, type CartaoTexto } from '../../lib/textos';
+interface Props { p: CartaoTexto; nivel?: 'h2' | 'h3' }
+const { p, nivel: Titulo = 'h2' } = Astro.props;
+---
+<a href={`/blog/${p.id}/`} class="card group flex h-full flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-tinta/8">
+  <span class="block overflow-hidden bg-areia"><Capa capa={p.capa} alt="" sizes="(min-width: 1024px) 370px, (min-width: 640px) 50vw, 100vw" class="aspect-[16/9] w-full object-cover transition duration-500 group-hover:scale-[1.03]" /></span>
+  <span class="flex flex-1 flex-col p-5 sm:p-6">
+    <span class="text-xs font-bold tracking-wider text-laranja-700 uppercase">{p.categoria}</span>
+    <Titulo class="mt-2 text-lg leading-snug font-extrabold text-balance group-hover:text-laranja-700">{p.titulo}</Titulo>
+    <span class="mt-2 line-clamp-3 text-sm text-tinta-suave">{p.descricao}</span>
+    <span class="mt-auto pt-5 text-sm text-tinta-suave"><time datetime={diaIso(p.data)}>{dataLonga(p.data)}</time> · {p.minutos} min</span>
+  </span>
+</a>

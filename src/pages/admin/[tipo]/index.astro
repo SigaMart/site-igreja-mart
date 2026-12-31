@@ -1,41 +1,140 @@
 ---
-// Lista de devocionais ou textos do blog (arquivos no GitHub).
+// Devocionais ou textos do blog em cards: situação, data, mensagens do WhatsApp e agendamento (arquivos no GitHub).
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
+import Capa from '../../../components/textos/Capa.astro';
+import DiaHora from '../../../components/admin/DiaHora.astro';
 import { TIPOS } from '../../../lib/admin/conteudo';
 import { listarConteudo } from '../../../lib/admin/conteudo-lista';
-import { fmtDataHora } from '../../../lib/admin/db';
+import { avisoSalvo, mudarPublicacao, type Publicacao } from '../../../lib/admin/conteudo-salvar';
+import { fmtDataHora, utcParaBr } from '../../../lib/admin/db';
 
-const tipo = TIPOS[Astro.params.tipo!];
+const chave = Astro.params.tipo!;
+const tipo = TIPOS[chave];
 if (!tipo) return new Response('Não encontrado', { status: 404 });
 
-const { textos: itens, erro } = await listarConteudo(Astro.params.tipo!, Astro.url);
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData(), id = String(f.get('id') ?? ''), modo = String(f.get('acao') ?? '');
+  let volta: string;
+  try {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !['agora', 'agendar', 'rascunho'].includes(modo)) throw new Error('Pedido inválido.');
+    const r = await mudarPublicacao(tipo, id, modo as Publicacao, String(f.get('data') ?? ''));
+    volta = `ok=${encodeURIComponent(avisoSalvo(r, r.rascunho))}`;
+  } catch (e) { volta = `erro=${encodeURIComponent(e instanceof Error ? e.message : String(e))}`; }
+  return Astro.redirect(`/admin/${chave}/?${volta}`);
+}
+
+const { textos: itens, erro } = await listarConteudo(chave, Astro.url);
 const publicando = itens.some((i) => i.situacao === 'publicando');
-const SELOS = { rascunho: 'bg-tinta/5 text-tinta-suave', agendado: 'bg-blue-50 text-blue-700', publicando: 'bg-amber-50 text-amber-700' };
+const SELOS = { 'no site': 'bg-green-50 text-green-700', rascunho: 'bg-white text-tinta-suave', agendado: 'bg-blue-50 text-blue-700', publicando: 'bg-amber-50 text-amber-700' };
+const NOMES = { 'no site': 'No site', rascunho: 'Rascunho', agendado: 'Agendado', publicando: 'Publicando…' };
+const conta = (s: string) => itens.filter((i) => i.situacao === s).length;
+const FILTROS = [['', 'Todos', itens.length], ['no site', 'No site', conta('no site') + conta('publicando')], ['agendado', 'Agendados', conta('agendado')], ['rascunho', 'Rascunhos', conta('rascunho')]] as const;
+const quandoTexto = (iso: string) => { const [d, h] = fmtDataHora(iso).split(' '); return `${d} às ${h}`; };
+const acao = 'inline-flex size-9 items-center justify-center rounded-full border border-tinta/12 bg-white text-tinta-suave transition hover:border-tinta/40 hover:text-tinta';
 ---
 <Admin titulo={tipo.nome}>
-  <a slot="acoes" href={`/admin/${Astro.params.tipo}/editar/`} class="btn btn-primario"><Icone nome="mais" class="size-4" /> Novo {tipo.singular}</a>
+  <a slot="acoes" href={`/admin/${chave}/editar/`} class="btn btn-primario"><Icone nome="mais" class="size-4" /> Novo {tipo.singular}</a>
   {erro && <p class="mb-5 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">{erro}</p>}
   {itens.length ? (
-    <div class="adm-card overflow-x-auto p-0 sm:p-0">
-      <table class="adm-tabela">
-        <thead><tr><th>Título</th><th>Data</th><th></th></tr></thead>
-        <tbody>
-          {itens.map((i) => (
-            <tr>
-              <td><b>{i.titulo}</b>{i.situacao !== 'no site' && <span class={`adm-selo ml-2 ${SELOS[i.situacao]}`}>{i.situacao === 'publicando' ? 'publicando…' : i.situacao}</span>}</td>
-              <td class="whitespace-nowrap">{i.quando && (i.situacao === 'agendado' ? fmtDataHora(i.quando) : new Date(i.quando).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}</td>
-              <td class="text-right whitespace-nowrap">
-                {i.situacao === 'no site' && <a href={`${tipo.url}${i.id}/`} target="_blank" class="btn btn-contorno adm-btn-p">Ver</a>}
-                <a href={`/admin/${Astro.params.tipo}/editar/?id=${i.id}`} class="btn btn-escuro adm-btn-p">Editar</a>
-              </td>
-            </tr>
+    <div data-textos>
+      <div class="mb-5 flex flex-wrap items-center gap-3">
+        <div class="flex max-w-full gap-1 overflow-x-auto [scrollbar-width:none] rounded-full bg-tinta/5 p-1" role="group" aria-label="Filtrar por situação">
+          {FILTROS.map(([v, nome, n], i) => (
+            <button type="button" data-filtro={v} aria-pressed={i === 0 ? 'true' : 'false'} class="rounded-full px-3.5 py-1.5 text-sm font-bold whitespace-nowrap text-tinta-suave transition hover:text-tinta aria-pressed:bg-white aria-pressed:text-tinta aria-pressed:shadow-sm">{nome} <span class="ml-0.5 text-xs font-semibold opacity-60">{n}</span></button>
           ))}
-        </tbody>
-      </table>
+        </div>
+        <label class="flex min-w-0 flex-1 basis-56 items-center gap-2 rounded-full border border-tinta/12 bg-white px-4 focus-within:border-laranja-500 focus-within:ring-2 focus-within:ring-laranja-100 sm:max-w-xs">
+          <Icone nome="busca" class="size-4 shrink-0 text-tinta-suave" />
+          <input type="search" data-busca placeholder="Buscar pelo título" aria-label="Buscar pelo título" class="w-full bg-transparent py-2 text-sm outline-none" />
+        </label>
+      </div>
+
+      <ul class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        {itens.map((i) => (
+          <li data-card data-situacao={i.situacao === 'publicando' ? 'no site' : i.situacao} data-nome={`${i.titulo} ${i.detalhe}`} class="flex flex-col overflow-hidden rounded-2xl border border-tinta/8 bg-white shadow-sm shadow-tinta/5 transition hover:shadow-md">
+            <a href={`/admin/${chave}/editar/?id=${i.id}`} class="relative block" tabindex="-1" aria-hidden="true">
+              {i.capa
+                ? <Capa capa={i.capa} alt="" sizes="(min-width: 80rem) 22rem, 90vw" class={`aspect-[16/9] w-full bg-areia object-cover ${i.situacao === 'rascunho' ? 'opacity-60' : ''}`} />
+                : <span class="flex aspect-[16/9] w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-laranja-100 to-laranja-300 px-6 text-center text-laranja-800">
+                    <Icone nome={chave === 'devocionais' ? 'livro' : 'imagem'} class="size-6" />
+                    <span class="verso text-xl leading-tight text-tinta">{chave === 'devocionais' ? i.detalhe : 'Sem capa'}</span>
+                  </span>}
+              <span class={`adm-selo absolute top-3 left-3 shadow-sm ${SELOS[i.situacao]}`}>{NOMES[i.situacao]}</span>
+            </a>
+            <div class="flex flex-1 flex-col p-4 sm:p-5">
+              {chave === 'blog' && i.detalhe && <p class="text-xs font-bold tracking-wide text-laranja-700 uppercase">{i.detalhe}</p>}
+              <h2 class="mt-1 line-clamp-2 leading-snug font-extrabold"><a href={`/admin/${chave}/editar/?id=${i.id}`} class="hover:text-laranja-700">{i.titulo}</a></h2>
+              <p class="mt-1.5 line-clamp-2 text-sm text-tinta-suave">{i.descricao}</p>
+              <div class="mt-auto space-y-1.5 pt-4 text-xs font-semibold text-tinta-suave">
+                <p class="flex items-center gap-1.5"><Icone nome={i.situacao === 'agendado' ? 'relogio' : 'calendario'} class="size-3.5 shrink-0" />
+                  {i.situacao === 'rascunho' ? 'Ainda não publicado' : i.situacao === 'agendado' ? <span class="text-blue-700">Sai em {quandoTexto(i.quando)}</span> : i.quando && `Publicado em ${fmtDataHora(i.quando).slice(0, 10)}`}</p>
+                {i.mensagens > 0 && <p class="flex items-center gap-1.5 text-green-700"><Icone nome="whatsapp" class="size-3.5 shrink-0" /> {i.mensagens > 1 ? `${i.mensagens} mensagens, a próxima em ` : 'Mensagem em '}{quandoTexto(i.proximaMensagem)}</p>}
+              </div>
+              <div class="mt-4 flex items-center gap-2 border-t border-tinta/8 pt-4">
+                <a href={`/admin/${chave}/editar/?id=${i.id}`} class="btn btn-escuro adm-btn-p mr-auto"><Icone nome="lapis" class="size-3.5" /> Editar</a>
+                <button type="button" class={acao} data-agendar={i.id} data-titulo={i.titulo} data-sit={i.situacao} data-data={i.situacao === 'agendado' ? utcParaBr(i.quando) : ''} title="Publicar ou agendar" aria-label={`Publicar ou agendar: ${i.titulo}`}><Icone nome="relogio" class="size-4" /></button>
+                {i.situacao !== 'rascunho' && <a href={`/admin/whatsapp/novo/?texto=${chave}/${i.id}`} class={acao} title="Avisar no WhatsApp" aria-label={`Avisar no WhatsApp: ${i.titulo}`}><Icone nome="whatsapp" class="size-4" /></a>}
+                {i.situacao === 'no site' && <a href={`${tipo.url}${i.id}/`} target="_blank" class={acao} title="Ver no site" aria-label={`Ver no site: ${i.titulo}`}><Icone nome="olho" class="size-4" /></a>}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p data-nada hidden class="adm-vazio">Nada encontrado com esse filtro.</p>
+
+      <dialog data-agenda class="m-auto w-[min(94vw,28rem)] rounded-3xl p-0 shadow-2xl backdrop:bg-tinta/60">
+        <form method="post" class="p-6" data-aguardar="Salvando…">
+          <input type="hidden" name="id" />
+          <div class="flex items-start justify-between gap-3">
+            <h2 class="text-lg font-extrabold">Quando publicar</h2>
+            <button type="button" data-fechar aria-label="Fechar" class="-m-1 p-1 text-tinta-suave hover:text-tinta"><Icone nome="fechar" class="size-5" /></button>
+          </div>
+          <p data-agenda-titulo class="mt-1 text-sm text-tinta-suave"></p>
+          <p data-agenda-aviso hidden class="mt-4 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">Já está no site. Se agendar, sai do ar até a data escolhida.</p>
+          <div class="mt-4"><DiaHora hora={chave === 'devocionais' ? '06:20' : '09:00'} /></div>
+          <button name="acao" value="agendar" class="btn btn-primario mt-5 w-full"><Icone nome="relogio" class="size-4" /> Agendar publicação</button>
+          <div class="mt-2 grid grid-cols-2 gap-2">
+            <button name="acao" value="agora" data-agora formnovalidate class="btn btn-contorno">Publicar agora</button>
+            <button name="acao" value="rascunho" data-rascunho formnovalidate class="btn btn-contorno">Virar rascunho</button>
+          </div>
+        </form>
+      </dialog>
     </div>
   ) : <p class="adm-vazio">Nada por aqui ainda.</p>}
-  <p class="mt-6 text-xs text-tinta-suave">Ao salvar, o texto aparece no site na hora. A página inicial atualiza em alguns minutos. Rascunhos não aparecem no site: para publicar, abra em Editar, desmarque “Rascunho” e salve.</p>
-  {publicando && <script is:inline>setTimeout(() => location.reload(), 30000);</script>}
+  {publicando && <script is:inline>setTimeout(() => { if (!document.querySelector('dialog[open]')) location.reload(); }, 30000);</script>}
 </Admin>
+
+<script>
+  const raiz = document.querySelector<HTMLElement>('[data-textos]');
+  if (raiz) {
+    const cards = [...raiz.querySelectorAll<HTMLElement>('[data-card]')], botoes = [...raiz.querySelectorAll<HTMLElement>('[data-filtro]')];
+    const busca = raiz.querySelector<HTMLInputElement>('[data-busca]')!, nada = raiz.querySelector<HTMLElement>('[data-nada]')!;
+    const simples = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    let filtro = '';
+    const mostrar = () => {
+      const q = simples(busca.value.trim());
+      let n = 0;
+      for (const c of cards) { c.hidden = !((!filtro || c.dataset.situacao === filtro) && simples(c.dataset.nome!).includes(q)); c.classList.toggle('flex', !c.hidden); if (!c.hidden) n++; }
+      nada.hidden = n > 0;
+    };
+    botoes.forEach((b) => b.addEventListener('click', () => { filtro = b.dataset.filtro!; botoes.forEach((x) => x.setAttribute('aria-pressed', String(x === b))); mostrar(); }));
+    busca.addEventListener('input', mostrar);
+
+    const dlg = raiz.querySelector<HTMLDialogElement>('[data-agenda]')!, q = <T extends HTMLElement>(s: string) => dlg.querySelector<T>(s)!;
+    raiz.querySelectorAll<HTMLElement>('[data-agendar]').forEach((b) => b.addEventListener('click', () => {
+      const { agendar, titulo, sit, data } = b.dataset, noSite = sit === 'no site' || sit === 'publicando';
+      q<HTMLInputElement>('[name=id]').value = agendar!;
+      q('[data-agenda-titulo]').textContent = titulo!;
+      q('[data-agenda-aviso]').hidden = !noSite;
+      q('[data-agora]').hidden = noSite;
+      q('[data-rascunho]').hidden = sit === 'rascunho';
+      const campo = q<HTMLInputElement>('[name=data]');
+      if (data) campo.value = data; else q<HTMLButtonElement>('[data-sugestao]').click();
+      dlg.showModal();
+    }));
+    q('[data-fechar]').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  }
+</script>

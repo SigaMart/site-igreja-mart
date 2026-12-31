@@ -4,6 +4,7 @@ import { brParaUtc, fmtDataHora, normalizarTelefone, todos, um, utcParaBr } from
 import { contatosPorEtiquetas, listaEtiquetas } from '../../admin/contatos';
 import { cancelarEnvio, ESPERA_AGORA_MS, excluirEnvio, lerDestinos, parecidos, podeEditar, reenviarErros, salvarEnvio, type EnvioSalvo } from '../../admin/envios';
 import { processarFila, urlPublica } from '../../admin/fila';
+import { abrirTexto, comLink, conferirHorario, horarioSugerido } from '../../admin/divulgacao';
 import { guardarMidia, linkMidia } from '../../admin/midia';
 import { hojeBr, somarDias } from '../../admin/redes';
 import {
@@ -29,7 +30,7 @@ const nomeDaConversa = async (c: Canal, j: string) => {
 const abrir = async (n: number) => existe(await um<EnvioSalvo>('SELECT * FROM envios WHERE id = ?', n), 'Envio');
 const formatar = (e: EnvioSalvo) => ({
   id: e.id, titulo: e.titulo, status: e.status, sai_em: utcParaBr(e.agendado_para), mensagem: e.corpo, anexo: e.midia_nome, intervalo_segundos: e.intervalo,
-  evento_id: e.evento_id, total: e.total, enviados: e.enviados, erros: e.erros,
+  evento_id: e.evento_id, divulga: e.conteudo, total: e.total, enviados: e.enviados, erros: e.erros,
 });
 
 // ---------- Criar ou alterar um envio: mesmas regras do formulário do painel
@@ -44,6 +45,7 @@ const entradaEnvio = {
   todos_os_contatos: opcional.sim('Todos os contatos que aceitam mensagens'),
   anexo: campoArquivo('Imagem, vídeo, áudio ou documento').optional(), tirar_anexo: opcional.sim('Tirar o anexo atual'),
   evento_id: opcional.id('Item do calendário: o envio vira um lembrete dele (só ao criar)'),
+  divulga: z.strictObject({ tipo: z.enum(['blog', 'devocionais']), id: z.string().max(150).describe('Id de conteudo_listar') }).optional().describe('Texto do blog ou devocional que a mensagem divulga (só ao criar). O link entra sozinho no fim; sem "mensagem", usa o título e o resumo; sem "quando", sai 10 minutos depois da publicação agendada'),
   intervalo_segundos: z.number().int().min(3).max(120).optional().describe('Pausa entre uma pessoa e outra (padrão 8)'),
 };
 type EntradaEnvio = z.output<z.ZodObject<typeof entradaEnvio>>;
@@ -52,7 +54,9 @@ async function montarEnvio(a: EntradaEnvio) {
   const atual = a.id ? await abrir(a.id) : null;
   if (atual && !podeEditar(atual)) throw new Error('Este envio já começou a sair, foi cancelado ou terminou, e não pode mais ser alterado.');
   if (a.agora && a.quando) throw new Error('Escolha "agora" ou "quando", não os dois.');
-  if (!atual && !a.agora && !a.quando) throw new Error('Informe "quando" ou use agora=true.');
+  const divulgado = a.divulga && !atual ? await abrirTexto(`${a.divulga.tipo}/${a.divulga.id}`) : null;
+  const quando = a.quando ?? (divulgado && !a.agora && horarioSugerido(divulgado) ? utcParaBr(horarioSugerido(divulgado)) : undefined);
+  if (!atual && !a.agora && !quando) throw new Error('Informe "quando" ou use agora=true.');
   if (a.evento_id && !atual) existe(await um('SELECT 1 FROM eventos WHERE id = ?', a.evento_id), 'Item do calendário');
   if (a.etiquetas?.length) {
     const ha = new Set((await listaEtiquetas()).map((e) => e.nome)), faltam = a.etiquetas.filter((e) => !ha.has(e.trim().toLowerCase()));
@@ -60,10 +64,11 @@ async function montarEnvio(a: EntradaEnvio) {
   }
   const f = new FormData();
   f.set('canal_id', String(atual?.canal_id ?? (await canal()).id));
-  f.set('titulo', a.titulo ?? '');
-  f.set('corpo', a.mensagem ?? atual?.corpo ?? '');
+  f.set('titulo', a.titulo ?? divulgado?.dados.titulo ?? '');
+  f.set('corpo', divulgado ? comLink(divulgado, await urlPublica(), a.mensagem) : a.mensagem ?? atual?.corpo ?? '');
+  if (a.divulga && !atual) f.set('conteudo', `${a.divulga.tipo}/${a.divulga.id}`);
   f.set('intervalo', String(a.intervalo_segundos ?? atual?.intervalo ?? 8));
-  if (!a.agora) { f.set('quando', 'agendar'); f.set('agendado_para', a.quando ?? utcParaBr(atual!.agendado_para)); }
+  if (!a.agora) { f.set('quando', 'agendar'); f.set('agendado_para', quando ?? utcParaBr(atual!.agendado_para)); }
   if (a.tirar_anexo) f.set('remover_midia', '1');
   const trocaDestinos = a.destinos || a.contatos_ids || a.etiquetas?.length || a.todos_os_contatos;
   if (trocaDestinos) {
@@ -77,7 +82,7 @@ async function montarEnvio(a: EntradaEnvio) {
   } else if (atual) {
     for (const d of await todos<{ destino: string; nome: string | null }>('SELECT destino, nome FROM envio_destinos WHERE envio_id = ? ORDER BY id', atual.id)) f.append('destinos', `${d.destino}|${d.nome ?? ''}`);
   }
-  return { f, atual };
+  return { f, atual, divulgado };
 }
 
 export const WHATSAPP = [
@@ -184,15 +189,16 @@ export const WHATSAPP = [
   }),
   ferramenta({
     nome: 'whatsapp_envio_salvar', titulo: 'Criar ou alterar envio', tipo: 'exclusao', externo: true,
-    descricao: 'Cria uma mensagem (agora ou agendada) para grupos, pessoas ou etiquetas, ou altera uma agendada. Ao alterar, envie só o que muda; se mandar qualquer destinatário, a lista inteira é trocada.',
+    descricao: 'Cria uma mensagem (agora ou agendada) para grupos, pessoas ou etiquetas, ou altera uma agendada. Para avisar sobre um devocional ou texto do blog, mesmo agendado, use divulga. Ao alterar, envie só o que muda; se mandar qualquer destinatário, a lista inteira é trocada.',
     entrada: entradaEnvio,
     confirmar: async (a) => {
-      const { f, atual } = await montarEnvio(a), destinos = await lerDestinos(f), corpo = String(f.get('corpo')).trim();
+      const { f, atual, divulgado } = await montarEnvio(a), destinos = await lerDestinos(f), corpo = String(f.get('corpo')).trim();
       if (!destinos.size) throw new Error('Escolha pelo menos um destinatário.');
       const anexo = a.anexo ? a.anexo.nome ?? a.anexo.link ?? 'arquivo' : a.tirar_anexo ? null : atual?.midia_nome;
       if (!corpo && !anexo) throw new Error('Escreva a mensagem ou anexe uma mídia.');
       const quando = a.agora ? new Date(Date.now() + ESPERA_AGORA_MS).toISOString() : brParaUtc(String(f.get('agendado_para')));
       if (Date.parse(quando) < Date.now() - 60_000) throw new Error('Esse horário já passou.');
+      if (divulgado) conferirHorario(divulgado, quando);
       const nomes = [...destinos].map(([d, n]) => (n && n !== d ? n : d));
       const iguais = await parecidos({ canalId: Number(f.get('canal_id')), corpo, midiaNome: anexo, destinos: [...destinos.keys()], quando, ignorar: a.id });
       return [
