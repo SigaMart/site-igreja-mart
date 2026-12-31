@@ -44,7 +44,8 @@ function vale(l: Linha, site: Site) {
 }
 /** Textos salvos que o site gerado ainda não mostra. */
 export async function linhasAtivas(tipo: TipoTexto, url: URL) {
-  const linhas = await todos<Linha>('SELECT * FROM textos WHERE tipo = ?', tipo);
+  // Direto no banco, sem conferir as tabelas antes: roda em toda visita ao blog e precisa ser rápido (o agendador já as cria)
+  const linhas = (await env.DB.prepare('SELECT * FROM textos WHERE tipo = ?').bind(tipo).all<Linha>()).results;
   if (!linhas.length) return [];
   const site = await lerSite(url);
   return linhas.filter((l) => vale(l, site));
