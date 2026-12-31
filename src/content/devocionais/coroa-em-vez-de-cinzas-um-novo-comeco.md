@@ -1,26 +1,28 @@
 ---
 titulo: "Coroa em vez de cinzas: um novo começo"
 versiculo: "Isaías 61:1-2"
-descricao: "Comece o ano lembrando que Jesus traz boas-novas, restaura a visão e troca o luto por alegria no tempo da graça."
+descricao: "Comece 2027 buscando mais de Deus, deixando as cinzas para trás e vivendo as boas-novas, a restauração e a esperança do tempo da graça."
 data: "2027-01-01T06:20:00-03:00"
 autor: "Pr. Marcelo Barreto Barros"
-oracao: "Senhor, obrigado porque hoje vivo no tempo da Tua graça e das Tuas boas-novas. Recebo o Teu consolo e peço que troques toda tristeza ou vergonha do passado pela alegria da Tua presença. Restaura a minha visão, renova os meus projetos e fortalece a minha esperança na eternidade contigo. Guia cada passo deste novo ano. Amém."
-pergunta: "O que você precisa entregar a Deus hoje para deixar as cinzas para trás e viver o novo tempo que Ele promete?"
+oracao: "Senhor, obrigado por me conceder a graça de iniciar um novo ano em Tua presença. Neste primeiro dia de 2027, decido buscar mais de Ti, colocar a minha vida em Suas mãos e deixar para trás tudo o que me entristeceu. Restaura a minha visão, renova a minha esperança e conduz os meus planos conforme a Tua vontade. Que eu viva cada dia lembrando das Tuas boas-novas e da alegria que vem do Senhor. Amém."
+pergunta: "Que passo prático você pode dar neste início de ano para buscar mais de Deus e viver o novo tempo que Ele promete?"
 rascunho: true
 ---
 
-Começar um novo ano desperta perguntas sobre o futuro. Muitas vezes olhamos para o que ficou para trás e carregamos tristezas, frustrações ou a sensação de falta de direção.
+Todo primeiro dia do ano traz o desejo de recomeçar melhor. Fazemos planos, traçamos metas e olhamos para o futuro com expectativa. Mas, antes de pensar no que vamos conquistar, existe uma pergunta ainda mais importante: como queremos caminhar com Deus em 2027?
 
-Em Isaías 61, o profeta anuncia a chegada de alguém ungido pelo Espírito do Senhor para trazer boas-novas aos mansos, curar os feridos de coração, libertar os cativos e consolar todos os que choram. Séculos depois, Jesus abriu esse rolo na sinagoga e declarou que aquela profecia estava se cumprindo ali mesmo.
+Em Isaías 61, o profeta anuncia boas-novas aos mansos, cura para os feridos de coração, liberdade aos cativos e consolo para todos os que choram. Séculos depois, Jesus leu essa passagem na sinagoga e declarou que a promessa estava se cumprindo ali mesmo.
 
-## Um tempo aberto de graça
+## Um ano aberto pela graça
 
-Um detalhe marcante dessa leitura é que Jesus parou antes de mencionar o dia da vingança. Ele deixou aberto o **tempo da graça**, o ano aceitável do Senhor, para que qualquer pessoa possa viver o Evangelho hoje.
+Um detalhe marcante daquela leitura é que Jesus parou antes de citar o dia da vingança. Ele deixou aberto o **tempo da graça**, para que qualquer pessoa possa viver o Evangelho hoje.
 
-Quando a Bíblia fala em boas-novas aos pobres, não se trata apenas de condição financeira. Fala da **pobreza de espírito**: quem se sente sem esperança, sem saber para onde vai. Assim como Jesus entrou na casa de Zaqueu e restaurou a visão de Bartimeu à beira do caminho, Ele continua oferecendo salvação, identidade e um novo rumo.
+Quando a Bíblia fala em boas-novas aos pobres, ela lembra que o maior vazio não é o financeiro, mas o de uma vida sem esperança e sem direção. Assim como Jesus entrou na casa de Zaqueu e restaurou a visão de Bartimeu, Ele continua pronto para dar nova identidade a quem se aproxima d'Ele.
 
-No antigo costume de Israel, em momentos de dor ou vergonha, as pessoas vestiam pano de saco e jogavam cinzas sobre si. A promessa de Deus é justamente o oposto: **trocar as cinzas por coroa**, o pranto por óleo de alegria e o espírito angustiado por louvor. Não importa o peso do ano que passou, em Cristo a história ganha nova direção.
+No antigo costume de Israel, as pessoas vestiam pano de saco e jogavam cinzas sobre si em tempos de perda ou vergonha. A promessa de Deus é **trocar as cinzas por coroa**, o pranto por alegria e o espírito angustiado por louvor.
 
-## Para viver hoje
+## Buscar mais de Deus desde o primeiro dia
 
-Neste primeiro dia de 2027, escolha entregar ao Senhor aquilo que entristeceu ou envergonhou o seu coração. Permita que Ele restaure a sua visão e renove os seus projetos. Lembre-se de que a verdadeira esperança não depende apenas das circunstâncias, mas da certeza de que caminhamos com Aquele que já venceu.
+Não precisamos carregar o peso do ano passado para dentro de 2027. Ao **buscar mais de Deus** no começo desta jornada, permitimos que Ele restaure a nossa visão, alinhe os nossos projetos e encha o nosso coração de esperança na eternidade.
+
+Comece o ano com o coração aberto: separe um tempo diário para a Palavra, converse com o Senhor em oração e entregue a Ele cada decisão. Quando colocamos Deus no centro, o ano novo deixa de ser apenas uma troca de calendário e se torna um tempo real de restauração.
