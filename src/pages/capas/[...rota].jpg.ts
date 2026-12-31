@@ -22,7 +22,7 @@ const PAGINAS: Record<string, Capa> = {
   '/blog/': { tipo: 'pagina', eyebrow: 'Blog', titulo: 'Textos para a sua caminhada', foto: caminhoImagem('fotos/mart/culto-atual.jpg') },
   '/oracao/': { tipo: 'pagina', eyebrow: 'Pedido de oração', titulo: 'A gente ora por você', texto: 'Conte o que está no seu coração.', foto: caminhoImagem('fotos/mart/reunidos.jpg') },
   '/contato/': { tipo: 'pagina', eyebrow: 'Contato', titulo: 'Fale com a gente', texto: `${SITE.endereco.rua}, ${SITE.endereco.bairro}`, foto: caminhoImagem('fotos/mart/adoracao2.jpg') },
-  '/cadastro/': { tipo: 'pagina', eyebrow: 'Cadastro', titulo: 'Você faz parte. Queremos te conhecer.', texto: 'Faça o seu cadastro em poucos minutos.', foto: caminhoImagem('fotos/mart/oracao-abraco.jpg'), centralizar: true },
+  '/cadastro/': { tipo: 'pagina', eyebrow: 'Cadastro', titulo: 'Você faz parte. Queremos te conhecer.', texto: 'Faça o seu cadastro em poucos minutos.', foto: caminhoImagem('fotos/mart/familia-unida.jpg'), corte: 0.32 },
   '/biblia/': { tipo: 'livro', eyebrow: '66 livros · Tradução Bíblia Livre', titulo: 'Leia a', destaque: 'Bíblia', subtitulo: 'Leia e pesquise por livro, capítulo ou palavra', trecho: passagem('Salmos 119:105').texto, referencia: 'Salmos 119:105', foto: caminhoImagem('fotos/natureza/paisagem-3.jpg') },
 };
 

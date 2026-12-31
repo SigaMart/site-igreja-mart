@@ -8,7 +8,7 @@ import Icone from '../components/Icone.astro';
 import { SITE } from '../config/site';
 import { CAMPOS, INTERESSES, MAX_FAMILIARES, OPCOES, PARENTESCOS, RELACOES } from '../lib/membros';
 import { passagem } from '../lib/biblia';
-import foto from '../assets/fotos/mart/oracao-abraco.jpg';
+import foto from '../assets/fotos/mart/familia-unida.jpg';
 
 const v = passagem('1 Coríntios 12:27');
 const descricao = 'Faça o seu cadastro na Igreja MART e ajude a igreja a conhecer, cuidar e caminhar com você e sua família.';
@@ -34,7 +34,7 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:title" content={`Cadastro | ${SITE.nome}`} />
     <meta property="og:description" content={descricao} />
-    <meta property="og:image" content={new URL('/capas/cadastro/capa.jpg', SITE.urlPublica).href} />
+    <meta property="og:image" content={new URL('/capas/cadastro/capa.jpg?v=2', SITE.urlPublica).href} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -50,7 +50,7 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
       <div id="apresentacao">
         <section class="mx-auto grid w-full max-w-5xl items-center gap-8 px-5 pt-2 pb-12 lg:grid-cols-2 lg:gap-12 lg:py-12">
           <div class="lg:order-2">
-            <Image src={foto} alt="Irmãos da Igreja MART abraçados em oração" widths={[480, 960]} sizes="(min-width: 1024px) 490px, 100vw" loading="eager" class="aspect-[4/3] w-full rounded-[2rem] object-cover" />
+            <Image src={foto} alt="Família da Igreja MART reunida em um dia de batismo" widths={[480, 960]} sizes="(min-width: 1024px) 490px, 100vw" loading="eager" class="aspect-[8/5] w-full rounded-[2rem] object-cover" />
           </div>
           <div>
             <h1 class="text-4xl leading-[1.1] font-extrabold tracking-tight text-balance sm:text-5xl">Você faz parte. <span class="destaque">Queremos te conhecer.</span></h1>
