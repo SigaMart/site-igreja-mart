@@ -3,6 +3,7 @@
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
+import AvatarMembro from '../../../components/admin/AvatarMembro.astro';
 import AbasMembros from '../../../components/admin/AbasMembros.astro';
 import { todos, fmtSqlite } from '../../../lib/admin/db';
 import { filtrarMembros, lerLista, nomeCompleto, STATUS } from '../../../lib/admin/membros';
@@ -50,8 +51,8 @@ const comStatus = (s: string) => { const n = new URLSearchParams(p); n.delete('o
             const lista = lerLista(m.interesses), anos = idade(m.nascimento);
             return (
               <tr>
-                <td><a href={`/admin/membros/ficha/?id=${m.id}`} class="font-bold hover:underline">{nomeCompleto(m)}</a>
-                  <span class="block text-xs text-tinta-suave">{[anos !== null && `${anos} ${anos === 1 ? 'ano' : 'anos'}`, m.familia > 0 && `${m.familia} ${m.familia === 1 ? 'familiar' : 'familiares'}`].filter(Boolean).join(' · ')}</span></td>
+                <td><div class="flex items-center gap-3"><AvatarMembro id={m.id} nome={m.nome} sobrenome={m.sobrenome} foto={!!m.tem_foto} /><div><a href={`/admin/membros/ficha/?id=${m.id}`} class="font-bold hover:underline">{nomeCompleto(m)}</a>
+                  <span class="block text-xs text-tinta-suave">{[anos !== null && `${anos} ${anos === 1 ? 'ano' : 'anos'}`, m.familia > 0 && `${m.familia} ${m.familia === 1 ? 'familiar' : 'familiares'}`].filter(Boolean).join(' · ')}</span></div></div></td>
                 <td class="whitespace-nowrap">{m.telefone ? <a href={`https://wa.me/${m.telefone}`} target="_blank" rel="noopener" class="hover:underline">{fmtTelefone(m.telefone)}</a> : '-'}</td>
                 <td>{m.relacao || '-'}</td>
                 <td class="max-w-64 text-xs">{lista.slice(0, 3).join(', ')}{lista.length > 3 && ` e mais ${lista.length - 3}`}</td>

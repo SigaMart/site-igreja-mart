@@ -107,6 +107,18 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
             <label class="rot"><span>Data de nascimento <i>opcional</i></span><input name="nascimento" inputmode="numeric" autocomplete="bday" placeholder="dd/mm/aaaa" maxlength="10" class="campo" data-data /></label>
             <label class="rot"><span>Sexo <i>opcional</i></span><select name="sexo" class="campo"><option value="">Selecione</option>{OPCOES.sexo.map((o) => <option>{o}</option>)}</select></label>
           </div>
+          <div class="flex items-center gap-4">
+            <span class="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-tinta/15 bg-white text-tinta-suave" data-foto-quadro><Icone nome="usuario" class="size-8" /><img alt="Foto escolhida" hidden class="size-full object-cover" /></span>
+            <div>
+              <p class="text-sm font-bold">Foto de perfil <span class="font-normal text-tinta-suave">opcional</span></p>
+              <p class="text-sm text-tinta-suave">Ajuda a liderança a reconhecer você.</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <label class="btn btn-contorno cursor-pointer px-4 py-2 text-sm has-focus-visible:outline-2 has-focus-visible:outline-laranja-600"><span data-foto-rotulo>Escolher foto</span><input type="file" accept="image/*" class="sr-only" data-foto /></label>
+                <button type="button" hidden data-foto-tirar class="rounded-full px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50">Remover</button>
+              </div>
+            </div>
+          </div>
+          <p data-foto-erro hidden role="alert" class="text-sm font-semibold text-red-800"></p>
           <div data-turnstile></div>
         </section>
 
@@ -172,10 +184,10 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
 
         <!-- 5 -->
         <section data-etapa={ETAPAS[4]} hidden class="space-y-5 pt-5">
-          <div><h2 class="titulo" tabindex="-1">Quer incluir sua família?</h2>
-            <p class="mt-2 text-tinta-suave">Inclua cônjuge, filhos, pais. Se alguém já tiver feito o próprio cadastro, não tem problema: nós juntamos as informações.</p></div>
+          <div><h2 class="titulo" tabindex="-1">Quer incluir sua família ou amigos?</h2>
+            <p class="mt-2 text-tinta-suave">Inclua cônjuge, filhos, pais, avós ou amigos. Se alguém já tiver feito o próprio cadastro, não tem problema: nós juntamos as informações.</p></div>
           <div class="space-y-4" data-familiares></div>
-          <button type="button" class="btn btn-contorno w-full py-3.5" data-adicionar-familiar><Icone nome="mais" class="size-4" /> <span>Incluir um familiar</span></button>
+          <button type="button" class="btn btn-contorno w-full py-3.5" data-adicionar-familiar><Icone nome="mais" class="size-4" /> <span>Incluir uma pessoa</span></button>
           <p class="text-sm text-tinta-suave" data-nota-familia hidden>Inclua apenas quem concordou. Menores de 18 anos só podem ser incluídos pelo pai, pela mãe ou pelo responsável.</p>
         </section>
 
@@ -214,9 +226,10 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
           <p><b>Quem vê seus dados.</b> Somente a administração da {SITE.nome}. Eles não são publicados, vendidos nem compartilhados com outras pessoas.</p>
           <p><b>Para que servem.</b> Conhecer os membros e congregados, prestar cuidado pastoral, organizar ministérios, aulas e atividades e, se você permitir, enviar avisos da igreja.</p>
           <p><b>Como são salvos.</b> Cada etapa é salva quando você toca em continuar, mesmo que não termine o cadastro. Para preencher o endereço, só o CEP é consultado em um serviço público de endereços.</p>
+          <p><b>Foto.</b> Enviar uma foto é opcional. Ela serve só para a administração reconhecer você e não aparece no site.</p>
           <p><b>Informações de fé.</b> O cadastro tem perguntas sobre a sua vida religiosa, que a lei trata como dados sensíveis. Por isso pedimos a sua autorização, e você pode deixar essas perguntas em branco.</p>
           <p><b>Diga a verdade.</b> É proibido enviar cadastros falsos, em nome de outra pessoa sem que ela saiba ou com informações erradas de propósito. Quem faz isso prejudica a obra de Deus e o cuidado com as pessoas. Cadastros assim serão apagados.</p>
-          <p><b>Familiares e menores.</b> Inclua familiares apenas com o consentimento deles. Dados de menores de 18 anos devem ser enviados pelo pai, pela mãe ou pelo responsável.</p>
+          <p><b>Familiares, amigos e menores.</b> Inclua outras pessoas apenas com o consentimento delas. Dados de menores de 18 anos devem ser enviados pelo pai, pela mãe ou pelo responsável.</p>
           <p><b>Seus direitos.</b> Conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018), você pode pedir para ver, corrigir ou apagar seus dados e retirar esta autorização a qualquer momento, falando com a administração na igreja ou pelo Instagram {SITE.instagramUsuario}. Guardamos os dados enquanto você caminhar conosco ou até você pedir a exclusão.</p>
           <p>Responsável pelos dados: {SITE.nomeCompleto}, {SITE.endereco.rua}, {SITE.endereco.cidade} - {SITE.endereco.uf}.</p>
         </div>
@@ -231,7 +244,7 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
 
     <template id="modelo-familiar">
       <fieldset class="card space-y-4 p-5" data-familiar>
-        <div class="flex items-center justify-between"><b data-titulo>Familiar</b><button type="button" data-remover class="-mr-2 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50"><Icone nome="lixo" class="size-4" /> Remover</button></div>
+        <div class="flex items-center justify-between"><b data-titulo>Pessoa</b><button type="button" data-remover class="-mr-2 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold text-red-700 hover:bg-red-50"><Icone nome="lixo" class="size-4" /> Remover</button></div>
         <label class="rot">Quem é essa pessoa para você?<select data-f="parentesco" required class="campo"><option value="">Selecione</option>{Object.keys(PARENTESCOS).map((p) => <option>{p}</option>)}</select></label>
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="rot">Primeiro nome<input data-f="nome" required minlength="2" maxlength={CAMPOS.nome[1]} autocomplete="off" class="campo" /></label>
@@ -263,6 +276,7 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
     <script>
       import { lerNascimento, MAX_FAMILIARES, MAX_INTERESSES } from '../lib/membros';
       import { registrar } from '../scripts/estatisticas';
+      import { prepararFoto } from '../scripts/foto';
 
       type Turnstile = { render: (el: HTMLElement, o: object) => string; reset: (id: string) => void };
       const q = <T extends HTMLElement = HTMLElement>(s: string, raiz: ParentNode = document) => raiz.querySelector<T>(s)!;
@@ -399,6 +413,27 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
         }
       });
 
+      // ---------- Foto de perfil (vai só na etapa seguinte à escolha; undefined = nada mudou)
+      let foto: string | undefined;
+      const campoFoto = q<HTMLInputElement>('[data-foto]'), erroFoto = q('[data-foto-erro]');
+      function mostrarFoto(src: string) {
+        const img = q<HTMLImageElement>('[data-foto-quadro] img');
+        img.hidden = !src;
+        if (src) img.src = src; else img.removeAttribute('src');
+        q('[data-foto-quadro] svg').style.display = src ? 'none' : '';
+        q('[data-foto-rotulo]').textContent = src ? 'Trocar foto' : 'Escolher foto';
+        q('[data-foto-tirar]').hidden = !src;
+        foto = src; alterado = true;
+      }
+      campoFoto.addEventListener('change', async () => {
+        const f = campoFoto.files?.[0];
+        erroFoto.hidden = true;
+        if (!f) return;
+        try { mostrarFoto(await prepararFoto(f)); } catch (e) { erroFoto.textContent = (e as Error).message; erroFoto.hidden = false; }
+        campoFoto.value = '';
+      });
+      q('[data-foto-tirar]').addEventListener('click', () => mostrarFoto(''));
+
       // ---------- Interesses escritos pela pessoa
       const novo = q<HTMLInputElement>('[data-novo-interesse]'), extras = q('[data-extras]');
       function incluirInteresse() {
@@ -420,9 +455,9 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
       // ---------- Família
       function atualizarFamilia() {
         const l = qs('[data-familiar]', listaFam);
-        l.forEach((f, i) => (q('[data-titulo]', f).textContent = `Familiar ${i + 1}`));
+        l.forEach((f, i) => (q('[data-titulo]', f).textContent = `Pessoa ${i + 1}`));
         addFam.hidden = l.length >= MAX_FAMILIARES;
-        q('span', addFam).textContent = l.length ? 'Incluir outro familiar' : 'Incluir um familiar';
+        q('span', addFam).textContent = l.length ? 'Incluir outra pessoa' : 'Incluir uma pessoa';
         q('[data-nota-familia]').hidden = !l.length;
       }
       addFam.addEventListener('click', () => {
@@ -481,18 +516,20 @@ const ETAPAS = ['Sobre você', 'Endereço', 'Caminhada', 'Participação', 'Fam�
         titular.endereco = [titular.rua, titular.numero].map((x) => String(x).trim()).filter(Boolean).join(', ');
         const familiares = !final ? [] : qs('[data-familiar]', listaFam).map((f) => Object.fromEntries(qs<HTMLInputElement>('[data-f]', f).map((c) => [c.dataset.f!, c.value])));
 
+        const fotoEnviada = foto;
         enviando = true; continuar.disabled = true; continuar.textContent = 'Salvando…'; erro.hidden = true;
         try {
           const r = await fetch('/api/cadastro/', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              senha, titular, familiares, parcial: !final, turnstile: salvo ? '' : respostaTs, site: dados.get('site') || undefined,
+              senha, titular, familiares, foto: fotoEnviada, parcial: !final, turnstile: salvo ? '' : respostaTs, site: dados.get('site') || undefined,
               termos: q<HTMLInputElement>('#aceito-termos').checked, verdade: q<HTMLInputElement>('#aceito-verdade').checked, avisos: q<HTMLInputElement>('#aceito-avisos').checked,
             }),
           });
           const d = await r.json().catch(() => ({}));
           if (!r.ok) { avisar(d.erro ?? 'Não conseguimos salvar agora. Tente de novo em instantes.'); if (!salvo && respostaTs) refazerTurnstile(); return; }
           salvo = true; alterado = false;
+          if (foto === fotoEnviada) foto = undefined;
           if (!final) { mostrar(etapa + 1); q('[data-salvo]').textContent = 'Salvo · '; return; }
           q('[data-obrigado]').textContent = `${String(titular.nome).trim()}, que bom ter você com a gente.`;
           if (d.grupo) { q<HTMLAnchorElement>('[data-grupo] a').href = d.grupo; q('[data-grupo]').hidden = false; }

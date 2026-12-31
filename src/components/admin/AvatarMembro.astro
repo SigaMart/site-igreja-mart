@@ -1,0 +1,8 @@
+---
+// Foto de perfil do membro ou, sem foto, as iniciais.
+interface Props { id: number; nome: string; sobrenome: string; foto: boolean; class?: string }
+const { id, nome, sobrenome, foto, class: classe = 'size-9 text-xs' } = Astro.props;
+---
+{foto
+  ? <img src={`/api/admin/membros-foto/?id=${id}`} alt="" loading="lazy" class:list={['shrink-0 rounded-full bg-tinta/5 object-cover', classe]} />
+  : <span aria-hidden="true" class:list={['flex shrink-0 items-center justify-center rounded-full bg-laranja-50 font-extrabold text-laranja-700', classe]}>{(nome[0] ?? '') + (sobrenome[0] ?? '')}</span>}

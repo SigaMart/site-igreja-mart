@@ -83,6 +83,8 @@ const MIGRACOES: string[] = [
    ALTER TABLE membros_envios ADD COLUMN concluido INTEGER NOT NULL DEFAULT 0;`,
   // 14: o site passou para igrejamart.com.br — esquece o endereço provisório salvo nas configurações
   `DELETE FROM config WHERE chave = 'url_publica' AND valor LIKE '%.workers.dev%';`,
+  // 15: foto de perfil dos membros (JPG em base64; nova = enviada pelo formulário, à espera de aprovação)
+  `CREATE TABLE membros_fotos (membro_id INTEGER PRIMARY KEY, foto TEXT NOT NULL DEFAULT '', nova TEXT, atualizado_em TEXT DEFAULT (datetime('now')));`,
 ];
 
 // Guarda só um "sim/não", nunca a promessa: no Cloudflare uma promessa criada numa requisição

@@ -3,12 +3,13 @@
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import Icone from '../../../components/Icone.astro';
+import AvatarMembro from '../../../components/admin/AvatarMembro.astro';
 import { banco, todos, um, executar, fmtDataHora, fmtSqlite } from '../../../lib/admin/db';
 import {
-  detectarDuplicados, excluirMembro, historico, inserir, lerLista, lerPendente, levarParaContatos, nomeCompleto, parentesDe,
+  detectarDuplicados, excluirMembro, gravarFoto, historico, inserir, lerLista, lerPendente, levarParaContatos, nomeCompleto, parentesDe,
   validar, vincular, SQL_DUPLICADOS, STATUS, type Membro,
 } from '../../../lib/admin/membros';
-import { CAMPOS, INTERESSES, NOMES_CAMPOS, OPCOES, PARENTESCOS, fmtTelefone, idade, type Campo } from '../../../lib/membros';
+import { CAMPOS, INTERESSES, NOMES_CAMPOS, OPCOES, PARENTESCOS, fmtTelefone, idade, lerFoto, type Campo } from '../../../lib/membros';
 
 const id = Number(Astro.url.searchParams.get('id')) || 0;
 const quem = Astro.locals.usuario!.nome;
@@ -16,6 +17,7 @@ const ir = (n: number, msg: string, tipo = 'ok') => Astro.redirect(`/admin/membr
 const m = id ? await um<Membro>('SELECT * FROM membros WHERE id = ?', id) : null;
 if (id && !m) return Astro.redirect('/admin/membros/?erro=Cadastro+não+encontrado.');
 
+const rotulo = (c: string) => CAMPOS[c as Campo]?.[0] ?? (c === 'interesses' ? 'Interesses' : c === 'foto' ? 'Foto' : 'Receber avisos');
 let erro = '', digitado: Record<string, string> | null = null;
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
@@ -59,26 +61,41 @@ if (Astro.request.method === 'POST') {
         return Astro.redirect('/admin/membros/?ok=Cadastro+excluído.');
       case 'aplicar': case 'ignorar': {
         const pend = lerPendente(m.pendente) as Record<string, string>;
-        const escolhidos = f.getAll('campo').map(String).filter((c) => c in pend && (c in CAMPOS || c === 'interesses' || c === 'aceita_avisos'));
+        const escolhidos = f.getAll('campo').map(String).filter((c) => c in pend && (c in CAMPOS || c === 'interesses' || c === 'aceita_avisos' || c === 'foto'));
+        const comFoto = escolhidos.includes('foto'), colunas = escolhidos.filter((c) => c !== 'foto');
         if (acao === 'aplicar' && !escolhidos.length) return ir(id, 'Marque o que deseja aprovar.', 'erro');
         const db = await banco();
         if (acao === 'aplicar') {
-          await db.prepare(`UPDATE membros SET ${escolhidos.map((c) => `${c} = ?`).join(', ')}, pendente = NULL, atualizado_em = datetime('now') WHERE id = ?`)
-            .bind(...escolhidos.map((c) => (c === 'aceita_avisos' ? 1 : pend[c])), id).run();
-          await historico(id, quem, `Aprovou: ${escolhidos.map((c) => CAMPOS[c as Campo]?.[0] ?? (c === 'interesses' ? 'Interesses' : 'Receber avisos')).join(', ')}.`);
+          if (comFoto) await executar("UPDATE membros_fotos SET foto = COALESCE(nova, foto), atualizado_em = datetime('now') WHERE membro_id = ?", id);
+          await executar('UPDATE membros_fotos SET nova = NULL WHERE membro_id = ?', id);
+          await db.prepare(`UPDATE membros SET ${colunas.map((c) => `${c} = ?, `).join('')}pendente = NULL, atualizado_em = datetime('now') WHERE id = ?`)
+            .bind(...colunas.map((c) => (c === 'aceita_avisos' ? 1 : pend[c])), id).run();
+          await historico(id, quem, `Aprovou: ${escolhidos.map(rotulo).join(', ')}.`);
           await levarParaContatos(id);
           await detectarDuplicados(id);
           return ir(id, 'Dados atualizados.');
         }
+        await executar('UPDATE membros_fotos SET nova = NULL WHERE membro_id = ?', id);
         await executar('UPDATE membros SET pendente = NULL WHERE id = ?', id);
         await historico(id, quem, 'Descartou os dados novos.');
         return ir(id, 'Dados novos descartados.');
       }
+      case 'foto': {
+        let foto: string;
+        try { foto = lerFoto(t('foto')); } catch (e) { return ir(id, (e as Error).message, 'erro'); }
+        await gravarFoto(id, foto);
+        await historico(id, quem, 'Trocou a foto.');
+        return ir(id, 'Foto salva.');
+      }
+      case 'tirar-foto':
+        await executar("UPDATE membros_fotos SET foto = '' WHERE membro_id = ?", id);
+        await historico(id, quem, 'Removeu a foto.');
+        return ir(id, 'Foto removida.');
       case 'vincular': {
-        const outro = Number(t('parente').match(/#(\d+)$/)?.[1]);
+        const outro = Number(t('parente'));
         if (!outro || outro === id || !Object.hasOwn(PARENTESCOS, t('parentesco')) || !(await um('SELECT 1 FROM membros WHERE id = ?', outro))) return ir(id, 'Escolha uma pessoa da lista e o parentesco.', 'erro');
         await vincular(id, outro, t('parentesco'));
-        return ir(id, 'Familiar ligado.');
+        return ir(id, 'Pessoa ligada.');
       }
       case 'desvincular': {
         const outro = Number(t('parente'));
@@ -94,10 +111,9 @@ const pendente = m ? lerPendente(m.pendente) : {};
 const parentes = m ? await parentesDe(id) : [];
 const duplicados = m ? (await um<{ n: number }>(`SELECT COUNT(*) n ${SQL_DUPLICADOS} AND (d.a_id = ? OR d.b_id = ?)`, id, id))!.n : 0;
 const passos = m ? await todos<{ quem: string; texto: string; criado_em: string }>('SELECT quem, texto, criado_em FROM membros_historico WHERE membro_id = ? ORDER BY id DESC LIMIT 30', id) : [];
-const outros = m ? await todos<{ id: number; nome: string; sobrenome: string }>("SELECT id, nome, sobrenome FROM membros WHERE id != ? AND status != 'arquivado' ORDER BY nome, sobrenome", id) : [];
+const temFoto = m ? !!(await um("SELECT 1 FROM membros_fotos WHERE membro_id = ? AND foto != ''", id)) : false;
 const fmtData = (d: string) => d.split('-').reverse().join('/');
 const mostrar = (c: string, v: string | number | undefined) => !v ? '(vazio)' : c === 'telefone' ? fmtTelefone(String(v)) : c === 'nascimento' ? fmtData(String(v)) : c === 'interesses' ? lerLista(String(v)).join(', ') || '(vazio)' : c === 'aceita_avisos' ? 'Sim' : String(v);
-const rotulo = (c: string) => CAMPOS[c as Campo]?.[0] ?? (c === 'interesses' ? 'Interesses' : 'Receber avisos');
 const anos = m ? idade(m.nascimento) : null;
 
 const GRUPOS: { titulo: string; campos: Campo[] }[] = [
@@ -137,7 +153,9 @@ const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).jo
       <div class="mt-3 overflow-x-auto"><table class="adm-tabela">
         <thead><tr><th class="w-10"><span class="sr-only">Aprovar</span></th><th>Campo</th><th>Hoje</th><th>Novo</th></tr></thead>
         <tbody>{Object.entries(pendente).map(([c, v]) => (
-          <tr><td><input type="checkbox" name="campo" value={c} checked id={`p-${c}`} class="size-4 accent-laranja-500" /></td><td><label for={`p-${c}`} class="font-bold">{rotulo(c)}</label></td><td class="text-tinta-suave">{mostrar(c, m[c as Campo])}</td><td>{mostrar(c, v)}</td></tr>
+          <tr><td><input type="checkbox" name="campo" value={c} checked id={`p-${c}`} class="size-4 accent-laranja-500" /></td><td><label for={`p-${c}`} class="font-bold">{rotulo(c)}</label></td>{c === 'foto'
+            ? <><td>{temFoto ? <img src={`/api/admin/membros-foto/?id=${id}`} alt="Foto atual" class="size-20 rounded-xl object-cover" /> : <span class="text-tinta-suave">(vazio)</span>}</td><td><img src={`/api/admin/membros-foto/?id=${id}&nova=1`} alt="Foto nova" class="size-20 rounded-xl object-cover" /></td></>
+            : <><td class="text-tinta-suave">{mostrar(c, m[c as Campo])}</td><td>{mostrar(c, v)}</td></>}</tr>
         ))}</tbody>
       </table></div>
       <div class="mt-4 flex gap-2"><button name="acao" value="aplicar" class="btn btn-escuro">Aprovar marcados</button><button name="acao" value="ignorar" class="btn btn-contorno" data-confirmar="Descartar todos os dados novos?">Descartar tudo</button></div>
@@ -177,12 +195,23 @@ const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).jo
 
     {m && (
       <aside class="min-w-0 space-y-6">
+        <section class="adm-card flex items-center gap-4">
+          <AvatarMembro id={id} nome={m.nome} sobrenome={m.sobrenome} foto={temFoto} class="size-20 text-2xl" />
+          <form method="post" class="min-w-0" data-form-foto>
+            <input type="hidden" name="foto" /><input type="hidden" name="acao" value="foto" />
+            <h2 class="font-extrabold">Foto de perfil</h2>
+            <label class="btn btn-contorno adm-btn-p mt-2 cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-laranja-600">{temFoto ? 'Trocar' : 'Escolher foto'}<input type="file" accept="image/*" class="sr-only" data-foto /></label>
+            <p data-foto-erro hidden role="alert" class="mt-2 text-xs font-semibold text-red-800"></p>
+          </form>
+          {temFoto && <form method="post" class="ml-auto self-start"><button name="acao" value="tirar-foto" class="rounded-full p-1.5 text-tinta-suave hover:bg-creme" aria-label="Remover a foto" data-confirmar="Remover a foto?"><Icone nome="lixo" class="size-4" /></button></form>}
+        </section>
         <section class="adm-card">
-          <h2 class="font-extrabold">Família</h2>
+          <h2 class="font-extrabold">Família e amigos</h2>
           {parentes.length ? (
             <ul class="mt-2 divide-y divide-tinta/8 text-sm">
               {parentes.map((x) => (
                 <li class="flex items-center gap-2 py-2.5">
+                  <AvatarMembro id={x.id} nome={x.nome} sobrenome={x.sobrenome} foto={!!x.tem_foto} />
                   <span class="min-w-0 flex-1"><a href={`/admin/membros/ficha/?id=${x.id}`} class="font-bold hover:underline">{nomeCompleto(x)}</a><span class="block text-xs text-tinta-suave">{x.parentesco}</span></span>
                   <form method="post"><input type="hidden" name="parente" value={x.id} /><button name="acao" value="desvincular" class="rounded-full p-1.5 text-tinta-suave hover:bg-creme" aria-label={`Desfazer ligação com ${nomeCompleto(x)}`} data-confirmar={`Desfazer a ligação com ${nomeCompleto(x)}?`}><Icone nome="fechar" class="size-4" /></button></form>
                 </li>
@@ -190,10 +219,14 @@ const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).jo
             </ul>
           ) : <p class="mt-2 text-sm text-tinta-suave">Ninguém ligado ainda.</p>}
           <form method="post" class="mt-4 space-y-3 border-t border-tinta/8 pt-4">
-            <label class="adm-rotulo">Ligar a outra pessoa<input name="parente" list="pessoas" required class="adm-campo" placeholder="Digite o nome" autocomplete="off" /></label>
+            <div class="relative" data-busca-pessoa data-fora={id}>
+              <label class="adm-rotulo">Ligar a outra pessoa
+                <span class="relative block"><input type="text" role="combobox" aria-expanded="false" aria-controls="sugestoes" aria-autocomplete="list" required class="adm-campo pl-10!" placeholder="Digite 3 letras do nome" autocomplete="off" spellcheck="false" /><Icone nome="busca" class="pointer-events-none absolute bottom-3 left-3.5 size-4 text-tinta-suave" /></span></label>
+              <input type="hidden" name="parente" />
+              <ul id="sugestoes" role="listbox" aria-label="Pessoas encontradas" hidden class="absolute inset-x-0 top-full z-20 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-tinta/10 bg-white p-1.5 shadow-xl shadow-tinta/10"></ul>
+            </div>
             <label class="adm-rotulo">Que é, de {m.nome}<select name="parentesco" class="adm-campo">{Object.keys(PARENTESCOS).map((p) => <option>{p}</option>)}</select></label>
             <button name="acao" value="vincular" class="btn btn-contorno adm-btn-p">Ligar</button>
-            <datalist id="pessoas">{outros.map((o) => <option value={`${nomeCompleto(o)} #${o.id}`} />)}</datalist>
           </form>
         </section>
         <section class="adm-card">
@@ -210,3 +243,92 @@ const interessesTxt = digitado?.interesses ?? lerLista(m?.interesses ?? null).jo
     )}
   </div>
 </Admin>
+
+<script>
+  import { prepararFoto } from '../../../scripts/foto';
+
+  // ---------- Foto: escolheu, prepara e já salva
+  const formFoto = document.querySelector<HTMLFormElement>('[data-form-foto]');
+  const campoFoto = formFoto?.querySelector<HTMLInputElement>('[data-foto]');
+  campoFoto?.addEventListener('change', async () => {
+    const arquivo = campoFoto.files?.[0], erro = formFoto!.querySelector<HTMLElement>('[data-foto-erro]')!;
+    erro.hidden = true;
+    if (!arquivo) return;
+    try {
+      formFoto!.querySelector<HTMLInputElement>('[name=foto]')!.value = await prepararFoto(arquivo);
+      campoFoto.value = '';
+      formFoto!.submit();
+    } catch (e) { erro.textContent = (e as Error).message; erro.hidden = false; }
+  });
+
+  // ---------- Busca de pessoas: sugestões a partir de 3 letras
+  type Pessoa = { id: number; nome: string; detalhe: string; foto: boolean };
+  const caixa = document.querySelector<HTMLElement>('[data-busca-pessoa]');
+  if (caixa) {
+    const campo = caixa.querySelector<HTMLInputElement>('[role=combobox]')!, valor = caixa.querySelector<HTMLInputElement>('[name=parente]')!, lista = caixa.querySelector<HTMLElement>('[role=listbox]')!;
+    let espera = 0, pedido = 0, atual = -1;
+    const opcoes = () => [...lista.querySelectorAll<HTMLElement>('[role=option]')];
+    const abrir = (sim: boolean) => { lista.hidden = !sim; campo.setAttribute('aria-expanded', String(sim)); if (!sim) { atual = -1; campo.removeAttribute('aria-activedescendant'); } };
+    const aviso = (t: string) => {
+      const li = document.createElement('li');
+      li.className = 'px-3 py-2.5 text-sm text-tinta-suave'; li.textContent = t;
+      lista.replaceChildren(li); abrir(true);
+    };
+    const marcar = (n: number) => {
+      const o = opcoes();
+      if (!o.length) return;
+      atual = (n + o.length) % o.length;
+      o.forEach((x, i) => { x.setAttribute('aria-selected', String(i === atual)); x.classList.toggle('bg-laranja-50', i === atual); });
+      o[atual].scrollIntoView({ block: 'nearest' });
+      campo.setAttribute('aria-activedescendant', o[atual].id);
+    };
+    const escolher = (o: HTMLElement) => { campo.value = o.dataset.nome!; valor.value = o.dataset.id!; campo.setCustomValidity(''); abrir(false); };
+    const desenhar = (pessoas: Pessoa[]) => {
+      lista.replaceChildren(...pessoas.map((p) => {
+        const li = document.createElement('li');
+        li.id = `pessoa-${p.id}`; li.role = 'option'; li.dataset.id = String(p.id); li.dataset.nome = p.nome;
+        li.className = 'flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-laranja-50';
+        let rosto: HTMLElement;
+        if (p.foto) { rosto = document.createElement('img'); (rosto as HTMLImageElement).src = `/api/admin/membros-foto/?id=${p.id}`; (rosto as HTMLImageElement).alt = ''; }
+        else { rosto = document.createElement('span'); rosto.textContent = p.nome.split(' ').filter(Boolean).map((x) => x[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join(''); rosto.ariaHidden = 'true'; }
+        rosto.className = 'flex size-9 shrink-0 items-center justify-center rounded-full bg-laranja-50 object-cover text-xs font-extrabold text-laranja-700';
+        const txt = document.createElement('span'), nome = document.createElement('b'), det = document.createElement('span');
+        txt.className = 'min-w-0'; nome.className = 'block truncate text-sm'; det.className = 'block truncate text-xs font-normal text-tinta-suave';
+        nome.textContent = p.nome; det.textContent = p.detalhe;
+        txt.append(nome, det); li.append(rosto, txt);
+        return li;
+      }));
+      abrir(true); atual = -1;
+    };
+    campo.addEventListener('input', () => {
+      valor.value = ''; campo.setCustomValidity('');
+      clearTimeout(espera);
+      const q = campo.value.trim(), este = ++pedido;
+      if (q.length < 3) return abrir(false);
+      espera = window.setTimeout(async () => {
+        try {
+          const r = await fetch(`/api/admin/membros-busca/?${new URLSearchParams({ q, fora: caixa.dataset.fora! })}`);
+          if (!r.ok) throw new Error();
+          const pessoas = (await r.json()) as Pessoa[];
+          if (este !== pedido) return; // já digitou outra coisa
+          if (pessoas.length) desenhar(pessoas); else aviso('Ninguém encontrado com esse nome.');
+        } catch { if (este === pedido) aviso('Não foi possível buscar agora. Tente de novo.'); }
+      }, 200);
+    });
+    campo.addEventListener('keydown', (e) => {
+      if (lista.hidden) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); marcar(e.key === 'ArrowDown' ? atual + 1 : atual < 0 ? -1 : atual - 1); }
+      else if (e.key === 'Enter' && opcoes().length) { e.preventDefault(); escolher(opcoes()[Math.max(atual, 0)]); }
+      else if (e.key === 'Escape') abrir(false);
+    });
+    lista.addEventListener('mousedown', (e) => e.preventDefault()); // não tira o foco do campo antes do clique
+    lista.addEventListener('click', (e) => { const o = (e.target as HTMLElement).closest<HTMLElement>('[role=option]'); if (o) escolher(o); });
+    campo.addEventListener('blur', () => abrir(false));
+    campo.addEventListener('focus', () => { if (!valor.value && opcoes().length && campo.value.trim().length >= 3) abrir(true); });
+    caixa.closest('form')!.addEventListener('submit', (e) => {
+      if (valor.value) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      campo.setCustomValidity('Escolha uma pessoa nas sugestões.'); campo.reportValidity();
+    }, true);
+  }
+</script>

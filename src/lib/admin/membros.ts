@@ -2,7 +2,7 @@
 import { banco, todos, um, executar, normalizarTelefone } from './db';
 import {
   CAMPOS, NOMES_CAMPOS, OPCOES, PARENTESCOS, MAX_INTERESSES, TERMOS_VERSAO,
-  compararNomes, lerNascimento, limpar, telefoneValido, type Campo, type Dados,
+  compararNomes, lerNascimento, limpar, nomeParentesco, telefoneValido, type Campo, type Dados,
 } from '../membros';
 
 export type Membro = Record<Campo, string> & {
@@ -19,8 +19,9 @@ export const STATUS = {
 
 export const nomeCompleto = (m: { nome: string; sobrenome: string }) => `${m.nome} ${m.sobrenome}`.trim();
 export const lerLista = (s: string | null): string[] => { try { const l = JSON.parse(s || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
-export const lerPendente = (s: string | null): Partial<Record<Campo | 'interesses' | 'aceita_avisos', string>> => { try { return JSON.parse(s || '{}') ?? {}; } catch { return {}; } };
+export const lerPendente = (s: string | null): Partial<Record<Campo | 'interesses' | 'aceita_avisos' | 'foto', string>> => { try { return JSON.parse(s || '{}') ?? {}; } catch { return {}; } };
 
+const TEM_FOTO = "EXISTS (SELECT 1 FROM membros_fotos f WHERE f.membro_id = m.id AND f.foto != '')";
 const NOME_VALIDO = /^\p{L}[\p{L}\p{M}\s'’.-]*$/u;
 
 /** Confere e limpa os campos recebidos. Lança Error com uma mensagem para a pessoa quando algo está errado. */
@@ -48,16 +49,17 @@ type Resumo = Pick<Membro, 'id' | 'nome' | 'sobrenome' | 'telefone' | 'email' | 
 
 async function carregarBase() {
   const pessoas = await todos<Resumo>("SELECT id, nome, sobrenome, telefone, email, nascimento FROM membros WHERE status != 'arquivado'");
-  const vinculos = new Map<number, Set<number>>();
-  for (const v of await todos<{ membro_id: number; parente_id: number }>('SELECT membro_id, parente_id FROM membros_vinculos')) {
-    if (!vinculos.has(v.membro_id)) vinculos.set(v.membro_id, new Set());
-    vinculos.get(v.membro_id)!.add(v.parente_id);
+  const vinculos = new Map<number, Set<number>>(), parentes = new Map<number, Set<number>>();
+  for (const v of await todos<{ membro_id: number; parente_id: number; parentesco: string }>('SELECT membro_id, parente_id, parentesco FROM membros_vinculos')) {
+    for (const mapa of v.parentesco === 'Amigo(a)' ? [vinculos] : [vinculos, parentes]) {
+      if (!mapa.has(v.membro_id)) mapa.set(v.membro_id, new Set());
+      mapa.get(v.membro_id)!.add(v.parente_id);
+    }
   }
-  /** Parentes diretos e os parentes deles (mãe e filho ligados pelo pai, por exemplo). */
+  /** Pessoas ligadas e os parentes dos parentes (mãe e filho ligados pelo pai, por exemplo). A família de um amigo não conta. */
   const familia = (id: number) => {
-    const diretos = vinculos.get(id) ?? new Set<number>();
-    const f = new Set(diretos);
-    for (const p of diretos) for (const q of vinculos.get(p) ?? []) f.add(q);
+    const f = new Set(vinculos.get(id));
+    for (const p of parentes.get(id) ?? []) for (const q of parentes.get(p) ?? []) f.add(q);
     f.delete(id);
     return f;
   };
@@ -169,10 +171,30 @@ async function regravar(id: number, d: Dados, avisos: boolean) {
   await executar("DELETE FROM membros_duplicados WHERE status = 'aberto' AND (a_id = ? OR b_id = ?)", id, id);
 }
 
+/**
+ * Foto que veio do formulário ('' = a pessoa tirou a foto que tinha escolhido).
+ * Como os outros dados: preenche o que está vazio em cadastro novo; o resto espera a equipe aprovar.
+ */
+export async function receberFoto(id: number, criadoAgora: boolean, foto: string) {
+  const m = await um<{ status: string; pendente: string | null; foto: string | null }>('SELECT m.status, m.pendente, f.foto FROM membros m LEFT JOIN membros_fotos f ON f.membro_id = m.id WHERE m.id = ?', id);
+  if (!m) return;
+  const direto = m.status === 'novo' && (criadoAgora || !m.foto);
+  if (!foto) { if (direto && criadoAgora) await executar('DELETE FROM membros_fotos WHERE membro_id = ?', id); return; }
+  if (direto) return gravarFoto(id, foto);
+  await executar('INSERT INTO membros_fotos (membro_id, nova) VALUES (?, ?) ON CONFLICT(membro_id) DO UPDATE SET nova = excluded.nova', id, foto);
+  await executar('UPDATE membros SET pendente = ? WHERE id = ?', JSON.stringify({ ...lerPendente(m.pendente), foto: '1' }), id);
+  await historico(id, 'Formulário (a própria pessoa)', 'Aguardando aprovação: Foto.');
+}
+export async function gravarFoto(id: number, foto: string) {
+  await executar("INSERT INTO membros_fotos (membro_id, foto) VALUES (?, ?) ON CONFLICT(membro_id) DO UPDATE SET foto = excluded.foto, atualizado_em = datetime('now')", id, foto);
+}
+
 /** Descarta o cadastro criado há pouco pelo formulário quando se descobre que a pessoa já tinha outro. */
 async function trocarPor(id: number, existente: number) {
   await executar('UPDATE OR IGNORE membros_vinculos SET membro_id = ? WHERE membro_id = ? AND parente_id != ?', existente, id, existente);
   await executar('UPDATE OR IGNORE membros_vinculos SET parente_id = ? WHERE parente_id = ? AND membro_id != ?', existente, id, existente);
+  const f = await um<{ foto: string }>('SELECT foto FROM membros_fotos WHERE membro_id = ?', id);
+  if (f?.foto) await receberFoto(existente, false, f.foto);
   await excluirMembro(id);
 }
 
@@ -227,7 +249,7 @@ export async function registrarFormulario(titular: Dados, familiares: (Dados & {
       await completar(fid, f, `Formulário de ${nomeCompleto(titular)}`, {});
     } else {
       fid = await inserir(f, { origem: 'familiar' });
-      await historico(fid, 'Formulário', `Cadastrado por ${nomeCompleto(titular)} como familiar.`);
+      await historico(fid, 'Formulário', `Cadastrado por ${nomeCompleto(titular)} (${f.parentesco}).`);
     }
     usados.add(fid);
     // Um vínculo que já existe não é trocado pelo formulário
@@ -249,7 +271,10 @@ export async function juntar(manter: number, remover: number, quem: string) {
   for (const x of lerLista(b.interesses)) if (!interesses.some((y) => y.toLowerCase() === x.toLowerCase())) interesses.push(x);
   // O que era diferente não se perde: fica no histórico
   const diferentes = NOMES_CAMPOS.filter((c) => a[c] && b[c] && a[c] !== b[c]).map((c) => `${CAMPOS[c][0]}: ${b[c]}`);
-  const pendente = { ...lerPendente(b.pendente), ...lerPendente(a.pendente) };
+  const pendB = lerPendente(b.pendente);
+  // A foto à espera de aprovação só vai junto se o cadastro que fica não tiver foto própria
+  if (await um('SELECT 1 FROM membros_fotos WHERE membro_id = ?', manter)) delete pendB.foto;
+  const pendente = { ...pendB, ...lerPendente(a.pendente) };
   const db = await banco();
   await db.batch([
     db.prepare(`UPDATE membros SET ${NOMES_CAMPOS.map((c) => `${c} = ?`).join(', ')}, interesses = ?, anotacao = ?, status = ?, aceita_avisos = ?, termos_versao = ?, termos_em = ?, pendente = ?, atualizado_em = datetime('now') WHERE id = ?`)
@@ -261,6 +286,9 @@ export async function juntar(manter: number, remover: number, quem: string) {
     db.prepare('DELETE FROM membros_vinculos WHERE membro_id = ? OR parente_id = ? OR membro_id = parente_id').bind(remover, remover),
     db.prepare('UPDATE membros_historico SET membro_id = ? WHERE membro_id = ?').bind(manter, remover),
     db.prepare('DELETE FROM membros_duplicados WHERE a_id = ? OR b_id = ?').bind(remover, remover),
+    db.prepare('UPDATE OR IGNORE membros_fotos SET membro_id = ? WHERE membro_id = ?').bind(manter, remover),
+    db.prepare("UPDATE membros_fotos SET foto = COALESCE((SELECT foto FROM membros_fotos WHERE membro_id = ?), '') WHERE membro_id = ? AND foto = ''").bind(remover, manter),
+    db.prepare('DELETE FROM membros_fotos WHERE membro_id = ?').bind(remover),
     db.prepare('DELETE FROM membros WHERE id = ?').bind(remover),
     db.prepare('INSERT INTO membros_historico (membro_id, quem, texto) VALUES (?, ?, ?)').bind(manter, quem,
       `Juntou com outro cadastro de ${nomeCompleto(b)}.${diferentes.length ? ` Dados diferentes que estavam no outro: ${diferentes.join('; ')}.` : ''}`),
@@ -275,12 +303,14 @@ export async function excluirMembro(id: number) {
     db.prepare('DELETE FROM membros_vinculos WHERE membro_id = ? OR parente_id = ?').bind(id, id),
     db.prepare('DELETE FROM membros_duplicados WHERE a_id = ? OR b_id = ?').bind(id, id),
     db.prepare('DELETE FROM membros_historico WHERE membro_id = ?').bind(id),
+    db.prepare('DELETE FROM membros_fotos WHERE membro_id = ?').bind(id),
     db.prepare('DELETE FROM membros WHERE id = ?').bind(id),
   ]);
 }
 
-export const parentesDe = (id: number) => todos<Parente>(
-  'SELECT m.id, m.nome, m.sobrenome, m.status, v.parentesco FROM membros_vinculos v JOIN membros m ON m.id = v.parente_id WHERE v.membro_id = ? ORDER BY m.nome', id);
+export const parentesDe = async (id: number) => (await todos<Parente & { sexo: string; tem_foto: number }>(
+  `SELECT m.id, m.nome, m.sobrenome, m.status, m.sexo, v.parentesco, ${TEM_FOTO} tem_foto FROM membros_vinculos v JOIN membros m ON m.id = v.parente_id WHERE v.membro_id = ? ORDER BY m.nome`, id))
+  .map((p) => ({ ...p, parentesco: nomeParentesco(p.parentesco, p.sexo) }));
 
 /** Pares em aberto, sem contar os que têm alguém arquivado. */
 export const SQL_DUPLICADOS = `FROM membros_duplicados d JOIN membros a ON a.id = d.a_id JOIN membros b ON b.id = d.b_id
@@ -307,8 +337,8 @@ export async function filtrarMembros(p: URLSearchParams, limite = 500) {
   else cond.push("m.status != 'arquivado'");
   if (relacao) { cond.push('m.relacao = ?'); params.push(relacao); }
   if (interesse) { cond.push('EXISTS (SELECT 1 FROM json_each(m.interesses) WHERE value = ?)'); params.push(interesse); }
-  let lista = await todos<Membro & { familia: number }>(
-    `SELECT m.*, (SELECT COUNT(*) FROM membros_vinculos v WHERE v.membro_id = m.id) familia FROM membros m WHERE ${cond.join(' AND ')} ORDER BY m.nome COLLATE NOCASE, m.sobrenome COLLATE NOCASE`, ...params);
+  let lista = await todos<Membro & { familia: number; tem_foto: number }>(
+    `SELECT m.*, (SELECT COUNT(*) FROM membros_vinculos v WHERE v.membro_id = m.id AND v.parentesco != 'Amigo(a)') familia, ${TEM_FOTO} tem_foto FROM membros m WHERE ${cond.join(' AND ')} ORDER BY m.nome COLLATE NOCASE, m.sobrenome COLLATE NOCASE`, ...params);
   // A busca é feita aqui para ignorar acentos ("Jose" encontra "José"), o que o banco não faz
   if (q) {
     const simples = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

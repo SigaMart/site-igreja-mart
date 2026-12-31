@@ -2,7 +2,7 @@
 // Sem acesso ao banco: é usado pela página pública (/cadastro/), pela API e pelo painel.
 
 /** Mude sempre que o texto dos termos mudar: fica gravado em cada cadastro qual versão a pessoa aceitou. */
-export const TERMOS_VERSAO = '2026-12-30';
+export const TERMOS_VERSAO = '2026-12-31';
 
 /** Relação com a igreja: valor gravado -> como a pessoa lê no formulário. */
 export const RELACOES = {
@@ -55,16 +55,32 @@ export const INTERESSES = {
   'Quero participar e aprender': ['Estudo bíblico', 'Discipulado', 'Jovens', 'Encontro de homens', 'Encontro de mulheres', 'Cada Homem um Guerreiro', 'Casa de Ester', 'Coroa da Vida', 'Aulas de música'],
 } as const;
 
-/** Parentesco -> o inverso ("Pedro é filho de João" = "João é pai ou mãe de Pedro"). */
+/**
+ * Parentesco -> o inverso ("Pedro é filho de João" = "João é pai ou mãe de Pedro").
+ * "Pai ou mãe" e "Avô ou avó" não são opções: ficam gravados e viram "Pai", "Mãe"... conforme o sexo da pessoa (ver nomeParentesco).
+ */
 export const PARENTESCOS: Record<string, string> = {
   'Cônjuge': 'Cônjuge',
   'Filho(a)': 'Pai ou mãe',
-  'Pai ou mãe': 'Filho(a)',
+  Pai: 'Filho(a)',
+  'Mãe': 'Filho(a)',
   'Irmão(ã)': 'Irmão(ã)',
   'Neto(a)': 'Avô ou avó',
-  'Avô ou avó': 'Neto(a)',
+  'Avô': 'Neto(a)',
+  'Avó': 'Neto(a)',
   'Outro parente': 'Outro parente',
+  'Amigo(a)': 'Amigo(a)',
 };
+const POR_SEXO: Record<string, [string, string]> = { 'Pai ou mãe': ['Pai', 'Mãe'], 'Avô ou avó': ['Avô', 'Avó'] };
+export const nomeParentesco = (parentesco: string, sexo: string) =>
+  POR_SEXO[parentesco]?.[sexo === 'Masculino' ? 0 : sexo === 'Feminino' ? 1 : 2] ?? parentesco;
+
+/** Foto de perfil recebida ("data:image/jpeg;base64,...") -> só o base64. Lança Error se não for um JPG de tamanho razoável. */
+export function lerFoto(v: unknown) {
+  const b = String(v).match(/^data:image\/jpeg;base64,(\/9j\/[A-Za-z0-9+/]+={0,2})$/)?.[1];
+  if (!b || b.length % 4 || b.length > 400_000) throw new Error('Não conseguimos usar essa foto. Escolha outra ou continue sem foto.');
+  return b;
+}
 
 export const MAX_FAMILIARES = 10;
 export const MAX_INTERESSES = 25;

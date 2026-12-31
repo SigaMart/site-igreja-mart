@@ -1,5 +1,5 @@
 ---
-// Pares de cadastros que podem ser da mesma pessoa. A equipe decide: juntar, ligar como família ou manter separados.
+// Pares de cadastros que podem ser da mesma pessoa. A equipe decide: juntar, ligar como família ou amigos ou manter separados.
 export const prerender = false;
 import Admin from '../../../layouts/Admin.astro';
 import AbasMembros from '../../../components/admin/AbasMembros.astro';
@@ -21,7 +21,7 @@ if (Astro.request.method === 'POST') {
     await vincular(a, b, parentesco);
   }
   await executar("UPDATE membros_duplicados SET status = 'resolvido' WHERE a_id = ? AND b_id = ?", a, b);
-  return volta(acao === 'familia' ? 'Ligados como família.' : 'Mantidos como pessoas diferentes.');
+  return volta(acao === 'familia' ? 'Pessoas ligadas.' : 'Mantidos como pessoas diferentes.');
 }
 
 const pares = await todos<{ a_id: number; b_id: number; motivo: string }>(`SELECT d.a_id, d.b_id, d.motivo ${SQL_DUPLICADOS} ORDER BY d.motivo LIKE '%família', d.criado_em DESC LIMIT 50`);
@@ -61,7 +61,7 @@ const ver = (m: Membro, c: (typeof NOMES_CAMPOS)[number]) => (c === 'telefone' ?
                 <span class="flex flex-wrap items-center gap-2 text-sm sm:ml-auto">
                   <label for={`par-${a.id}-${b.id}`}>{b.nome} (à direita) é, de {a.nome}:</label>
                   <select name="parentesco" id={`par-${a.id}-${b.id}`} class="adm-campo mt-0! w-auto! py-1.5!"><option value="">Parentesco</option>{Object.keys(PARENTESCOS).map((p) => <option>{p}</option>)}</select>
-                  <button name="acao" value="familia" class="btn btn-contorno adm-btn-p">Ligar como família</button>
+                  <button name="acao" value="familia" class="btn btn-contorno adm-btn-p">Ligar</button>
                 </span>
               </div>
             </form>

@@ -4,9 +4,9 @@
 // A resposta nunca conta se alguém já era cadastrado (evita que descubram quem frequenta a igreja).
 import type { APIRoute } from 'astro';
 import { executar, lerConfig, um } from '../../lib/admin/db';
-import { registrarFormulario, validar } from '../../lib/admin/membros';
+import { receberFoto, registrarFormulario, validar } from '../../lib/admin/membros';
 import { codificar, conferirSenha, conferirTurnstile, dentroDoLimite, gerarSenha, turnstile } from '../../lib/admin/protecao';
-import { MAX_FAMILIARES, PARENTESCOS } from '../../lib/membros';
+import { lerFoto, MAX_FAMILIARES, PARENTESCOS } from '../../lib/membros';
 
 export const prerender = false;
 
@@ -24,25 +24,29 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (!(await aberto())) return json({ erro: 'O cadastro está fechado no momento.' }, 403);
 
   const texto = await request.text();
-  if (texto.length > 40_000) return json({ erro: 'Cadastro grande demais.' }, 413);
+  if (texto.length > 450_000) return json({ erro: 'Cadastro grande demais.' }, 413);
   let c: Record<string, unknown>;
   try { c = JSON.parse(texto); } catch { return json({ erro: 'Formato inválido.' }, 400); }
   if (!c || typeof c !== 'object') return json({ erro: 'Formato inválido.' }, 400);
+  // A foto só vem na etapa em que foi escolhida; o resto do cadastro é texto e tem que ser pequeno
+  const { foto: fotoBruta, ...resto } = c;
+  if (JSON.stringify(resto).length > 40_000) return json({ erro: 'Cadastro grande demais.' }, 413);
   const sucesso = async () => json({ ok: true, grupo: await lerConfig('cadastro_grupo') });
   if (c.site) return json({ ok: true, grupo: '' }); // campo escondido preenchido: robô (finge que deu certo)
 
-  let nonce: string, titular, familiares;
+  let nonce: string, titular, familiares, foto: string | undefined;
   try {
     nonce = await conferirSenha(String(c.senha ?? ''));
     if (c.termos !== true || c.verdade !== true) throw new Error('É preciso aceitar os termos para enviar o cadastro.');
     titular = validar((c.titular ?? {}) as Record<string, unknown>, true);
     const lista = Array.isArray(c.familiares) ? c.familiares : [];
-    if (lista.length > MAX_FAMILIARES) throw new Error(`Cadastre até ${MAX_FAMILIARES} familiares por vez.`);
+    if (lista.length > MAX_FAMILIARES) throw new Error(`Inclua até ${MAX_FAMILIARES} pessoas por vez.`);
     familiares = lista.map((f: Record<string, unknown>) => {
       const parentesco = String(f?.parentesco ?? '');
-      if (!Object.hasOwn(PARENTESCOS, parentesco)) throw new Error('Escolha o parentesco de cada familiar.');
+      if (!Object.hasOwn(PARENTESCOS, parentesco)) throw new Error('Diga quem é cada pessoa para você.');
       return { ...validar(f, false), parentesco };
     });
+    if (fotoBruta !== undefined) foto = fotoBruta === '' ? '' : lerFoto(fotoBruta);
   } catch (e) {
     return json({ erro: (e as Error).message }, 400);
   }
@@ -74,6 +78,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 
   try {
     const r = await registrarFormulario(titular, final ? familiares : [], c.avisos === true, envio?.membro_id ? { id: envio.membro_id, novo: !!envio.novo } : null, final);
+    if (foto !== undefined) await receberFoto(r.id, r.novo, foto);
     await executar('UPDATE membros_envios SET membro_id = ?, novo = ?, concluido = ?, ocupado = NULL WHERE nonce = ?', r.id, r.novo ? 1 : 0, final ? 1 : 0, nonce);
   } catch (e) {
     console.error('cadastro', e);
