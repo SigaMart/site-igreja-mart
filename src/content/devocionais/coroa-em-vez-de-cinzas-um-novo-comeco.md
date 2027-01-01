@@ -2,11 +2,10 @@
 titulo: "Coroa em vez de cinzas: um novo começo"
 versiculo: "Isaías 61:1-2"
 descricao: "Comece 2027 buscando mais de Deus, deixando as cinzas para trás e vivendo as boas-novas, a restauração e a esperança do tempo da graça."
-data: "2027-01-01T06:20:00-03:00"
+data: "2027-01-01T07:20:00-03:00"
 autor: "Pr. Marcelo Barreto Barros"
 oracao: "Senhor, obrigado por me conceder a graça de iniciar um novo ano em Tua presença. Neste primeiro dia de 2027, decido buscar mais de Ti, colocar a minha vida em Suas mãos e deixar para trás tudo o que me entristeceu. Restaura a minha visão, renova a minha esperança e conduz os meus planos conforme a Tua vontade. Que eu viva cada dia lembrando das Tuas boas-novas e da alegria que vem do Senhor. Amém."
 pergunta: "Que passo prático você pode dar neste início de ano para buscar mais de Deus e viver o novo tempo que Ele promete?"
-rascunho: true
 ---
 
 <p>Todo primeiro dia do ano traz o desejo de recomeçar melhor. Fazemos planos, traçamos metas e olhamos para o futuro com expectativa. Mas, antes de pensar no que vamos conquistar, existe uma pergunta ainda mais importante: como queremos caminhar com Deus em 2027?</p>
